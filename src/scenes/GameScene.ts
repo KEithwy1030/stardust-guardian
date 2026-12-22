@@ -1,28 +1,35 @@
 // GameScene：薄场景。固定步长推进模拟、精灵池同步状态快照、事件驱动特效。
-// 好玩版参数写死：取景 zoom 桌面1.45/手机1.2、守卫120px、反馈梯子拉开、
-// 受伤降噪（奖励永远比惩罚响）、粒子预算260、敌人 y 排序、武器表现。
+// V2 画面圣经（DESIGN-V2 §6）：后处理 bloom+vignette+色彩分级（HUD 是 DOM 不吃）、
+// 三层视差星云/碎石/星点删网格、粒子预算 1500 三贴图加色、伤害数字随构筑膨胀、
+// 尸体飞散+地面残留光斑、宝箱三段演出、宝石真空吸附、清屏冲击波。
 import Phaser from 'phaser';
-import { COLORS, ENEMY_VISUAL, GEM_BIG_DISPLAY } from '../assets';
 import type { Session } from '../session';
-import type { EnemyState, GemState, ProjectileState, SimEvent } from '../sim/types';
-import { WEAPON_NAMES, readEventEx, readStateEx, type WeaponView } from '../ui/contract';
+import type {
+  EnemyState,
+  GameState,
+  GemState,
+  ProjectileState,
+  SimEvent,
+} from '../sim/types';
+import { readEventEx, readStateEx } from '../ui/contract';
+import { DISPLAY, ENEMY_COLOR } from './BootScene';
 
 const STEP = 1 / 60;
 const ARENA = 1200;
-const PARTICLE_BUDGET = 260;
-const GEM_RENDER_CAP = 80;
-const DAMAGE_CAP = 18;
+const PARTICLE_BUDGET = 1500;
+const DAMAGE_CAP = 40;
+const GEM_RENDER_CAP = 220;
 
-// 新素材接线：charger/splitter/small 用真素材、去染色（assets.ts 的
-// ENEMY_VISUAL 仍是旧条图+染色顶替表，这里覆盖三键，其余照旧）。
-const ENEMY_VISUAL_NEW: Record<string, { key: string; display: number; tint: number | null }> = {
-  charger: { key: 'enemy-charger', display: 110, tint: null },
-  splitter: { key: 'enemy-splitter', display: 96, tint: null },
-  small: { key: 'enemy-small', display: 48, tint: null },
-};
-
-function enemyVisual(kind: string): { key: string; display: number; tint: number | null } {
-  return ENEMY_VISUAL_NEW[kind] ?? ENEMY_VISUAL[kind] ?? ENEMY_VISUAL.chaser;
+interface Particle {
+  sprite: Phaser.GameObjects.Image;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  drag: number;
+  grow: number;
+  spin: number;
+  active: boolean;
 }
 
 interface DamageSlot {
@@ -31,52 +38,103 @@ interface DamageSlot {
   total: number;
   lastAt: number;
   crit: boolean;
+  bornAt: number;
+  baseScale: number;
 }
+
+interface Residue {
+  sprite: Phaser.GameObjects.Image;
+  until: number;
+  maxAlpha: number;
+}
+
+const PROJECTILE_TEX: Record<string, { key: string; size: number }> = {
+  star: { key: 'fx-star-bullet', size: 40 },
+  pellet: { key: 'fx-pellet', size: 30 },
+  comet: { key: 'fx-comet', size: 52 },
+  smallComet: { key: 'fx-comet', size: 34 },
+};
 
 export class GameScene extends Phaser.Scene {
   private session!: Session;
 
-  private playerSprite!: Phaser.GameObjects.Sprite;
-  private playerGlow!: Phaser.GameObjects.Sprite;
-  private overlay!: Phaser.GameObjects.Graphics; // 精英金边/血条弧/守卫描边/定位环
-  private chainGfx!: Phaser.GameObjects.Graphics;
+  // 背景三层
+  private nebula!: Phaser.GameObjects.TileSprite;
+  private rocks!: Phaser.GameObjects.TileSprite;
   private starsFar!: Phaser.GameObjects.TileSprite;
   private starsNear!: Phaser.GameObjects.TileSprite;
-  private titleOrbiters: { sprite: Phaser.GameObjects.Sprite; radius: number; speed: number; phase: number }[] = [];
+  private wallGfx!: Phaser.GameObjects.Graphics;
 
+  // 实体
+  private playerSprite!: Phaser.GameObjects.Sprite;
+  private playerShadow!: Phaser.GameObjects.Image;
+  private playerGlow!: Phaser.GameObjects.Image;
+  private shieldRing!: Phaser.GameObjects.Image;
+  private overlay!: Phaser.GameObjects.Graphics;
+  private chainGfx!: Phaser.GameObjects.Graphics;
   private enemySprites = new Map<number, Phaser.GameObjects.Sprite>();
-  private projectileSprites = new Map<number, Phaser.GameObjects.Sprite>();
+  private enemyShadows = new Map<number, Phaser.GameObjects.Image>();
+  private projectileSprites = new Map<number, Phaser.GameObjects.Image>();
+  private enemyProjSprites = new Map<number, Phaser.GameObjects.Image>();
   private gemSprites = new Map<number, Phaser.GameObjects.Sprite>();
   private chestSprites = new Map<number, Phaser.GameObjects.Sprite>();
-  private bladeSprites: Phaser.GameObjects.Sprite[] = [];
-  private chainLines: { points: { x: number; y: number }[]; until: number; evolved: boolean }[] = [];
+  private wellSprites = new Map<number, Phaser.GameObjects.Image>();
+  private bladeSprites: Phaser.GameObjects.Image[] = [];
+  private chainLines: { points: { x: number; y: number }[]; until: number }[] = [];
+  private deathFx: { sprite: Phaser.GameObjects.Sprite; until: number }[] = [];
 
-  private emitters: Record<string, Phaser.GameObjects.Particles.ParticleEmitter> = {};
-  private muzzlePool: Phaser.GameObjects.Sprite[] = [];
-  private ringPool: Phaser.GameObjects.Sprite[] = [];
+  // 粒子池（1500，三贴图，加色，超限回收最旧）
+  private particles: Particle[] = [];
+  private particleCursor = 0;
+  private residues: Residue[] = [];
+  private residueCursor = 0;
+  private ringPool: Phaser.GameObjects.Image[] = [];
   private damagePool: DamageSlot[] = [];
 
+  // 标题装饰
+  private titleOrbiters: {
+    sprite: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
+    radius: number;
+    speed: number;
+    phase: number;
+    bob: number;
+  }[] = [];
+  private titleMode = true;
+
+  // 演出状态
   private accumulator = 0;
   private hitStopUntil = 0;
   private heartbeatAcc = 0;
+  private vacuumUntil = 0;
+  private vacuumFrom = new Map<number, { x: number; y: number }>();
+  private chestCeremonyUntil = 0;
+  private dimRect!: Phaser.GameObjects.Rectangle;
+  private pillar!: Phaser.GameObjects.Image;
+  private sweepRect!: Phaser.GameObjects.Rectangle;
+  private lastPhase = '';
   private lastSteps = 0;
   private debugEl: HTMLElement | null = null;
   private debugAcc = 0;
 
-  // 玩家视觉平滑（加速度1800/减速度2200，只影响表现不改模拟数值）
+  // 玩家视觉平滑 + 相机
   private visualPos = { x: 0, y: 0 };
   private visualVel = { x: 0, y: 0 };
   private camCenter = { x: 0, y: 0 };
   private lookAhead = { x: 0, y: 0 };
   private dustAcc = 0;
-  private trailAcc = 0;
-  private dashFxUntil = 0;
   private afterimageAt = 0;
   private afterimages: Phaser.GameObjects.Sprite[] = [];
   private deathFxDone = false;
-  private lastEventRadius = 170;
-  private lastChainPoints: { x: number; y: number }[] = [];
-  private lastPhase = '';
+  private victoryFxDone = false;
+
+  // 后处理
+  private bloomFx: Phaser.FX.Bloom | null = null;
+  private vignetteFx: Phaser.FX.Vignette | null = null;
+  private colorFx: Phaser.FX.ColorMatrix | null = null;
+  private fxLevel = 0; // 0 全开 / 1 关 bloom / 2 只剩 vignette
+  private fpsAcc = 0;
+  private fpsFrames = 0;
+  private fpsTimer = 0;
 
   constructor() {
     super('Game');
@@ -84,24 +142,33 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     this.session = this.registry.get('session') as Session;
-    this.cameras.main.setBackgroundColor(COLORS.bg);
+    this.cameras.main.setBackgroundColor('#070b1a');
     this.buildBackground();
-    this.buildEmitters();
-    this.makeArrowTexture();
+    this.buildPools();
+    this.setupPostFx();
 
-    this.playerGlow = this.add
-      .sprite(0, 0, 'fx-dot')
-      .setDisplaySize(130, 130)
-      .setTint(COLORS.player)
-      .setAlpha(0.22)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setDepth(18);
-    this.playerSprite = this.add.sprite(0, 0, 'player').setDisplaySize(240, 240).setDepth(26);
-    this.playAnim(this.playerSprite, 'player');
-    this.overlay = this.add.graphics().setDepth(34);
-    this.chainGfx = this.add.graphics().setDepth(44);
+    this.playerShadow = this.add.image(0, 34, 'fx-shadow')
+      .setDisplaySize(92, 46).setAlpha(0.35).setDepth(16);
+    this.playerGlow = this.add.image(0, 0, 'fx-glow')
+      .setDisplaySize(380, 380).setTint(0x6ee7ff).setAlpha(0.13)
+      .setBlendMode(Phaser.BlendModes.ADD).setDepth(15);
+    this.playerSprite = this.add.sprite(0, 0, this.session.characterSprite)
+      .setDisplaySize(230, 230).setDepth(30);
+    this.playAnim(this.playerSprite, this.session.characterSprite);
+    this.shieldRing = this.add.image(0, 0, 'fx-shield-ring')
+      .setDisplaySize(132, 132).setAlpha(0).setDepth(32)
+      .setBlendMode(Phaser.BlendModes.ADD);
+    this.overlay = this.add.graphics().setDepth(46);
+    this.chainGfx = this.add.graphics().setDepth(48);
+    this.dimRect = this.add.rectangle(0, 0, 4000, 4000, 0x02040f, 0)
+      .setDepth(60).setScrollFactor(0).setOrigin(0.5);
+    this.pillar = this.add.image(0, 0, 'fx-pillar')
+      .setDisplaySize(190, 760).setAlpha(0).setDepth(55)
+      .setBlendMode(Phaser.BlendModes.ADD).setOrigin(0.5, 1);
+    this.sweepRect = this.add.rectangle(-2000, 0, 700, 4000, 0xffd75d, 0)
+      .setDepth(61).setScrollFactor(0).setAngle(18);
+
     this.buildTitleOrbiters();
-
     this.applyZoom();
     this.cameras.main.centerOn(0, 0);
     this.scale.on(Phaser.Scale.Events.RESIZE, () => this.onResize());
@@ -121,157 +188,407 @@ export class GameScene extends Phaser.Scene {
   }
 
   private applyZoom(): void {
-    this.cameras.main.setZoom(this.isMobile() ? 1.2 : 1.45);
+    // 桌面半宽约 440px（刷怪环 460–540 在边缘外一步）；手机拉远保密度
+    const zoom = this.isMobile()
+      ? Math.max(0.82, this.scale.width / 460)
+      : Math.min(1.5, Math.max(1.05, this.scale.width / 880));
+    this.cameras.main.setZoom(zoom);
+    this.resizeBackground();
   }
 
-  // ---------- 背景 ----------
+  private onResize(): void {
+    this.applyZoom();
+  }
+
+  // ---------- 后处理链（§6.3） ----------
+  private setupPostFx(): void {
+    const cam = this.cameras.main;
+    if (!this.game.renderer || this.game.config.renderType === Phaser.CANVAS) return;
+    try {
+      this.bloomFx = cam.postFX.addBloom(
+        0xffffff, 1, 1, 1.1, this.isMobile() ? 0.4 : 0.55, 4,
+      );
+      this.vignetteFx = cam.postFX.addVignette(0.5, 0.5, 0.72, 0.38);
+      this.colorFx = cam.postFX.addColorMatrix();
+      this.colorFx.contrast(0.08).saturate(0.1);
+    } catch {
+      this.bloomFx = null;
+      this.vignetteFx = null;
+      this.colorFx = null;
+    }
+    if (this.session.fxQuality === 'low') this.setFxLevel(2);
+  }
+
+  private setFxLevel(level: number): void {
+    this.fxLevel = level;
+    if (this.bloomFx) this.bloomFx.active = level < 1;
+    if (this.colorFx) this.colorFx.active = level < 2;
+    // vignette 永远保留
+  }
+
+  private updateFxDegrade(deltaMs: number): void {
+    if (this.session.fxQuality !== 'auto' || this.fxLevel >= 2) return;
+    this.fpsAcc += deltaMs;
+    this.fpsFrames++;
+    this.fpsTimer += deltaMs;
+    if (this.fpsTimer < 2500) return;
+    const avgFps = (this.fpsFrames * 1000) / Math.max(1, this.fpsAcc);
+    this.fpsAcc = 0;
+    this.fpsFrames = 0;
+    this.fpsTimer = 0;
+    if (avgFps < 45) this.setFxLevel(this.fxLevel + 1);
+  }
+
+  // ---------- 背景三层（§6.2，删网格） ----------
   private buildBackground(): void {
-    const nebulaTints = [0x2a3f8f, 0x5b2a86, 0x0f5f6e, 0x7a2a5e, 0x1d4e89, 0x4a2a7a, 0x0e6e5c];
-    const spots: [number, number, number][] = [
-      [-800, -700, 9], [700, -850, 11], [-950, 500, 8], [900, 750, 10],
-      [0, -1050, 7], [-300, 950, 9], [1050, -100, 7],
-    ];
-    spots.forEach(([x, y, s], i) => {
-      this.add
-        .sprite(x, y, 'nebula')
-        .setScale(s)
-        .setTint(nebulaTints[i % nebulaTints.length])
-        .setAlpha(0.2)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setScrollFactor(0.55)
-        .setDepth(-8);
-    });
-    const { width, height } = this.scale;
-    this.starsFar = this.add.tileSprite(0, 0, width, height, 'stars-far')
-      .setOrigin(0).setScrollFactor(0).setDepth(-10);
-    this.starsNear = this.add.tileSprite(0, 0, width, height, 'stars-near')
-      .setOrigin(0).setScrollFactor(0).setDepth(-9);
+    const mk = (key: string, depth: number, alpha: number) =>
+      this.add.tileSprite(0, 0, 100, 100, key)
+        .setScrollFactor(0).setDepth(depth).setAlpha(alpha).setOrigin(0.5);
+    this.nebula = mk('bg-nebula', 0, 0.95);
+    this.starsFar = mk('bg-stars-far', 1, 0.8);
+    this.rocks = mk(this.makeRockTile(), 2, 0.58);
+    this.starsNear = mk('bg-stars-near', 3, 1);
+    this.wallGfx = this.add.graphics().setDepth(6);
+    this.drawArenaWall(0);
+    this.resizeBackground();
+  }
 
-    const g = this.add.graphics().setDepth(0);
-    g.lineStyle(1, COLORS.player, 0.05);
-    for (let v = -ARENA; v <= ARENA; v += 200) {
-      g.lineBetween(v, -ARENA, v, ARENA);
-      g.lineBetween(-ARENA, v, ARENA, v);
+  /** 把碎石素材拼成一张可平铺的视差层纹理。 */
+  private makeRockTile(): string {
+    const key = 'bg-rocks-tile';
+    if (this.textures.exists(key)) return key;
+    const tex = this.textures.createCanvas(key, 1024, 1024);
+    if (!tex) return 'rock-01';
+    const g = tex.getContext();
+    g.clearRect(0, 0, 1024, 1024);
+    for (let i = 0; i < 26; i++) {
+      const rockKey = `rock-${String(1 + Math.floor(Math.random() * 16)).padStart(2, '0')}`;
+      const src = this.textures.get(rockKey).getSourceImage() as HTMLImageElement;
+      if (!src || !src.width) continue;
+      const size = 40 + Math.random() * 130;
+      const x = Math.random() * 1024;
+      const y = Math.random() * 1024;
+      g.save();
+      g.globalAlpha = 0.5 + Math.random() * 0.5;
+      g.translate(x, y);
+      g.rotate(Math.random() * Math.PI * 2);
+      g.drawImage(src, -size / 2, -size / 2, size, size);
+      g.restore();
+      // 平铺接缝补绘
+      g.save();
+      g.globalAlpha = 0.7;
+      g.translate(x > 512 ? x - 1024 : x + 1024, y);
+      g.drawImage(src, -size / 2, -size / 2, size, size);
+      g.restore();
     }
-    g.lineStyle(12, COLORS.player, 0.1);
-    g.strokeRect(-ARENA, -ARENA, ARENA * 2, ARENA * 2);
-    g.lineStyle(3, COLORS.player, 0.85);
-    g.strokeRect(-ARENA, -ARENA, ARENA * 2, ARENA * 2);
-    g.fillStyle(COLORS.player, 0.9);
-    for (const [x, y] of [[-ARENA, -ARENA], [ARENA, -ARENA], [-ARENA, ARENA], [ARENA, ARENA]]) {
-      g.fillCircle(x, y, 7);
+    tex.refresh();
+    return key;
+  }
+
+  private resizeBackground(): void {
+    const w = this.scale.width + 80;
+    const h = this.scale.height + 80;
+    for (const layer of [this.nebula, this.starsFar, this.rocks, this.starsNear]) {
+      if (!layer) continue;
+      layer.setSize(w, h);
+      layer.setPosition(this.scale.width / 2, this.scale.height / 2);
     }
   }
 
+  private drawArenaWall(time: number): void {
+    const g = this.wallGfx;
+    g.clear();
+    // 能量墙：青色半透明带 + 流动光点，不再是硬线框
+    g.lineStyle(26, 0x6ee7ff, 0.07);
+    g.strokeRect(-ARENA, -ARENA, ARENA * 2, ARENA * 2);
+    g.lineStyle(5, 0x6ee7ff, 0.5);
+    g.strokeRect(-ARENA, -ARENA, ARENA * 2, ARENA * 2);
+    g.lineStyle(2, 0xd8f7ff, 0.85);
+    g.strokeRect(-ARENA, -ARENA, ARENA * 2, ARENA * 2);
+    const perimeter = ARENA * 8;
+    for (let i = 0; i < 40; i++) {
+      const d = ((i / 40) * perimeter + time * 90) % perimeter;
+      const side = Math.floor(d / (ARENA * 2));
+      const t = (d % (ARENA * 2)) - ARENA;
+      const x = side === 0 ? t : side === 1 ? ARENA : side === 2 ? -t : -ARENA;
+      const y = side === 0 ? -ARENA : side === 1 ? t : side === 2 ? ARENA : -t;
+      g.fillStyle(0xa5f3ff, 0.75);
+      g.fillCircle(x, y, 4);
+    }
+  }
+
+  private updateParallax(time: number): void {
+    const cam = this.cameras.main;
+    const sx = cam.scrollX + cam.width / 2;
+    const sy = cam.scrollY + cam.height / 2;
+    this.nebula.tilePositionX = sx * 0.08 + time * 2.2;
+    this.nebula.tilePositionY = sy * 0.08 + time * 1.1;
+    this.rocks.tilePositionX = sx * 0.35;
+    this.rocks.tilePositionY = sy * 0.35;
+    this.starsFar.tilePositionX = sx * 0.45;
+    this.starsFar.tilePositionY = sy * 0.45;
+    this.starsNear.tilePositionX = sx * 0.6;
+    this.starsNear.tilePositionY = sy * 0.6;
+    this.starsNear.setAlpha(0.82 + Math.sin(time * 2.1) * 0.18);
+    this.drawArenaWall(time);
+  }
+
+  // ---------- 池 ----------
+  private buildPools(): void {
+    const texKeys = ['particle-dot', 'particle-spark', 'particle-shard'];
+    for (let i = 0; i < PARTICLE_BUDGET; i++) {
+      const sprite = this.add.image(-9999, -9999, texKeys[i % 3])
+        .setDepth(40).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
+      this.particles.push({
+        sprite, vx: 0, vy: 0, life: 0, maxLife: 1, drag: 0, grow: 0, spin: 0, active: false,
+      });
+    }
+    for (let i = 0; i < 90; i++) {
+      const sprite = this.add.image(-9999, -9999, 'fx-glow')
+        .setDepth(12).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
+      this.residues.push({ sprite, until: 0, maxAlpha: 0.3 });
+    }
+    for (let i = 0; i < 24; i++) {
+      const ring = this.add.image(-9999, -9999, 'fx-ring')
+        .setDepth(44).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
+      this.ringPool.push(ring);
+    }
+    for (let i = 0; i < DAMAGE_CAP; i++) {
+      const text = this.add.text(-9999, -9999, '', {
+        fontFamily: '"Noto Sans SC",sans-serif',
+        fontSize: '24px',
+        fontStyle: '900',
+        color: '#ffffff',
+        stroke: '#0a0e24',
+        strokeThickness: 5,
+      }).setOrigin(0.5).setDepth(52).setVisible(false);
+      this.damagePool.push({
+        text, enemyId: -1, total: 0, lastAt: 0, crit: false, bornAt: 0, baseScale: 1,
+      });
+    }
+  }
+
+  private spawnParticle(
+    x: number, y: number, vx: number, vy: number,
+    life: number, size: number, tint: number,
+    opts: { drag?: number; grow?: number; spin?: number; alpha?: number; depth?: number } = {},
+  ): void {
+    // 环形游标回收最旧（预算 1500 硬顶）
+    const p = this.particles[this.particleCursor];
+    this.particleCursor = (this.particleCursor + 1) % PARTICLE_BUDGET;
+    p.active = true;
+    p.vx = vx;
+    p.vy = vy;
+    p.life = life;
+    p.maxLife = life;
+    p.drag = opts.drag ?? 2.2;
+    p.grow = opts.grow ?? 0;
+    p.spin = opts.spin ?? 0;
+    p.sprite
+      .setPosition(x, y)
+      .setDisplaySize(size, size)
+      .setTint(tint)
+      .setAlpha(opts.alpha ?? 1)
+      .setDepth(opts.depth ?? 40)
+      .setRotation(Math.atan2(vy, vx))
+      .setVisible(true);
+  }
+
+  private burst(
+    x: number, y: number, count: number, tint: number,
+    speed: number, life: number, size: number, depth = 40,
+  ): void {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = speed * (0.25 + Math.random() * 0.95);
+      this.spawnParticle(
+        x, y, Math.cos(a) * v, Math.sin(a) * v,
+        life * (0.6 + Math.random() * 0.7),
+        size * (0.6 + Math.random() * 0.9), tint,
+        { spin: (Math.random() - 0.5) * 9, depth },
+      );
+    }
+  }
+
+  private spawnRing(x: number, y: number, radius: number, tint: number, dur = 0.42, alpha = 0.55): void {
+    const ring = this.ringPool.find((r) => !r.visible) ?? this.ringPool[0];
+    ring.setPosition(x, y).setTint(tint).setAlpha(alpha).setVisible(true)
+      .setDisplaySize(30, 30);
+    this.tweens.add({
+      targets: ring,
+      displayWidth: radius * 2,
+      displayHeight: radius * 2,
+      alpha: 0,
+      duration: dur * 1000,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.setVisible(false),
+    });
+  }
+
+  private spawnResidue(x: number, y: number, size: number, tint: number): void {
+    const r = this.residues[this.residueCursor];
+    this.residueCursor = (this.residueCursor + 1) % this.residues.length;
+    r.until = this.time.now + 2600;
+    r.maxAlpha = 0.32;
+    r.sprite.setPosition(x, y).setDisplaySize(size, size * 0.72)
+      .setTint(tint).setAlpha(r.maxAlpha).setVisible(true);
+  }
+
+  private updateParticles(dt: number): void {
+    for (const p of this.particles) {
+      if (!p.active) continue;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.active = false;
+        p.sprite.setVisible(false);
+        continue;
+      }
+      const dragF = Math.max(0, 1 - p.drag * dt);
+      p.vx *= dragF;
+      p.vy *= dragF;
+      p.sprite.x += p.vx * dt;
+      p.sprite.y += p.vy * dt;
+      if (p.spin) p.sprite.rotation += p.spin * dt;
+      if (p.grow) {
+        const s = p.sprite.displayWidth + p.grow * dt;
+        p.sprite.setDisplaySize(s, s);
+      }
+      p.sprite.setAlpha(Math.min(1, (p.life / p.maxLife) * 1.6));
+    }
+    const now = this.time.now;
+    for (const r of this.residues) {
+      if (!r.sprite.visible) continue;
+      const left = r.until - now;
+      if (left <= 0) r.sprite.setVisible(false);
+      else r.sprite.setAlpha(r.maxAlpha * Math.min(1, left / 1400));
+    }
+  }
+
+  // ---------- 标题装饰层 ----------
   private buildTitleOrbiters(): void {
-    const kinds = ['enemy-chaser', 'enemy-brute', 'enemy-chaser', 'enemy-chaser',
-      'enemy-brute', 'enemy-chaser', 'enemy-chaser', 'enemy-brute'];
+    const kinds = ['enemy-chaser', 'enemy-brute', 'enemy-charger', 'enemy-splitter', 'enemy-skitter', 'enemy-spitter', 'enemy-aegis', 'enemy-summoner'];
     kinds.forEach((key, i) => {
-      const d = key === 'enemy-brute' ? 110 : 76;
-      const sprite = this.add.sprite(0, 0, key).setDisplaySize(d, d).setDepth(15).setAlpha(0.92);
+      const sprite = this.add.sprite(0, 0, key).setDisplaySize(88, 88).setDepth(24).setAlpha(0.92);
       this.playAnim(sprite, key);
       this.titleOrbiters.push({
-        sprite, radius: 235 + (i % 3) * 42, speed: 0.22 + (i % 4) * 0.05,
-        phase: (i / kinds.length) * Math.PI * 2,
+        sprite, radius: 235 + (i % 3) * 46, speed: 0.16 + (i % 4) * 0.035,
+        phase: (i / kinds.length) * Math.PI * 2, bob: Math.random() * Math.PI * 2,
       });
     });
-    for (let i = 0; i < 12; i++) {
-      const sprite = this.add.sprite(0, 0, 'gem')
-        .setDisplaySize(i % 4 === 0 ? 40 : 26, i % 4 === 0 ? 40 : 26)
-        .setBlendMode(Phaser.BlendModes.ADD).setDepth(16);
-      this.playAnim(sprite, 'gem');
+    for (let i = 0; i < 14; i++) {
+      const gem = this.add.sprite(0, 0, 'gem').setDisplaySize(30, 30).setDepth(25);
+      this.playAnim(gem, 'gem');
       this.titleOrbiters.push({
-        sprite, radius: 185 + (i % 3) * 55, speed: -0.34 - (i % 3) * 0.06,
-        phase: (i / 12) * Math.PI * 2,
+        sprite: gem, radius: 165 + (i % 4) * 38, speed: -0.24 - (i % 3) * 0.05,
+        phase: (i / 14) * Math.PI * 2, bob: Math.random() * Math.PI * 2,
       });
     }
+    const chest = this.add.sprite(0, 0, 'chest').setDisplaySize(96, 96).setDepth(24);
+    this.playAnim(chest, 'chest');
+    this.titleOrbiters.push({ sprite: chest, radius: 300, speed: 0.1, phase: 2.4, bob: 0 });
   }
 
-  private makeArrowTexture(): void {
-    if (this.textures.exists('fx-arrow')) return;
-    const g = this.add.graphics();
-    g.fillStyle(0xff4d5e, 0.95);
-    g.fillTriangle(8, 8, 8, 56, 56, 32);
-    g.lineStyle(4, 0xffffff, 0.9);
-    g.strokeTriangle(8, 8, 8, 56, 56, 32);
-    g.generateTexture('fx-arrow', 64, 64);
-    g.destroy();
+  private playAnim(sprite: Phaser.GameObjects.Sprite, key: string): void {
+    const animKey = `${key}-run`;
+    if (this.anims.exists(animKey)) sprite.play(animKey, true);
+    else if (key === 'gem' && this.anims.exists('gem-spin')) sprite.play('gem-spin', true);
+    else if (key === 'chest' && this.anims.exists('chest-glow')) sprite.play('chest-glow', true);
   }
 
-  private buildEmitters(): void {
-    const make = (
-      tint: number,
-      speed: [number, number],
-      lifespan: [number, number],
-      scale: number,
-      alphaStart: number,
-      depth: number,
-    ): Phaser.GameObjects.Particles.ParticleEmitter =>
-      this.add
-        .particles(0, 0, 'fx-dot', {
-          speed: { min: speed[0], max: speed[1] },
-          lifespan: { min: lifespan[0], max: lifespan[1] },
-          scale: { start: scale, end: 0 },
-          alpha: { start: alphaStart, end: 0 },
-          tint,
-          blendMode: 'ADD',
-          emitting: false,
-        })
-        .setDepth(depth);
-
-    // 普通粒子在角色层下（depth 8）；暴击/升级置顶（45）
-    this.emitters = {
-      sparks: make(COLORS.white, [50, 190], [100, 180], 0.18, 0.55, 8),
-      sparksGold: make(COLORS.gold, [90, 320], [220, 420], 0.5, 0.9, 45),
-      burstSmall: make(COLORS.chaser, [40, 260], [220, 420], 0.8, 1, 8),
-      burstCharger: make(COLORS.charger, [50, 300], [240, 460], 0.85, 1, 8),
-      burstSplitter: make(COLORS.splitter, [50, 320], [260, 500], 0.95, 1, 8),
-      burstBrute: make(COLORS.brute, [60, 420], [420, 850], 1.2, 1, 8),
-      burstElite: make(COLORS.gold, [70, 480], [500, 950], 1.35, 1, 45),
-      burstGold: make(COLORS.gold, [80, 460], [520, 1050], 1.05, 1, 45),
-      burstCyan: make(COLORS.player, [60, 520], [620, 1250], 1.3, 1, 45),
-      gemFlash: make(COLORS.gem, [20, 95], [200, 360], 0.55, 0.9, 8),
-      trail: make(COLORS.bolt, [0, 24], [120, 200], 0.24, 0.55, 7),
-      dust: make(0x9db8d6, [10, 45], [300, 600], 0.5, 0.28, 7),
-    };
+  enterTitle(): void {
+    this.titleMode = true;
+    this.clearEntities();
+    this.playerSprite.setTexture(this.session.characterSprite).setDisplaySize(230, 230);
+    this.playAnim(this.playerSprite, this.session.characterSprite);
+    this.playerSprite.setPosition(0, 0).setVisible(true).setAlpha(1).setFlipX(false);
+    this.playerGlow.setPosition(0, 0).setDisplaySize(520, 520).setAlpha(0.2);
+    this.playerShadow.setPosition(0, 92).setDisplaySize(150, 75).setAlpha(0.3);
+    this.shieldRing.setAlpha(0);
+    for (const o of this.titleOrbiters) o.sprite.setVisible(true);
+    this.camCenter = { x: 0, y: this.isMobile() ? 150 : 105 };
+    this.cameras.main.centerOn(0, this.camCenter.y);
+    this.audioStopBoss();
   }
 
-  /** 全局粒子预算 260：超预算自动削减本次爆发。 */
-  private explode(emitter: Phaser.GameObjects.Particles.ParticleEmitter, count: number, x: number, y: number): void {
-    let alive = 0;
-    for (const e of Object.values(this.emitters)) alive += e.getAliveParticleCount();
-    const allowed = Math.max(0, PARTICLE_BUDGET - alive);
-    if (allowed <= 0) return;
-    emitter.explode(Math.min(count, allowed), x, y);
+  private audioStopBoss(): void {
+    this.session.audio.stopBossMusic();
+  }
+
+  resetRun(): void {
+    this.titleMode = false;
+    this.clearEntities();
+    for (const o of this.titleOrbiters) o.sprite.setVisible(false);
+    this.accumulator = 0;
+    this.hitStopUntil = 0;
+    this.deathFxDone = false;
+    this.victoryFxDone = false;
+    this.lastPhase = '';
+    this.visualPos = { x: 0, y: 0 };
+    this.visualVel = { x: 0, y: 0 };
+    this.camCenter = { x: 0, y: 0 };
+    this.playerSprite.setTexture(this.session.characterSprite)
+      .setDisplaySize(DISPLAY.player, DISPLAY.player).setVisible(true).setAlpha(1);
+    this.playAnim(this.playerSprite, this.session.characterSprite);
+    this.playerGlow.setDisplaySize(380, 380).setAlpha(0.16);
+    this.playerShadow.setDisplaySize(92, 46).setAlpha(0.35);
+    this.cameras.main.centerOn(0, 0);
+    this.burst(0, 0, 60, 0x6ee7ff, 320, 0.7, 26);
+    this.spawnRing(0, 0, 190, 0x6ee7ff, 0.5);
+  }
+
+  private clearEntities(): void {
+    for (const map of [
+      this.enemySprites, this.enemyShadows, this.projectileSprites,
+      this.enemyProjSprites, this.gemSprites, this.chestSprites, this.wellSprites,
+    ]) {
+      for (const sprite of map.values()) sprite.destroy();
+      map.clear();
+    }
+    for (const b of this.bladeSprites) b.destroy();
+    this.bladeSprites = [];
+    for (const d of this.deathFx) d.sprite.destroy();
+    this.deathFx = [];
+    for (const a of this.afterimages) a.destroy();
+    this.afterimages = [];
+    for (const p of this.particles) {
+      p.active = false;
+      p.sprite.setVisible(false);
+    }
+    for (const r of this.residues) r.sprite.setVisible(false);
+    for (const d of this.damagePool) {
+      d.enemyId = -1;
+      d.text.setVisible(false);
+    }
+    this.chainLines = [];
+    this.vacuumFrom.clear();
   }
 
   // ---------- 主循环 ----------
   update(time: number, deltaMs: number): void {
-    const cam = this.cameras.main;
-    this.starsFar.tilePositionX = cam.scrollX * 0.3;
-    this.starsFar.tilePositionY = cam.scrollY * 0.3;
-    this.starsNear.tilePositionX = cam.scrollX * 0.6;
-    this.starsNear.tilePositionY = cam.scrollY * 0.6;
+    const dt = Math.min(0.05, deltaMs / 1000);
+    this.updateFxDegrade(deltaMs);
+    this.updateParallax(time / 1000);
+    this.updateParticles(dt);
+    this.updateDamageNumbers();
 
-    const sim = this.session.sim;
-    if (!sim) {
-      this.updateTitle(time);
+    if (this.titleMode || !this.session.sim) {
+      this.updateTitle(time / 1000, dt);
       return;
     }
 
+    const sim = this.session.sim;
     const state = sim.state;
     const ex = readStateEx(state);
-    const dtReal = Math.min(deltaMs / 1000, 0.05);
 
-    if (!this.session.paused && (ex.phase === 'playing' || ex.phase === 'dying')) {
-      const now = performance.now();
-      if (now >= this.hitStopUntil) {
-        this.accumulator += Math.min(deltaMs / 1000, 0.1);
-        const input = this.session.input.sample();
+    if (!this.session.paused && ex.phase !== 'levelup') {
+      const input = this.session.input.sample();
+      const hitStopped = time < this.hitStopUntil;
+      if (!hitStopped) {
+        this.accumulator += dt;
         const events: SimEvent[] = [];
         let steps = 0;
         while (this.accumulator >= STEP && steps < 5) {
-          events.push(...sim.step(STEP, input as never));
+          events.push(...sim.step(STEP, input));
           this.accumulator -= STEP;
           steps++;
         }
@@ -279,859 +596,875 @@ export class GameScene extends Phaser.Scene {
         this.lastSteps = steps;
         if (events.length > 0) this.session.dispatchEvents(events);
       }
-      // 濒死心跳：间隔随血量 1.1→0.7 秒，gain 0.16（audio 内）
-      const p = state.player;
-      const hpFrac = p.maxHp > 0 ? p.hp / p.maxHp : 1;
-      if (hpFrac < 0.3 && ex.phase === 'playing') {
-        this.heartbeatAcc += deltaMs;
-        const interval = 700 + (Math.max(0, hpFrac) / 0.3) * 400;
-        if (this.heartbeatAcc >= interval) {
-          this.heartbeatAcc = 0;
-          this.session.audio.heartbeat();
-        }
-      } else {
-        this.heartbeatAcc = 0;
-      }
-    } else {
-      this.accumulator = 0;
     }
 
-    if (ex.phase === 'dying' && this.lastPhase !== 'dying') this.deathFx();
-    this.lastPhase = ex.phase;
-
-    this.updatePlayerVisual(dtReal);
-    this.syncSprites(dtReal);
-    this.updateWeapons(ex.weapons, ex.bladeAngle);
-    this.updateCamera(dtReal);
+    this.syncEntities(state, dt, time);
+    this.updateCamera(state, dt);
     this.session.hud.update(state);
-    this.updateDebug(deltaMs);
+
+    // 残血心跳 + vignette 泛红涨幅（§6.3）
+    const hpFrac = state.player.hp / Math.max(1, state.player.maxHp);
+    if (this.vignetteFx) {
+      this.vignetteFx.strength = hpFrac < 0.3 && ex.phase === 'playing' ? 0.6 : 0.38;
+    }
+    if (hpFrac < 0.3 && ex.phase === 'playing') {
+      this.heartbeatAcc += dt;
+      const interval = 0.7 + (hpFrac / 0.3) * 0.4;
+      if (this.heartbeatAcc >= interval) {
+        this.heartbeatAcc = 0;
+        this.session.audio.heartbeat();
+      }
+    }
+
+    if (this.debugEl) {
+      this.debugAcc += dt;
+      if (this.debugAcc > 0.25) {
+        this.debugAcc = 0;
+        const aliveParticles = this.particles.filter((p) => p.active).length;
+        this.debugEl.textContent =
+          `fps ${Math.round(this.game.loop.actualFps)} steps ${this.lastSteps} fx ${this.fxLevel}\n` +
+          `enemies ${state.enemies.length} gems ${state.gems.length} particles ${aliveParticles}/${PARTICLE_BUDGET}\n` +
+          `phase ${ex.phase} combo ${ex.combo} minAlive ${ex.minAlive}`;
+      }
+    }
   }
 
-  private updateTitle(time: number): void {
-    const bob = Math.sin(time / 600) * 7;
-    this.playerSprite.setVisible(true).setPosition(0, bob).setDisplaySize(240, 240);
-    this.playerGlow.setVisible(true).setPosition(0, bob).setDisplaySize(300, 300).setAlpha(0.22);
-    this.overlay.clear();
-    const maxR = (this.scale.width / this.cameras.main.zoom) * 0.46;
+  private updateTitle(t: number, dt: number): void {
+    const breathe = 1 + Math.sin(t * 1.7) * 0.025;
+    this.playerSprite.setDisplaySize(230 * breathe, 230 * breathe);
+    this.playerSprite.y = Math.sin(t * 1.3) * 9;
+    this.playerGlow.setAlpha(0.16 + Math.sin(t * 1.7) * 0.05);
+    const orbitScale = Math.min(1, this.scale.width / 980);
     for (const o of this.titleOrbiters) {
-      const a = o.phase + (time / 1000) * o.speed;
-      const r = Math.min(o.radius, maxR);
-      o.sprite.setVisible(true).setPosition(Math.cos(a) * r, Math.sin(a) * r * 0.82 + bob * 0.4);
-      o.sprite.setFlipX(Math.cos(a) * o.speed > 0);
+      const a = o.phase + t * o.speed;
+      o.sprite.x = Math.cos(a) * o.radius * orbitScale;
+      o.sprite.y = Math.sin(a) * o.radius * 0.62 * orbitScale + Math.sin(t * 2 + o.bob) * 8;
+      if ('setFlipX' in o.sprite) {
+        (o.sprite as Phaser.GameObjects.Sprite).setFlipX(Math.cos(a + Math.PI / 2) * o.speed < 0);
+      }
     }
-    this.cameras.main.centerOn(0, this.isMobile() ? 105 : 60);
+    if (Math.random() < dt * 6) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 150 + Math.random() * 260;
+      this.spawnParticle(
+        Math.cos(a) * r, Math.sin(a) * r * 0.62, 0, -26 - Math.random() * 30,
+        1.6, 12 + Math.random() * 14, Math.random() < 0.6 ? 0x6ee7ff : 0xffd75d,
+        { drag: 0, alpha: 0.8 },
+      );
+    }
   }
 
-  private enterTitle(): void {
-    this.clearPools();
-    this.playerSprite.setAlpha(1).setRotation(0);
-    this.deathFxDone = false;
-    this.lastPhase = '';
-    this.cameras.main.resetFX();
-    this.applyZoom();
-  }
-
-  // ---------- 玩家视觉平滑 / 相机 ----------
-  private updatePlayerVisual(dt: number): void {
-    const state = this.session.sim!.state;
+  private updateCamera(state: GameState, dt: number): void {
     const p = state.player;
-    const speed = Math.hypot(p.vel.x, p.vel.y);
-    const dashing = speed > 600 || performance.now() < this.dashFxUntil;
-    if (dashing) {
-      this.visualVel = { x: p.vel.x, y: p.vel.y };
-      this.visualPos.x += this.visualVel.x * dt;
-      this.visualPos.y += this.visualVel.y * dt;
-      // 冲刺残影（最多 5 个）
-      const now = performance.now();
-      if (now - this.afterimageAt > 45 && this.afterimages.length < 5) {
-        this.afterimageAt = now;
-        const ghost = this.add
-          .sprite(this.visualPos.x, this.visualPos.y, 'player', this.playerSprite.frame.name)
-          .setDisplaySize(120, 120)
-          .setTint(COLORS.player)
-          .setAlpha(0.45)
-          .setFlipX(this.playerSprite.flipX)
-          .setDepth(19);
-        this.afterimages.push(ghost);
-        this.tweens.add({
-          targets: ghost, alpha: 0, duration: 260,
-          onComplete: () => {
-            ghost.destroy();
-            this.afterimages = this.afterimages.filter((g) => g !== ghost);
-          },
-        });
-      }
-    } else {
-      const desiredX = p.vel.x + (p.pos.x - this.visualPos.x) * 10;
-      const desiredY = p.vel.y + (p.pos.y - this.visualPos.y) * 10;
-      let dvx = desiredX - this.visualVel.x;
-      let dvy = desiredY - this.visualVel.y;
-      const dv = Math.hypot(dvx, dvy);
-      const speedingUp = Math.hypot(desiredX, desiredY) > Math.hypot(this.visualVel.x, this.visualVel.y);
-      const maxDv = (speedingUp ? 1800 : 2200) * dt;
-      if (dv > maxDv && dv > 0) {
-        dvx = (dvx / dv) * maxDv;
-        dvy = (dvy / dv) * maxDv;
-      }
-      this.visualVel.x += dvx;
-      this.visualVel.y += dvy;
-      this.visualPos.x += this.visualVel.x * dt;
-      this.visualPos.y += this.visualVel.y * dt;
-    }
-    if (Math.hypot(p.pos.x - this.visualPos.x, p.pos.y - this.visualPos.y) > 160) {
+    const input = this.session.input.sample();
+    const targetLook = { x: input.moveX * 70, y: input.moveY * 70 };
+    const lookK = Math.min(1, dt * 4);
+    this.lookAhead.x += (targetLook.x - this.lookAhead.x) * lookK;
+    this.lookAhead.y += (targetLook.y - this.lookAhead.y) * lookK;
+    const tx = p.pos.x + this.lookAhead.x;
+    const ty = p.pos.y + this.lookAhead.y;
+    const k = Math.min(1, dt * 7);
+    this.camCenter.x += (tx - this.camCenter.x) * k;
+    this.camCenter.y += (ty - this.camCenter.y) * k;
+    this.cameras.main.centerOn(this.camCenter.x, this.camCenter.y);
+  }
+
+  // ---------- 实体同步 ----------
+  private syncEntities(state: GameState, dt: number, time: number): void {
+    const ex = readStateEx(state);
+    const p = state.player;
+
+    // 玩家视觉平滑（加速 1800 / 减速 2200，只影响表现）
+    const dx = p.pos.x - this.visualPos.x;
+    const dy = p.pos.y - this.visualPos.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 240) {
       this.visualPos = { x: p.pos.x, y: p.pos.y };
-      this.visualVel = { x: p.vel.x, y: p.vel.y };
+    } else {
+      const accel = dist > 4 ? 1800 : 2200;
+      this.visualVel.x += Phaser.Math.Clamp(dx * 14 - this.visualVel.x, -accel * dt, accel * dt);
+      this.visualVel.y += Phaser.Math.Clamp(dy * 14 - this.visualVel.y, -accel * dt, accel * dt);
+      this.visualPos.x += this.visualVel.x * dt;
+      this.visualPos.y += this.visualVel.y * dt;
     }
-    // 脚下尘土 8 粒子/秒
-    const vSpeed = Math.hypot(this.visualVel.x, this.visualVel.y);
-    if (vSpeed > 60 && readStateEx(state).phase === 'playing') {
+    const speed = Math.hypot(p.vel.x, p.vel.y);
+    const tilt = Phaser.Math.Clamp(p.vel.x / 220, -1, 1) * (8 * Math.PI / 180);
+    this.playerSprite
+      .setPosition(this.visualPos.x, this.visualPos.y)
+      .setRotation(tilt)
+      .setFlipX(Math.cos(p.facing) < 0)
+      .setDepth(30 + this.visualPos.y * 0.001);
+    const invuln = state.time < p.invulnUntil;
+    this.playerSprite.setAlpha(invuln && ex.phase === 'playing' ? 0.55 + Math.sin(time * 0.05) * 0.25 : 1);
+    this.playerShadow.setPosition(this.visualPos.x, this.visualPos.y + 40);
+    const breathe = 1 + Math.sin(time * 0.0028) * 0.06;
+    this.playerGlow
+      .setPosition(this.visualPos.x, this.visualPos.y)
+      .setDisplaySize(380 * breathe, 380 * breathe);
+    // 护盾光环（守卫）
+    const shieldTarget = ex.shieldUp ? 0.42 : 0;
+    this.shieldRing
+      .setPosition(this.visualPos.x, this.visualPos.y)
+      .setRotation(time * 0.0012)
+      .setAlpha(Phaser.Math.Linear(this.shieldRing.alpha, shieldTarget, Math.min(1, dt * 8)));
+
+    // 移动尘土 + 冲刺残影
+    if (speed > 60 && ex.phase === 'playing') {
       this.dustAcc += dt * 8;
       while (this.dustAcc >= 1) {
         this.dustAcc -= 1;
-        this.explode(this.emitters.dust, 1, this.visualPos.x, this.visualPos.y + 42);
+        this.spawnParticle(
+          this.visualPos.x + (Math.random() - 0.5) * 30,
+          this.visualPos.y + 38,
+          -p.vel.x * 0.12 + (Math.random() - 0.5) * 40,
+          26 + Math.random() * 30,
+          0.5, 15, 0x8fb8e8, { alpha: 0.4, depth: 18 },
+        );
       }
     }
-  }
-
-  private updateCamera(dt: number): void {
-    const cam = this.cameras.main;
-    const vSpeed = Math.hypot(this.visualVel.x, this.visualVel.y);
-    const targetLook =
-      vSpeed > 30
-        ? { x: (this.visualVel.x / vSpeed) * 70, y: (this.visualVel.y / vSpeed) * 70 }
-        : { x: 0, y: 0 };
-    const lk = Math.min(1, dt * 3.2);
-    this.lookAhead.x += (targetLook.x - this.lookAhead.x) * lk;
-    this.lookAhead.y += (targetLook.y - this.lookAhead.y) * lk;
-    const tx = this.visualPos.x + this.lookAhead.x;
-    const ty = this.visualPos.y + this.lookAhead.y;
-    const ck = Math.min(1, dt * 7);
-    this.camCenter.x += (tx - this.camCenter.x) * ck;
-    this.camCenter.y += (ty - this.camCenter.y) * ck;
-    const halfW = cam.width / 2 / cam.zoom;
-    const halfH = cam.height / 2 / cam.zoom;
-    const cx = halfW >= ARENA ? 0 : Phaser.Math.Clamp(this.camCenter.x, -ARENA + halfW, ARENA - halfW);
-    const cy = halfH >= ARENA ? 0 : Phaser.Math.Clamp(this.camCenter.y, -ARENA + halfH, ARENA - halfH);
-    cam.centerOn(cx, cy);
-  }
-
-  // ---------- 状态快照 → 精灵 ----------
-  private syncSprites(dt: number): void {
-    const state = this.session.sim!.state;
-    const ex = readStateEx(state);
-    const p = state.player;
-    const now = performance.now();
-
-    if (ex.phase !== 'dead' && !this.deathFxDone) {
-      this.playerSprite.setVisible(true).setPosition(this.visualPos.x, this.visualPos.y)
-        .setDisplaySize(120, 120);
-      this.playerGlow.setVisible(true).setPosition(this.visualPos.x, this.visualPos.y)
-        .setDisplaySize(130, 130).setAlpha(0.22);
-      const cos = Math.cos(p.facing);
-      if (cos < -0.08) this.playerSprite.setFlipX(true);
-      else if (cos > 0.08) this.playerSprite.setFlipX(false);
-      // 身体倾斜 ±8°
-      const tilt = Phaser.Math.Clamp(this.visualVel.x / 260, -1, 1) * Phaser.Math.DegToRad(8);
-      this.playerSprite.setRotation(tilt);
-      this.playerSprite.setDepth(20 + ((this.visualPos.y + ARENA) / (ARENA * 2)) * 12);
-      const speed = Math.hypot(p.vel.x, p.vel.y);
-      if (speed > 12) this.playAnim(this.playerSprite, 'player');
-      else if (this.playerSprite.anims.isPlaying) {
-        this.playerSprite.anims.stop();
-        this.playerSprite.setFrame(0);
-      }
-      const invuln = state.time < p.invulnUntil;
-      this.playerSprite.setAlpha(invuln ? (Math.floor(state.time * 18) % 2 === 0 ? 0.45 : 0.9) : 1);
-    }
-
-    this.syncPool(this.enemySprites, state.enemies, (e) => this.makeEnemy(e), (sprite, e) => {
-      const rec = e as EnemyState & { elite?: boolean };
-      if (sprite.getData('elite') !== (rec.elite === true)) {
-        sprite.setData('elite', rec.elite === true);
-        const visual = enemyVisual(e.kind);
-        const d = visual.display * (rec.elite ? 1.6 : 1);
-        sprite.setDisplaySize(d, d);
-        sprite.setData('baseScale', sprite.scaleX);
-      }
-      sprite.setData('kind', e.kind);
-      const knockUntil = (sprite.getData('knockUntil') as number) ?? 0;
-      const knockFrac = Math.max(0, (knockUntil - now) / 120);
-      const kx = ((sprite.getData('knockX') as number) ?? 0) * knockFrac;
-      const ky = ((sprite.getData('knockY') as number) ?? 0) * knockFrac;
-      sprite.setPosition(e.pos.x + kx, e.pos.y + ky);
-      sprite.setDepth(20 + ((e.pos.y + ARENA) / (ARENA * 2)) * 12);
-      if (e.vel.x < -6) sprite.setFlipX(true);
-      else if (e.vel.x > 6) sprite.setFlipX(false);
-      // 受击 squash 0.82×1.18 / 70ms
-      const base = sprite.getData('baseScale') as number;
-      const squash = now < ((sprite.getData('squashUntil') as number) ?? 0);
-      sprite.setScale(base * (squash ? 0.82 : 1), base * (squash ? 1.18 : 1));
-      if (state.time < e.flashUntil) sprite.setTintFill(0xffffff);
-      else {
-        const tint = enemyVisual(e.kind).tint;
-        if (tint) sprite.setTint(tint);
-        else sprite.clearTint();
-      }
-    });
-
-    this.trailAcc += dt;
-    const emitTrail = this.trailAcc >= 0.07;
-    if (emitTrail) this.trailAcc = 0;
-    this.syncPool(this.projectileSprites, state.projectiles, (pr) => this.makeProjectile(pr), (sprite, pr) => {
-      sprite.setPosition(pr.pos.x, pr.pos.y);
-      sprite.setRotation(Math.atan2(pr.vel.y, pr.vel.x));
-      if (emitTrail) {
-        this.explode(this.emitters.trail, 1, pr.pos.x, pr.pos.y);
-      }
-    });
-
-    // 宝石超过 80 颗合并显示：只画价值最高的前 80
-    let gems = state.gems;
-    if (gems.length > GEM_RENDER_CAP) {
-      gems = [...gems].sort((a, b) => b.value - a.value).slice(0, GEM_RENDER_CAP);
-    }
-    this.syncPool(this.gemSprites, gems, (gem) => this.makeGem(gem), (sprite, gem) => {
-      sprite.setPosition(gem.pos.x, gem.pos.y);
-      const big = sprite.getData('big') as boolean;
-      if (big !== gem.big) {
-        sprite.setData('big', gem.big);
-        const d = gem.big ? GEM_BIG_DISPLAY : 24;
-        sprite.setDisplaySize(d, d).setAlpha(gem.big ? 0.95 : 0.75);
-      }
-    });
-
-    const chests = (state as { chests?: { id: number; pos: { x: number; y: number } }[] }).chests ?? [];
-    this.syncPool(this.chestSprites, chests, (c) => {
-      const sprite = this.add.sprite(c.pos.x, c.pos.y, 'chest')
-        .setDisplaySize(76, 76).setDepth(10);
-      this.playAnim(sprite, 'chest');
+    if (speed > 400 && time - this.afterimageAt > 32) {
+      this.afterimageAt = time;
+      const ghost = this.add.sprite(this.visualPos.x, this.visualPos.y, this.session.characterSprite)
+        .setDisplaySize(DISPLAY.player, DISPLAY.player)
+        .setFlipX(this.playerSprite.flipX)
+        .setTint(0x6ee7ff).setAlpha(0.45).setDepth(28);
+      this.afterimages.push(ghost);
       this.tweens.add({
-        targets: sprite, scaleX: sprite.scaleX * 1.14, scaleY: sprite.scaleY * 1.14,
-        duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
+        targets: ghost, alpha: 0, duration: 260,
+        onComplete: () => {
+          ghost.destroy();
+          this.afterimages = this.afterimages.filter((a) => a !== ghost);
+        },
       });
-      return sprite;
-    }, (sprite, c) => sprite.setPosition(c.pos.x, c.pos.y));
+    }
 
-    this.drawOverlay(state);
+    this.syncEnemies(state, time);
+    this.syncProjectiles(state);
+    this.syncGems(state, time);
+    this.syncChestsAndWells(state, time);
+    this.syncBlades(state, ex, time);
+    this.drawOverlay(state, ex, time);
+    this.drawChains(time);
+
+    // 死亡演出帧
+    const now = this.time.now;
+    this.deathFx = this.deathFx.filter((d) => {
+      if (now > d.until) {
+        d.sprite.destroy();
+        return false;
+      }
+      return true;
+    });
+
+    if (ex.phase === 'dying' && !this.deathFxDone) {
+      this.deathFxDone = true;
+      this.burst(p.pos.x, p.pos.y, 140, 0x6ee7ff, 420, 1.1, 30, 50);
+      this.burst(p.pos.x, p.pos.y, 60, 0xffd75d, 300, 1.3, 24, 50);
+      this.spawnRing(p.pos.x, p.pos.y, 320, 0x6ee7ff, 0.8);
+      this.cameras.main.shake(350, 0.012);
+    }
+    if (ex.phase === 'victory' && !this.victoryFxDone) {
+      this.victoryFxDone = true;
+      this.victoryRain(p.pos.x, p.pos.y);
+    }
+    this.lastPhase = ex.phase;
   }
 
-  private drawOverlay(state: typeof this.session.sim extends null ? never : NonNullable<typeof this.session.sim>['state']): void {
-    const g = this.overlay;
-    g.clear();
-    // 守卫：脚下白色定位环 + 2px 青色描边
-    if (this.playerSprite.visible) {
-      g.lineStyle(3, 0xffffff, 0.85);
-      g.strokeEllipse(this.visualPos.x, this.visualPos.y + 46, 74, 24);
-      g.lineStyle(2, COLORS.player, 0.9);
-      g.strokeCircle(this.visualPos.x, this.visualPos.y, 56);
-    }
-    // 精英金边 + 血条弧；重锤者血条弧
-    for (const e of state.enemies) {
-      const rec = e as EnemyState & { elite?: boolean };
-      const display = enemyVisual(e.kind).display;
-      const disp = display * (rec.elite ? 1.6 : 1);
-      if (rec.elite) {
-        g.lineStyle(3, COLORS.gold, 0.95);
-        g.strokeCircle(e.pos.x, e.pos.y, disp * 0.52);
-      }
-      if ((e as EnemyState & { charging?: boolean }).charging) {
-        // charger 蓄力预警：红圈收缩 + 朝玩家方向线
-        const pulse = 0.75 + Math.sin(performance.now() / 70) * 0.25;
-        g.lineStyle(4, 0xff4d5e, pulse);
-        g.strokeCircle(e.pos.x, e.pos.y, disp * 0.62);
-        const a = Math.atan2(state.player.pos.y - e.pos.y, state.player.pos.x - e.pos.x);
-        g.lineStyle(3, 0xff4d5e, 0.55);
-        g.lineBetween(e.pos.x, e.pos.y, e.pos.x + Math.cos(a) * 150, e.pos.y + Math.sin(a) * 150);
-      }
-      if (rec.elite || e.kind === 'brute') {
-        const frac = e.maxHp > 0 ? Math.max(0, e.hp / e.maxHp) : 0;
-        const r = disp * 0.58;
-        g.lineStyle(5, 0x000000, 0.45);
-        g.beginPath();
-        g.arc(e.pos.x, e.pos.y, r, -Math.PI / 2, Math.PI * 1.5, false);
-        g.strokePath();
-        g.lineStyle(5, rec.elite ? COLORS.gold : COLORS.brute, 0.95);
-        g.beginPath();
-        g.arc(e.pos.x, e.pos.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac, false);
-        g.strokePath();
-      }
-    }
-    // 连锁闪电
-    const cg = this.chainGfx;
-    cg.clear();
-    const now = performance.now();
-    this.chainLines = this.chainLines.filter((l) => l.until > now);
-    for (const line of this.chainLines) {
-      cg.lineStyle(line.evolved ? 5 : 3, line.evolved ? COLORS.gold : COLORS.player, 0.9);
-      cg.beginPath();
-      line.points.forEach((pt, i) => {
-        if (i === 0) cg.moveTo(pt.x, pt.y);
-        else cg.lineTo(pt.x, pt.y);
+  private victoryRain(x: number, y: number): void {
+    for (let i = 0; i < 5; i++) {
+      this.time.delayedCall(i * 260, () => {
+        const ox = x + (Math.random() - 0.5) * 700;
+        const oy = y - 260 - Math.random() * 160;
+        const colors = [0x6ee7ff, 0xffd75d, 0x7dffb2, 0xff5d8f, 0xb45dff];
+        this.burst(ox, oy, 90, colors[i % colors.length], 380, 1.4, 26, 52);
+        this.spawnRing(ox, oy, 240, colors[i % colors.length], 0.7);
       });
-      cg.strokePath();
     }
-  }
-
-  private syncPool<T extends { id: number }>(
-    pool: Map<number, Phaser.GameObjects.Sprite>,
-    entities: T[],
-    create: (entity: T) => Phaser.GameObjects.Sprite,
-    update: (sprite: Phaser.GameObjects.Sprite, entity: T) => void,
-  ): void {
-    const seen = new Set<number>();
-    for (const entity of entities) {
-      seen.add(entity.id);
-      let sprite = pool.get(entity.id);
-      if (!sprite) {
-        sprite = create(entity);
-        pool.set(entity.id, sprite);
-      }
-      update(sprite, entity);
-    }
-    for (const [id, sprite] of pool) {
-      if (!seen.has(id)) {
-        sprite.destroy();
-        pool.delete(id);
-      }
-    }
-  }
-
-  private makeEnemy(e: EnemyState): Phaser.GameObjects.Sprite {
-    const visual = enemyVisual(e.kind);
-    const sprite = this.add.sprite(e.pos.x, e.pos.y, visual.key)
-      .setDisplaySize(visual.display, visual.display);
-    if (visual.tint) sprite.setTint(visual.tint);
-    sprite.setData('baseScale', sprite.scaleX);
-    sprite.setData('kind', e.kind);
-    sprite.setData('elite', (e as EnemyState & { elite?: boolean }).elite === true);
-    this.playAnim(sprite, visual.key);
-    if (sprite.anims.currentAnim) sprite.anims.setProgress(Math.random());
-    return sprite;
-  }
-
-  private makeProjectile(pr: ProjectileState): Phaser.GameObjects.Sprite {
-    return this.add
-      .sprite(pr.pos.x, pr.pos.y, 'projectile')
-      .setDisplaySize(48, 20)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setDepth(35);
-  }
-
-  private makeGem(gem: GemState): Phaser.GameObjects.Sprite {
-    const d = gem.big ? GEM_BIG_DISPLAY : 24;
-    const sprite = this.add
-      .sprite(gem.pos.x, gem.pos.y, 'gem')
-      .setDisplaySize(d, d)
-      .setAlpha(gem.big ? 0.95 : 0.75)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setDepth(6)
-      .setData('big', gem.big);
-    this.playAnim(sprite, 'gem');
-    if (sprite.anims.currentAnim) sprite.anims.setProgress(Math.random());
-    return sprite;
-  }
-
-  private playAnim(sprite: Phaser.GameObjects.Sprite, assetKey: string): void {
-    const animKey =
-      assetKey === 'player' ? 'player-run'
-      : assetKey === 'enemy-chaser' ? 'chaser-run'
-      : assetKey === 'enemy-brute' ? 'brute-run'
-      : assetKey === 'enemy-charger' ? 'charger-run'
-      : assetKey === 'enemy-splitter' ? 'splitter-run'
-      : assetKey === 'enemy-small' ? 'small-run'
-      : assetKey === 'chest' ? 'chest-glow'
-      : assetKey === 'gem' ? 'gem-spin'
-      : undefined;
-    if (!animKey || !this.anims.exists(animKey)) return;
-    if (sprite.anims.currentAnim?.key !== animKey || !sprite.anims.isPlaying) {
-      sprite.play(animKey);
-    }
-  }
-
-  // ---------- 武器表现 ----------
-  private updateWeapons(weapons: WeaponView[], bladeAngle: number): void {
-    const blades = weapons.find((w) => w.id === 'blades');
-    const px = this.visualPos.x;
-    const py = this.visualPos.y;
-    // 模拟：2 把半径90；进化 4 把双圈（内90/外150）
-    const bladeCount = blades ? (blades.evolved ? 4 : 2) : 0;
-    while (this.bladeSprites.length < bladeCount) {
-      this.bladeSprites.push(
-        this.add.sprite(px, py, 'weapon-blade').setBlendMode(Phaser.BlendModes.ADD).setDepth(36),
+    for (let i = 0; i < 220; i++) {
+      this.spawnParticle(
+        x + (Math.random() - 0.5) * 1100, y - 420 - Math.random() * 300,
+        (Math.random() - 0.5) * 60, 130 + Math.random() * 160,
+        2.6, 13 + Math.random() * 12, Math.random() < 0.5 ? 0xffd75d : 0x6ee7ff,
+        { drag: 0, alpha: 0.95, depth: 52 },
       );
     }
-    this.bladeSprites.forEach((sprite, i) => {
-      if (i >= bladeCount || !blades) {
-        sprite.setVisible(false);
-        return;
-      }
-      const perRing = blades.evolved ? 2 : bladeCount;
-      const ring = blades.evolved && i >= 2 ? 1 : 0;
-      const a = bladeAngle + ((i % perRing) / perRing) * Math.PI * 2 + ring * 0.8;
-      const r = ring === 1 ? 150 : 90;
-      sprite.setVisible(this.playerSprite.visible)
-        .setPosition(px + Math.cos(a) * r, py + Math.sin(a) * r)
-        .setDisplaySize(blades.evolved ? 56 : 48, blades.evolved ? 56 : 48)
-        .setRotation(a + Math.PI / 2);
-      if (blades.evolved) sprite.setTint(COLORS.gold);
-      else sprite.clearTint();
-    });
   }
 
-  // ---------- 事件 → 特效 ----------
-  private handleFx(events: SimEvent[]): void {
-    const state = this.session.sim?.state;
+  private enemyKey(kind: string): string {
+    return kind === 'boss' ? 'boss-eclipse' : `enemy-${kind}`;
+  }
+
+  private syncEnemies(state: GameState, time: number): void {
+    const seen = new Set<number>();
+    for (const e of state.enemies) {
+      seen.add(e.id);
+      let sprite = this.enemySprites.get(e.id);
+      if (!sprite) {
+        sprite = this.add.sprite(e.pos.x, e.pos.y, this.enemyKey(e.kind)).setDepth(26);
+        this.playAnim(sprite, this.enemyKey(e.kind));
+        this.enemySprites.set(e.id, sprite);
+        const shadow = this.add.image(e.pos.x, e.pos.y + 26, 'fx-shadow')
+          .setAlpha(0.3).setDepth(14);
+        this.enemyShadows.set(e.id, shadow);
+      }
+      const base = DISPLAY[e.kind] ?? 72;
+      const size = e.elite ? base * 1.7 : base;
+      const flash = state.time < e.flashUntil;
+      const hurtKey = `${this.enemyKey(e.kind)}-hurt`;
+      if (flash && this.textures.exists(hurtKey)) {
+        if (sprite.texture.key !== hurtKey) sprite.setTexture(hurtKey);
+      } else if (sprite.texture.key === hurtKey) {
+        sprite.setTexture(this.enemyKey(e.kind));
+        this.playAnim(sprite, this.enemyKey(e.kind));
+      }
+      const squash = flash ? 1.14 : 1;
+      sprite
+        .setPosition(e.pos.x, e.pos.y)
+        .setDisplaySize(size * squash, size / squash)
+        .setFlipX(Math.cos(e.facing) < 0)
+        .setDepth(26 + e.pos.y * 0.001)
+        .setTint(flash ? 0xffffff : e.elite ? 0xffe9a8 : 0xffffff);
+      const shadow = this.enemyShadows.get(e.id);
+      shadow?.setPosition(e.pos.x, e.pos.y + size * 0.36)
+        .setDisplaySize(size * 0.82, size * 0.4);
+      // 减速 tint 提示
+      if (!flash && state.time < e.slowUntil) sprite.setTint(0x9fd8ff);
+    }
+    for (const [id, sprite] of this.enemySprites) {
+      if (!seen.has(id)) {
+        sprite.destroy();
+        this.enemySprites.delete(id);
+        this.enemyShadows.get(id)?.destroy();
+        this.enemyShadows.delete(id);
+      }
+    }
+    void time;
+  }
+
+  private syncProjectiles(state: GameState): void {
+    const seen = new Set<number>();
+    for (const pr of state.projectiles as ProjectileState[]) {
+      seen.add(pr.id);
+      let sprite = this.projectileSprites.get(pr.id);
+      const def = PROJECTILE_TEX[pr.kind] ?? PROJECTILE_TEX.star;
+      if (!sprite) {
+        sprite = this.add.image(pr.pos.x, pr.pos.y, def.key)
+          .setDepth(38).setBlendMode(Phaser.BlendModes.ADD);
+        this.projectileSprites.set(pr.id, sprite);
+      }
+      sprite.setPosition(pr.pos.x, pr.pos.y)
+        .setDisplaySize(def.size * 1.5, def.size)
+        .setRotation(pr.angle);
+      if (Math.random() < 0.55) {
+        this.spawnParticle(
+          pr.pos.x, pr.pos.y, -pr.vel.x * 0.05, -pr.vel.y * 0.05,
+          0.22, 13, pr.kind === 'comet' || pr.kind === 'smallComet' ? 0x7dffb2 : 0xfff3c4,
+          { alpha: 0.75, depth: 37 },
+        );
+      }
+    }
+    for (const [id, sprite] of this.projectileSprites) {
+      if (!seen.has(id)) {
+        sprite.destroy();
+        this.projectileSprites.delete(id);
+      }
+    }
+
+    const seenE = new Set<number>();
+    for (const pr of state.enemyProjectiles) {
+      seenE.add(pr.id);
+      let sprite = this.enemyProjSprites.get(pr.id);
+      if (!sprite) {
+        sprite = this.add.image(pr.pos.x, pr.pos.y, 'fx-dark-bullet')
+          .setDepth(38).setBlendMode(Phaser.BlendModes.ADD);
+        this.enemyProjSprites.set(pr.id, sprite);
+      }
+      sprite.setPosition(pr.pos.x, pr.pos.y)
+        .setDisplaySize(46, 34)
+        .setRotation(Math.atan2(pr.vel.y, pr.vel.x));
+    }
+    for (const [id, sprite] of this.enemyProjSprites) {
+      if (!seenE.has(id)) {
+        sprite.destroy();
+        this.enemyProjSprites.delete(id);
+      }
+    }
+  }
+
+  private syncGems(state: GameState, time: number): void {
+    const p = state.player;
+    const vacuuming = time < this.vacuumUntil;
+    const gems = [...state.gems]
+      .sort((a, b) => b.value - a.value)
+      .slice(0, GEM_RENDER_CAP) as GemState[];
+    const seen = new Set<number>();
+    for (const gem of gems) {
+      seen.add(gem.id);
+      let sprite = this.gemSprites.get(gem.id);
+      if (!sprite) {
+        sprite = this.add.sprite(gem.pos.x, gem.pos.y, 'gem').setDepth(20);
+        this.playAnim(sprite, 'gem');
+        this.gemSprites.set(gem.id, sprite);
+      }
+      const size = gem.big ? DISPLAY.gemBig : DISPLAY.gem;
+      let x = gem.pos.x;
+      let y = gem.pos.y + Math.sin(time * 0.004 + gem.id) * 3;
+      if (vacuuming) {
+        // 真空吸附演出：从记录位置同帧起飞、光尾汇入玩家
+        const from = this.vacuumFrom.get(gem.id) ?? { x: gem.pos.x, y: gem.pos.y };
+        const t = Phaser.Math.Clamp(1 - (this.vacuumUntil - time) / 850, 0, 1);
+        const ease = t * t * (3 - 2 * t);
+        x = Phaser.Math.Linear(from.x, p.pos.x, ease);
+        y = Phaser.Math.Linear(from.y, p.pos.y, ease) - Math.sin(ease * Math.PI) * 46;
+        if (Math.random() < 0.7) {
+          this.spawnParticle(x, y, 0, 0, 0.3, 14, 0x7dffb2, { alpha: 0.8, depth: 19 });
+        }
+      }
+      sprite.setPosition(x, y).setDisplaySize(size, size)
+        .setDepth(20 + y * 0.0005);
+      if (gem.big) {
+        sprite.setTint(0xd8ffe6);
+      } else {
+        sprite.clearTint();
+      }
+    }
+    for (const [id, sprite] of this.gemSprites) {
+      if (!seen.has(id)) {
+        // 拾取飞向经验条的残影粒子
+        this.spawnParticle(sprite.x, sprite.y, 0, -190, 0.42, 16, 0x7dffb2,
+          { drag: 0.4, alpha: 0.9, depth: 21 });
+        sprite.destroy();
+        this.gemSprites.delete(id);
+        this.vacuumFrom.delete(id);
+      }
+    }
+  }
+
+  private syncChestsAndWells(state: GameState, time: number): void {
+    const seen = new Set<number>();
+    for (const chest of state.chests) {
+      seen.add(chest.id);
+      let sprite = this.chestSprites.get(chest.id);
+      if (!sprite) {
+        sprite = this.add.sprite(chest.pos.x, chest.pos.y, 'chest').setDepth(24);
+        this.playAnim(sprite, 'chest');
+        this.chestSprites.set(chest.id, sprite);
+        this.spawnRing(chest.pos.x, chest.pos.y, 110, 0xffd75d, 0.55);
+        this.burst(chest.pos.x, chest.pos.y, 36, 0xffd75d, 240, 0.8, 22);
+      }
+      const bob = Math.sin(time * 0.0035 + chest.id) * 5;
+      sprite.setPosition(chest.pos.x, chest.pos.y + bob)
+        .setDisplaySize(DISPLAY.chest, DISPLAY.chest);
+      if (Math.random() < 0.3) {
+        this.spawnParticle(
+          chest.pos.x + (Math.random() - 0.5) * 60, chest.pos.y + 26,
+          0, -70 - Math.random() * 60, 0.8, 13, 0xffd75d, { alpha: 0.85, depth: 23 },
+        );
+      }
+    }
+    for (const [id, sprite] of this.chestSprites) {
+      if (!seen.has(id)) {
+        sprite.destroy();
+        this.chestSprites.delete(id);
+      }
+    }
+
+    const seenW = new Set<number>();
+    for (const well of state.wells) {
+      seenW.add(well.id);
+      let sprite = this.wellSprites.get(well.id);
+      if (!sprite) {
+        sprite = this.add.image(well.pos.x, well.pos.y, 'fx-gravity-well')
+          .setDepth(22).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.92);
+        this.wellSprites.set(well.id, sprite);
+      }
+      sprite.setPosition(well.pos.x, well.pos.y)
+        .setDisplaySize(well.radius * 2, well.radius * 2)
+        .setRotation(time * (well.evolved ? -0.0022 : -0.0016));
+      if (Math.random() < 0.8) {
+        const a = Math.random() * Math.PI * 2;
+        const r = well.radius * (0.7 + Math.random() * 0.4);
+        this.spawnParticle(
+          well.pos.x + Math.cos(a) * r, well.pos.y + Math.sin(a) * r,
+          -Math.cos(a) * 190, -Math.sin(a) * 190,
+          0.5, 15, 0x9d5dff, { alpha: 0.85, depth: 23 },
+        );
+      }
+    }
+    for (const [id, sprite] of this.wellSprites) {
+      if (!seenW.has(id)) {
+        sprite.destroy();
+        this.wellSprites.delete(id);
+      }
+    }
+  }
+
+  private syncBlades(
+    state: GameState,
+    ex: ReturnType<typeof readStateEx>,
+    time: number,
+  ): void {
+    const bladesWeapon = ex.weapons.find((w) => w.id === 'blades');
+    const p = state.player;
+    if (!bladesWeapon) {
+      for (const b of this.bladeSprites) b.setVisible(false);
+      return;
+    }
+    const evolved = bladesWeapon.evolved;
+    const count = evolved ? 8 : Math.min(4, 1 + bladesWeapon.level);
+    while (this.bladeSprites.length < count) {
+      const blade = this.add.image(0, 0, 'fx-blade')
+        .setDepth(36).setBlendMode(Phaser.BlendModes.ADD);
+      this.bladeSprites.push(blade);
+    }
+    const areaMul = 1 + (ex.passives.find((x) => x.id === 'spread')?.level ?? 0) * 0.12;
+    this.bladeSprites.forEach((blade, i) => {
+      if (i >= count) {
+        blade.setVisible(false);
+        return;
+      }
+      const ring = evolved && i >= 4 ? 1 : 0;
+      const inRing = evolved ? i % 4 : i;
+      const ringCount = evolved ? 4 : count;
+      const radius = (evolved ? (ring === 0 ? 110 : 175) : 95 + bladesWeapon.level * 8) * areaMul;
+      const a = ex.bladeAngle * (ring === 1 ? -0.82 : 1) + (inRing / ringCount) * Math.PI * 2;
+      const x = p.pos.x + Math.cos(a) * radius;
+      const y = p.pos.y + Math.sin(a) * radius;
+      blade.setVisible(true)
+        .setPosition(x, y)
+        .setDisplaySize(evolved ? 62 : 54, evolved ? 62 : 54)
+        .setRotation(a + time * 0.012);
+      if (Math.random() < 0.5) {
+        this.spawnParticle(x, y, 0, 0, 0.26, 14, 0x6ee7ff, { alpha: 0.7, depth: 35 });
+      }
+    });
+    if (evolved) {
+      // 星环圣域减速圈
+      this.overlay.lineStyle(3, 0x6ee7ff, 0.28);
+      this.overlay.strokeCircle(p.pos.x, p.pos.y, 175 * areaMul);
+    }
+  }
+
+  private drawOverlay(
+    state: GameState,
+    ex: ReturnType<typeof readStateEx>,
+    time: number,
+  ): void {
+    const g = this.overlay;
+    g.clear();
+    const p = state.player;
+
+    for (const e of state.enemies) {
+      const base = DISPLAY[e.kind] ?? 72;
+      const size = e.elite ? base * 1.7 : base;
+      if (e.elite || e.kind === 'brute' || e.kind === 'boss') {
+        // 精英金边 + 血条弧
+        if (e.elite) {
+          g.lineStyle(4, 0xffd75d, 0.9);
+          g.strokeCircle(e.pos.x, e.pos.y, size * 0.56);
+          g.lineStyle(3, 0xffd75d, 0.35);
+          g.strokeCircle(e.pos.x, e.pos.y, size * 0.64);
+        }
+        const frac = Math.max(0, e.hp / Math.max(1, e.maxHp));
+        const r = size * 0.62;
+        g.lineStyle(6, 0x0a0e24, 0.75);
+        g.beginPath();
+        g.arc(e.pos.x, e.pos.y, r, Math.PI * 1.15, Math.PI * 1.85, false);
+        g.strokePath();
+        g.lineStyle(5, e.elite ? 0xffd75d : 0xff7847, 0.95);
+        g.beginPath();
+        g.arc(e.pos.x, e.pos.y, r, Math.PI * 1.15, Math.PI * (1.15 + 0.7 * frac), false);
+        g.strokePath();
+      }
+      // 冲锋预警线
+      if (e.charging) {
+        const a = Math.atan2(p.pos.y - e.pos.y, p.pos.x - e.pos.x);
+        const len = e.kind === 'boss' ? 460 : 330;
+        const width = e.kind === 'boss' ? 74 : 30;
+        g.fillStyle(0xff4040, 0.16 + Math.sin(time * 0.02) * 0.06);
+        g.save();
+        g.translateCanvas(e.pos.x, e.pos.y);
+        g.rotateCanvas(a);
+        g.fillRect(0, -width / 2, len, width);
+        g.restore();
+        g.lineStyle(3, 0xff4040, 0.8);
+        g.lineBetween(e.pos.x, e.pos.y, e.pos.x + Math.cos(a) * len, e.pos.y + Math.sin(a) * len);
+      }
+      // 护盾者弧盾
+      if (e.kind === 'aegis') {
+        g.lineStyle(7, 0x7d9bff, 0.85);
+        g.beginPath();
+        g.arc(e.pos.x, e.pos.y, size * 0.58, e.shieldAngle - 1.13, e.shieldAngle + 1.13, false);
+        g.strokePath();
+      }
+    }
+
+    // 陨星/酸液/弹幕预警圈
+    const drawWarning = (x: number, y: number, radius: number, explodeAt: number) => {
+      const remain = Math.max(0, explodeAt - state.time);
+      const pulse = 0.55 + Math.sin(time * 0.02) * 0.25;
+      g.lineStyle(3, 0xff4040, pulse);
+      g.strokeCircle(x, y, radius);
+      g.fillStyle(0xff4040, 0.1);
+      g.fillCircle(x, y, radius);
+      const fillFrac = Phaser.Math.Clamp(1 - remain / 0.8, 0, 1);
+      g.fillStyle(0xff4040, 0.22);
+      g.fillCircle(x, y, radius * fillFrac);
+    };
+    for (const m of state.meteors) drawWarning(m.pos.x, m.pos.y, m.radius, m.explodeAt);
+    for (const h of state.hazards) drawWarning(h.pos.x, h.pos.y, h.radius, h.explodeAt);
+
+    // 宝箱脚下光晕
+    for (const chest of state.chests) {
+      g.fillStyle(0xffd75d, 0.16 + Math.sin(time * 0.005) * 0.05);
+      g.fillEllipse(chest.pos.x, chest.pos.y + 34, 130, 44);
+    }
+    void ex;
+  }
+
+  private drawChains(time: number): void {
+    const g = this.chainGfx;
+    g.clear();
+    this.chainLines = this.chainLines.filter((c) => time < c.until);
+    for (const chain of this.chainLines) {
+      const alpha = Math.max(0, (chain.until - time) / 180);
+      for (let pass = 0; pass < 2; pass++) {
+        g.lineStyle(pass === 0 ? 7 : 3, pass === 0 ? 0x9d5dff : 0xffffff, alpha * (pass === 0 ? 0.5 : 0.95));
+        g.beginPath();
+        chain.points.forEach((pt, i) => {
+          if (i === 0) {
+            g.moveTo(pt.x, pt.y);
+          } else {
+            const prev = chain.points[i - 1];
+            const mx = (prev.x + pt.x) / 2 + (Math.random() - 0.5) * 46;
+            const my = (prev.y + pt.y) / 2 + (Math.random() - 0.5) * 46;
+            g.lineTo(mx, my);
+            g.lineTo(pt.x, pt.y);
+          }
+        });
+        g.strokePath();
+      }
+    }
+  }
+
+  // ---------- 伤害数字（24 起、暴击 36 金字描边、随构筑膨胀） ----------
+  private showDamage(enemyId: number, x: number, y: number, damage: number, crit: boolean): void {
+    const now = this.time.now;
+    let slot = this.damagePool.find(
+      (d) => d.enemyId === enemyId && now - d.lastAt < 250 && d.text.visible,
+    );
+    if (!slot) {
+      slot = this.damagePool.find((d) => !d.text.visible) ??
+        this.damagePool.reduce((a, b) => (a.bornAt < b.bornAt ? a : b));
+      slot.enemyId = enemyId;
+      slot.total = 0;
+      slot.crit = false;
+      slot.bornAt = now;
+      slot.text.setPosition(x + (Math.random() - 0.5) * 26, y - 30);
+    }
+    slot.total += damage;
+    slot.crit = slot.crit || crit;
+    slot.lastAt = now;
+    const magnitude = Math.log10(Math.max(10, slot.total));
+    const baseSize = slot.crit ? 36 : 24;
+    const scale = (baseSize / 24) * (0.85 + magnitude * 0.28);
+    slot.baseScale = scale;
+    slot.text
+      .setText(String(Math.round(slot.total)))
+      .setColor(slot.crit ? '#ffd75d' : slot.total >= 300 ? '#ffb03a' : '#ffffff')
+      .setStroke('#0a0e24', slot.crit ? 7 : 5)
+      .setScale(scale * 1.35)
+      .setAlpha(1)
+      .setVisible(true);
+  }
+
+  private updateDamageNumbers(): void {
+    const now = this.time.now;
+    for (const d of this.damagePool) {
+      if (!d.text.visible) continue;
+      const age = now - d.bornAt;
+      if (age > 780) {
+        d.text.setVisible(false);
+        d.enemyId = -1;
+        continue;
+      }
+      d.text.y -= 0.85;
+      const pop = age < 130 ? Phaser.Math.Linear(1.35, 1, age / 130) : 1;
+      d.text.setScale(d.baseScale * pop);
+      d.text.setAlpha(age > 520 ? 1 - (age - 520) / 260 : 1);
+    }
+  }
+
+  // ---------- 事件特效 ----------
+  private hitStop(ms: number): void {
+    this.hitStopUntil = Math.max(this.hitStopUntil, this.time.now + ms);
+  }
+
+  handleFx(events: SimEvent[]): void {
+    const sim = this.session.sim;
+    const p = sim?.state.player;
     for (const ev of events) {
       const ex = readEventEx(ev);
-      switch (ev.type) {
+      switch (ex.type) {
+        case 'weaponFired':
         case 'fire': {
-          const e = ev as { pos: { x: number; y: number }; angle: number };
-          this.muzzleFlash(e.pos.x + Math.cos(e.angle) * 42, e.pos.y + Math.sin(e.angle) * 42);
+          this.spawnParticle(ex.x, ex.y, Math.cos(ex.angle) * 60, Math.sin(ex.angle) * 60,
+            0.12, 20, 0xfff3c4, { alpha: 0.8, depth: 39 });
           break;
         }
         case 'hit': {
-          const e = ev as { enemyId: number; pos: { x: number; y: number }; damage: number; crit: boolean };
-          if (e.crit) this.explode(this.emitters.sparksGold, 8, e.pos.x, e.pos.y);
-          else this.explode(this.emitters.sparks, 5, e.pos.x, e.pos.y);
-          this.damageNumber(e.enemyId, e.pos.x, e.pos.y - 34, e.damage, e.crit);
-          const sprite = this.enemySprites.get(e.enemyId);
-          if (sprite && state) {
-            sprite.setData('squashUntil', performance.now() + 70);
-            const dx = e.pos.x - state.player.pos.x;
-            const dy = e.pos.y - state.player.pos.y;
-            const d = Math.hypot(dx, dy) || 1;
-            sprite.setData('knockX', (dx / d) * 11);
-            sprite.setData('knockY', (dy / d) * 11);
-            sprite.setData('knockUntil', performance.now() + 120);
-          }
+          const enemyId = Number((ex.raw as { enemyId?: number }).enemyId ?? -1);
+          this.showDamage(enemyId, ex.x, ex.y, ex.damage, ex.crit);
+          this.burst(ex.x, ex.y, ex.crit ? 9 : 5, ex.crit ? 0xffd75d : 0xfff3c4, 260, 0.28, 15);
           break;
         }
         case 'kill': {
-          const sprite = this.enemySprites.get((ev as { enemyId: number }).enemyId);
-          const elite = ex.elite || sprite?.getData('elite') === true;
-          const kind = ex.kind || (sprite?.getData('kind') as string) || 'chaser';
-          this.killFx(kind, elite, ex.x, ex.y);
+          const color = ENEMY_COLOR[ex.kind] ?? 0xff5d8f;
+          const big = ex.kind === 'brute' || ex.kind === 'boss';
+          const count = ex.elite ? 90 : big ? 40 : 10;
+          // 尸体飞散 + 地面残留光斑
+          this.burst(ex.x, ex.y, count, color, big ? 460 : 320, big ? 0.9 : 0.55, big ? 30 : 20);
+          this.burst(ex.x, ex.y, Math.floor(count / 2), 0xffffff, 220, 0.4, 14);
+          this.spawnResidue(ex.x, ex.y + 18, big ? 190 : 105, color);
+          const deathKey = `${this.enemyKey(ex.kind)}-death`;
+          if (this.textures.exists(deathKey)) {
+            const corpse = this.add.sprite(ex.x, ex.y, deathKey)
+              .setDisplaySize((DISPLAY[ex.kind] ?? 72) * (ex.elite ? 1.7 : 1),
+                (DISPLAY[ex.kind] ?? 72) * (ex.elite ? 1.7 : 1))
+              .setDepth(25);
+            if (this.anims.exists(`${deathKey}-anim`)) corpse.play(`${deathKey}-anim`);
+            this.deathFx.push({ sprite: corpse, until: this.time.now + 520 });
+            this.tweens.add({ targets: corpse, alpha: 0, duration: 520, delay: 140 });
+          }
+          if (ex.elite) {
+            this.spawnRing(ex.x, ex.y, 230, 0xffd75d, 0.55);
+            this.hitStop(70);
+            this.cameras.main.shake(180, 0.006);
+          } else if (big) {
+            this.spawnRing(ex.x, ex.y, 170, color, 0.45);
+            this.hitStop(45);
+            this.cameras.main.shake(140, 0.004);
+          }
           break;
         }
         case 'gemPickup': {
-          this.explode(this.emitters.gemFlash, 4, ex.x, ex.y);
-          this.flyGemToXpBar(ex.x, ex.y);
+          this.session.hud.xpPulse();
+          this.burst(ex.x, ex.y, 4, 0x7dffb2, 130, 0.3, 12, 21);
           break;
         }
         case 'levelup': {
-          if (state) {
-            const { x, y } = state.player.pos;
-            this.explode(this.emitters.burstGold, 90, x, y);
-            this.spawnRing(x, y, COLORS.gold, 520, 650, 45);
-            this.fullscreenFlash(COLORS.gold, 0.18, 120);
-            this.levelupGlow();
-          }
+          if (!p) break;
+          this.burst(p.pos.x, p.pos.y, 90, 0xffd75d, 430, 0.85, 24, 50);
+          this.burst(p.pos.x, p.pos.y, 50, 0x6ee7ff, 300, 0.7, 20, 50);
+          this.spawnRing(p.pos.x, p.pos.y, 260, 0xffd75d, 0.55);
+          this.spawnRing(p.pos.x, p.pos.y, 170, 0x6ee7ff, 0.45);
           break;
         }
         case 'hurt': {
-          let angle = 0;
-          if (state && state.enemies.length > 0) {
-            let nearest = state.enemies[0];
-            let nd = Infinity;
-            for (const en of state.enemies) {
-              const d = Math.hypot(en.pos.x - state.player.pos.x, en.pos.y - state.player.pos.y);
-              if (d < nd) {
-                nd = d;
-                nearest = en;
-              }
-            }
-            angle = Math.atan2(
-              nearest.pos.y - state.player.pos.y,
-              nearest.pos.x - state.player.pos.x,
-            );
+          // 受伤降噪：小震 3px，奖励永远比惩罚响
+          this.cameras.main.shake(120, 0.0022);
+          if (p) {
+            this.session.hud.hurtFlash(ex.angle);
+            this.burst(p.pos.x, p.pos.y, 10, 0xff4040, 240, 0.35, 16, 42);
           }
-          this.session.hud.flashHurt(angle);
-          this.shake(120, 3);
+          break;
+        }
+        case 'shieldBlock': {
+          this.spawnRing(ex.x, ex.y, 105, 0x6ee7ff, 0.4);
+          this.burst(ex.x, ex.y, 22, 0x6ee7ff, 300, 0.45, 16, 42);
+          break;
+        }
+        case 'dash': {
+          this.burst(ex.x, ex.y, 16, 0x6ee7ff, 200, 0.35, 18, 28);
+          break;
+        }
+        case 'tideWarning': {
+          if (!p) break;
+          const sides = Number((ex.raw as { sides?: number }).sides ?? 1);
+          for (let i = 0; i < sides; i++) {
+            const a = ex.angle + (i * Math.PI * 2) / sides;
+            const ax = p.pos.x + Math.cos(a) * 400;
+            const ay = p.pos.y + Math.sin(a) * 400;
+            const arrow = this.add.image(ax, ay, 'fx-arrow')
+              .setDisplaySize(86, 86).setRotation(a + Math.PI)
+              .setDepth(47).setAlpha(0.95);
+            this.tweens.add({
+              targets: arrow, alpha: 0.15, scale: 1.25, duration: 1500,
+              onComplete: () => arrow.destroy(),
+            });
+          }
+          break;
+        }
+        case 'ringWarning': {
+          if (p) this.spawnRing(p.pos.x, p.pos.y, 460, 0xff4040, 0.9, 0.55);
+          break;
+        }
+        case 'eliteSpawn': {
+          this.spawnRing(ex.x, ex.y, 200, 0xffd75d, 0.6);
+          this.burst(ex.x, ex.y, 44, 0xffd75d, 340, 0.7, 22);
+          this.cameras.main.shake(160, 0.0035);
+          break;
+        }
+        case 'eliteKill': {
+          this.spawnRing(ex.x, ex.y, 280, 0xffd75d, 0.65);
+          break;
+        }
+        case 'chest': {
+          this.burst(ex.x, ex.y, 40, 0xffd75d, 300, 0.8, 22);
+          break;
+        }
+        case 'chestOpen': {
+          this.chestCeremony(ex.x, ex.y, String((ex.raw as { reward?: string }).reward ?? ''));
+          break;
+        }
+        case 'evolution': {
+          this.evolutionFx();
+          break;
+        }
+        case 'vacuumStart': {
+          const state = sim?.state;
+          if (state) {
+            this.vacuumFrom.clear();
+            for (const gem of state.gems) {
+              this.vacuumFrom.set(gem.id, { x: gem.pos.x, y: gem.pos.y });
+            }
+          }
+          this.vacuumUntil = this.time.now + 850;
+          if (p) this.spawnRing(p.pos.x, p.pos.y, 340, 0x7dffb2, 0.7, 0.7);
+          break;
+        }
+        case 'comboMilestone': {
+          if (!p) break;
+          const tier = ex.amount >= 500 ? 3 : ex.amount >= 250 ? 2 : 1;
+          this.spawnRing(p.pos.x, p.pos.y, 190 + tier * 70, 0xffd75d, 0.5);
+          this.burst(p.pos.x, p.pos.y, 24 + tier * 16, 0xffd75d, 360, 0.6, 20, 48);
+          break;
+        }
+        case 'comboShockwave': {
+          // 清屏时刻：全屏特效
+          this.spawnRing(ex.x, ex.y, ex.radius || 420, 0xffd75d, 0.62, 1);
+          this.spawnRing(ex.x, ex.y, (ex.radius || 420) * 0.72, 0xffffff, 0.5, 0.85);
+          this.burst(ex.x, ex.y, 130, 0xffd75d, 620, 0.8, 24, 50);
+          this.hitStop(90);
+          this.cameras.main.shake(200, 0.006);
+          this.flashScreen(0xffd75d, 0.16, 180);
+          break;
+        }
+        case 'bossWarning': {
+          this.cameras.main.shake(700, 0.008);
+          this.flashScreen(0xff4040, 0.14, 600);
+          break;
+        }
+        case 'bossSpawn': {
+          this.burst(ex.x, ex.y, 160, 0xff4040, 520, 1.1, 30, 50);
+          this.spawnRing(ex.x, ex.y, 380, 0xff4040, 0.8);
+          this.cameras.main.shake(420, 0.01);
+          break;
+        }
+        case 'bossPhase': {
+          if (p) this.spawnRing(p.pos.x, p.pos.y, 300, 0xff4040, 0.6, 0.7);
+          this.cameras.main.shake(240, 0.005);
+          break;
+        }
+        case 'bossSkill': {
+          this.burst(ex.x, ex.y, 40, 0xff7847, 360, 0.6, 22);
+          break;
+        }
+        case 'bossKill': {
+          this.hitStop(160);
+          this.cameras.main.shake(500, 0.014);
+          this.flashScreen(0xffffff, 0.32, 320);
+          break;
+        }
+        case 'meteorHit': {
+          this.burst(ex.x, ex.y, 46, 0xff7847, 430, 0.7, 26);
+          this.spawnRing(ex.x, ex.y, ex.radius || 130, 0xff9d5c, 0.45);
+          this.spawnResidue(ex.x, ex.y + 14, (ex.radius || 130) * 1.5, 0xff7847);
+          this.cameras.main.shake(120, 0.003);
+          break;
+        }
+        case 'nova': {
+          this.spawnRing(ex.x, ex.y, ex.radius || 200, 0xffd75d, 0.42, 0.9);
+          this.burst(ex.x, ex.y, 26, 0xffd75d, 380, 0.45, 18);
+          break;
+        }
+        case 'chain': {
+          if (ex.points.length > 1) {
+            this.chainLines.push({ points: ex.points, until: this.time.now + 180 });
+            const last = ex.points[ex.points.length - 1];
+            this.burst(last.x, last.y, 8, 0xb45dff, 240, 0.3, 14);
+          }
+          break;
+        }
+        case 'revive': {
+          this.burst(ex.x, ex.y, 110, 0x6ee7ff, 480, 0.9, 26, 50);
+          this.spawnRing(ex.x, ex.y, 420, 0x6ee7ff, 0.7);
+          this.flashScreen(0x6ee7ff, 0.2, 260);
+          this.deathFxDone = false;
           break;
         }
         case 'death': {
-          this.deathFx();
+          this.hitStop(120);
           break;
         }
-        default: {
-          const raw = ev as { radius?: number; points?: { x: number; y: number }[] };
-          if (typeof raw.radius === 'number') this.lastEventRadius = raw.radius;
-          if (Array.isArray(raw.points)) this.lastChainPoints = raw.points;
-          this.extraFx(ex.type, ex.x, ex.y, ex.angle, ex.amount, ex.label);
+        default:
           break;
-        }
       }
     }
   }
 
-  private killFx(kind: string, elite: boolean, x: number, y: number): void {
-    if (elite) {
-      this.explode(this.emitters.burstElite, 80, x, y);
-      this.spawnRing(x, y, COLORS.gold, 440, 520, 45);
-      this.hitStopUntil = performance.now() + 110;
-      this.shake(220, 7);
-    } else if (kind === 'brute') {
-      this.explode(this.emitters.burstBrute, 54, x, y);
-      this.spawnRing(x, y, COLORS.brute, 360, 460, 9);
-      this.hitStopUntil = performance.now() + 90;
-      this.shake(180, 5);
-    } else if (kind === 'charger') {
-      this.explode(this.emitters.burstCharger, 16, x, y);
-    } else if (kind === 'splitter') {
-      this.explode(this.emitters.burstSplitter, 22, x, y);
-      this.spawnRing(x, y, COLORS.splitter, 200, 340, 9);
-    } else {
-      // 小怪击杀：14 粒子 / 420ms
-      this.explode(this.emitters.burstSmall, 14, x, y);
-    }
-    this.killPop(kind, x, y);
-  }
-
-  private extraFx(type: string, x: number, y: number, angle: number, amount: number, label: string): void {
-    const state = this.session.sim?.state;
-    const px = state?.player.pos.x ?? this.visualPos.x;
-    const py = state?.player.pos.y ?? this.visualPos.y;
-    switch (type) {
-      case 'dash': {
-        this.dashFxUntil = performance.now() + 320;
-        this.spawnRing(px, py, COLORS.player, 170, 300, 9);
-        this.explode(this.emitters.trail, 10, px, py);
-        break;
-      }
-      case 'tideWarning': {
-        this.tideArrow(angle);
-        break;
-      }
-      case 'eliteSpawn': {
-        this.shake(220, 4);
-        if (x !== 0 || y !== 0) this.spawnRing(x, y, COLORS.gold, 320, 600, 45);
-        break;
-      }
-      case 'chest': {
-        this.spawnRing(x, y, COLORS.gold, 240, 520, 9);
-        this.explode(this.emitters.burstGold, 24, x, y);
-        break;
-      }
-      case 'chestOpen': {
-        this.explode(this.emitters.burstGold, 56, x, y);
-        this.spawnRing(x, y, COLORS.gold, 380, 560, 45);
-        this.shake(160, 4);
-        this.floatText(x, y - 60, '回血 + 稀有三选一！', '#ffd76e', 24);
-        break;
-      }
-      case 'nova': {
-        const radius = (this.lastEventRadius ?? 170);
-        this.spawnRing(px, py, COLORS.player, radius * 2, 420, 9);
-        this.explode(this.emitters.gemFlash, 16, px, py);
-        break;
-      }
-      case 'chain': {
-        if (this.lastChainPoints.length > 1) {
-          this.chainLines.push({
-            points: this.lastChainPoints,
-            until: performance.now() + 180,
-            evolved: this.lastChainPoints.length > 5,
-          });
-        }
-        break;
-      }
-      case 'milestone': {
-        this.spawnRing(px, py, COLORS.gem, 300, 520, 9);
-        this.explode(this.emitters.gemFlash, 18, px, py);
-        break;
-      }
-      case 'comboMilestone': {
-        const n = amount >= 50 ? 50 : amount >= 25 ? 25 : 10;
-        this.session.hud.showBigText(`${n} 连杀！`);
-        this.spawnRing(px, py, COLORS.gold, 340 + n * 4, 560, 45);
-        this.shake(160, n >= 50 ? 4 : n >= 25 ? 3 : 2);
-        this.explode(this.emitters.burstGold, 30 + n, px, py);
-        break;
-      }
-      case 'evolution': {
-        this.fullscreenFlash(COLORS.gold, 0.3, 320);
-        this.explode(this.emitters.burstGold, 110, px, py);
-        this.spawnRing(px, py, COLORS.gold, 720, 800, 45);
-        this.shake(260, 6);
-        this.session.hud.showBigText(label ? `武器进化 · ${WEAPON_NAMES[label] ?? label}` : '武器进化！');
-        break;
-      }
-      case 'revive': {
-        this.deathFxDone = false;
-        this.playerSprite.setVisible(true).setAlpha(1);
-        this.playerGlow.setVisible(true);
-        this.visualPos = { x: px, y: py };
-        this.explode(this.emitters.burstCyan, 70, px, py);
-        this.explode(this.emitters.burstGold, 40, px, py);
-        this.spawnRing(px, py, COLORS.player, 460, 650, 45);
-        this.fullscreenFlash(COLORS.player, 0.22, 240);
-        break;
-      }
-    }
-  }
-
-  private deathFx(): void {
-    if (this.deathFxDone) return;
-    this.deathFxDone = true;
-    const state = this.session.sim?.state;
-    const x = state?.player.pos.x ?? this.visualPos.x;
-    const y = state?.player.pos.y ?? this.visualPos.y;
-    this.explode(this.emitters.burstCyan, 120, x, y);
-    this.spawnRing(x, y, COLORS.player, 560, 900, 45);
-    this.shake(350, 8);
-    this.playerSprite.setVisible(false);
-    this.playerGlow.setVisible(false);
-    this.cameras.main.fade(1300, 4, 7, 20);
-  }
-
-  private tideArrow(angle: number): void {
-    const cam = this.cameras.main;
-    const cx = cam.width / 2;
-    const cy = cam.height / 2;
-    const dist = Math.min(cam.width, cam.height) / 2 - 76;
-    const arrow = this.add
-      .sprite(cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist, 'fx-arrow')
-      .setScrollFactor(0)
-      .setDepth(60)
-      .setRotation(angle)
-      .setDisplaySize(64, 64);
+  private flashScreen(color: number, alpha: number, durMs: number): void {
+    this.dimRect.setFillStyle(color, alpha);
     this.tweens.add({
-      targets: arrow, alpha: 0.25, duration: 280, yoyo: true, repeat: 5,
-      onComplete: () => arrow.destroy(),
+      targets: this.dimRect,
+      fillAlpha: 0,
+      duration: durMs,
+      ease: 'Cubic.easeOut',
     });
   }
 
-  private fullscreenFlash(color: number, alpha: number, duration: number): void {
-    const rect = this.add
-      .rectangle(0, 0, this.scale.width, this.scale.height, color, alpha)
-      .setOrigin(0)
-      .setScrollFactor(0)
-      .setDepth(55);
+  /** 宝箱三段演出：全屏微暗 0.25s → 炸开金光+光柱+停顿 0.3s → 奖励卡升起（main 延迟出卡）。 */
+  private chestCeremony(x: number, y: number, reward: string): void {
+    this.chestCeremonyUntil = this.time.now + 620;
+    this.dimRect.setFillStyle(0x02040f, 0);
     this.tweens.add({
-      targets: rect, alpha: 0, duration,
-      onComplete: () => rect.destroy(),
+      targets: this.dimRect, fillAlpha: 0.42, duration: 250, yoyo: true, hold: 220,
     });
-  }
-
-  private flyGemToXpBar(x: number, y: number): void {
-    const cam = this.cameras.main;
-    const target = cam.getWorldPoint(cam.width / 2, cam.height - 6);
-    const sprite = this.add.sprite(x, y, 'gem')
-      .setDisplaySize(26, 26)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setDepth(46);
-    const ctrl = { x: (x + target.x) / 2, y: Math.min(y, target.y) - 130 };
-    const obj = { t: 0 };
-    this.tweens.add({
-      targets: obj,
-      t: 1,
-      duration: 420,
-      ease: 'Cubic.easeIn',
-      onUpdate: () => {
-        const t = obj.t;
-        const ix = (1 - t) * (1 - t) * x + 2 * (1 - t) * t * ctrl.x + t * t * target.x;
-        const iy = (1 - t) * (1 - t) * y + 2 * (1 - t) * t * ctrl.y + t * t * target.y;
-        sprite.setPosition(ix, iy).setDisplaySize(26 - 12 * t, 26 - 12 * t);
-      },
-      onComplete: () => {
-        sprite.destroy();
-        this.spawnRing(this.visualPos.x, this.visualPos.y, COLORS.gem, 90, 300, 9);
-        this.session.hud.pulseXp();
-      },
-    });
-  }
-
-  private shake(durationMs: number, px: number): void {
-    const cam = this.cameras.main;
-    cam.shake(durationMs, px / Math.max(1, cam.width));
-  }
-
-  private muzzleFlash(x: number, y: number): void {
-    let sprite = this.muzzlePool.find((s) => !s.visible);
-    if (!sprite) {
-      if (this.muzzlePool.length >= 8) sprite = this.muzzlePool[0];
-      else {
-        sprite = this.add.sprite(x, y, 'fx-dot')
-          .setTint(COLORS.bolt).setBlendMode(Phaser.BlendModes.ADD).setDepth(36);
-        this.muzzlePool.push(sprite);
-      }
-    }
-    this.tweens.killTweensOf(sprite);
-    sprite.setVisible(true).setPosition(x, y).setDisplaySize(46, 46).setAlpha(0.85);
-    this.tweens.add({
-      targets: sprite, alpha: 0, displayWidth: 18, displayHeight: 18, duration: 70,
-      onComplete: () => sprite!.setVisible(false),
-    });
-  }
-
-  private spawnRing(x: number, y: number, tint: number, diameter: number, duration: number, depth: number): void {
-    let ring = this.ringPool.find((s) => !s.visible);
-    if (!ring) {
-      if (this.ringPool.length >= 10) ring = this.ringPool[0];
-      else {
-        ring = this.add.sprite(x, y, 'fx-ring').setBlendMode(Phaser.BlendModes.ADD);
-        this.ringPool.push(ring);
-      }
-    }
-    this.tweens.killTweensOf(ring);
-    const targetScale = diameter / 128;
-    ring.setVisible(true).setPosition(x, y).setTint(tint).setDepth(depth)
-      .setScale(targetScale * 0.15).setAlpha(0.95);
-    this.tweens.add({
-      targets: ring, scaleX: targetScale, scaleY: targetScale, alpha: 0,
-      duration, ease: 'Cubic.easeOut',
-      onComplete: () => ring!.setVisible(false),
-    });
-  }
-
-  private killPop(kind: string, x: number, y: number): void {
-    const visual = enemyVisual(kind);
-    const ghost = this.add.sprite(x, y, visual.key)
-      .setDisplaySize(visual.display, visual.display).setDepth(33).setTintFill(0xffffff);
-    const base = ghost.scaleX;
-    this.tweens.add({
-      targets: ghost, scaleX: base * 1.45, scaleY: base * 1.45, alpha: 0,
-      duration: 170, ease: 'Cubic.easeOut',
-      onComplete: () => ghost.destroy(),
-    });
-  }
-
-  private levelupGlow(): void {
-    this.tweens.killTweensOf(this.playerGlow);
-    this.playerGlow.setTint(COLORS.gold).setAlpha(0.85).setDisplaySize(300, 300);
-    this.tweens.add({
-      targets: this.playerGlow, alpha: 0.22, displayWidth: 130, displayHeight: 130,
-      duration: 800, ease: 'Cubic.easeOut',
-      onComplete: () => this.playerGlow.setTint(COLORS.player),
-    });
-  }
-
-  private floatText(x: number, y: number, content: string, color: string, size: number): void {
-    const text = this.add
-      .text(x, y, content, {
-        fontFamily: 'system-ui, sans-serif', fontStyle: 'bold', fontSize: `${size}px`,
-        color, stroke: 'rgba(0,0,0,0.8)', strokeThickness: 4,
-      })
-      .setOrigin(0.5)
-      .setDepth(50);
-    this.tweens.add({
-      targets: text, y: y - 56, alpha: 0, duration: 1100, ease: 'Cubic.easeOut',
-      onComplete: () => text.destroy(),
-    });
-  }
-
-  private damageNumber(enemyId: number, x: number, y: number, amount: number, crit: boolean): void {
-    const now = performance.now();
-    // 同怪 0.25 秒内合并；同屏上限 18
-    let slot = this.damagePool.find(
-      (s) => s.text.visible && s.enemyId === enemyId && now - s.lastAt < 250,
-    );
-    if (slot) {
-      slot.total += amount;
-      slot.crit = slot.crit || crit;
-      slot.lastAt = now;
-      slot.text.setText(String(Math.round(slot.total)));
-      slot.text.setFontSize(slot.crit ? 26 : 18);
-      slot.text.setColor(slot.crit ? '#ffd76e' : '#ffffff');
-      this.tweens.killTweensOf(slot.text);
-      slot.text.setPosition(x, y).setAlpha(1).setScale(slot.crit ? 1.35 : 1.15);
+    this.time.delayedCall(250, () => {
+      this.pillar.setPosition(x, y + 30).setAlpha(0.95).setDisplaySize(120, 760);
       this.tweens.add({
-        targets: slot.text, y: y - 40, alpha: 0, scaleX: 1, scaleY: 1,
-        duration: 520, ease: 'Cubic.easeOut',
-        onComplete: () => slot!.text.setVisible(false),
+        targets: this.pillar, alpha: 0, displayWidth: 300, duration: 620,
+        ease: 'Cubic.easeOut',
       });
-      return;
-    }
-    slot = this.damagePool.find((s) => !s.text.visible);
-    if (!slot) {
-      if (this.damagePool.length < DAMAGE_CAP) {
-        const text = this.add
-          .text(0, 0, '', {
-            fontFamily: 'system-ui, sans-serif', fontStyle: 'bold',
-            color: '#ffffff', stroke: 'rgba(0,0,0,0.8)', strokeThickness: 4,
-          })
-          .setOrigin(0.5)
-          .setDepth(50)
-          .setVisible(false);
-        slot = { text, enemyId: -1, total: 0, lastAt: 0, crit: false };
-        this.damagePool.push(slot);
-      } else {
-        slot = this.damagePool.reduce((a, b) => (a.lastAt <= b.lastAt ? a : b));
-      }
-    }
-    slot.enemyId = enemyId;
-    slot.total = amount;
-    slot.crit = crit;
-    slot.lastAt = now;
-    const { text } = slot;
-    this.tweens.killTweensOf(text);
-    text
-      .setText(String(Math.round(amount)))
-      .setFontSize(crit ? 26 : 18)
-      .setColor(crit ? '#ffd76e' : '#ffffff')
-      .setPosition(x + (Math.random() * 14 - 7), y)
-      .setAlpha(1)
-      .setScale(crit ? 1.35 : 1)
-      .setVisible(true);
-    this.tweens.add({
-      targets: text, y: y - 40, alpha: 0, scaleX: 1, scaleY: 1,
-      duration: 520, ease: 'Cubic.easeOut',
-      onComplete: () => text.setVisible(false),
+      this.burst(x, y, reward === 'evolution' ? 170 : 100, 0xffd75d, 520, 1.0, 26, 54);
+      this.burst(x, y, 50, 0xffffff, 340, 0.7, 18, 54);
+      this.spawnRing(x, y, 300, 0xffd75d, 0.65);
+      this.hitStop(300);
+      this.cameras.main.shake(200, 0.004);
     });
   }
 
-  // ---------- 新局重置 / 相机 ----------
-  private clearPools(): void {
-    for (const pool of [this.enemySprites, this.projectileSprites, this.gemSprites]) {
-      for (const sprite of pool.values()) sprite.destroy();
-      pool.clear();
+  /** 进化演出：全屏流光扫过 + 顿帧 140ms + 160 粒子（武器名大字由 main 出）。 */
+  private evolutionFx(): void {
+    const p = this.session.sim?.state.player;
+    this.hitStop(140);
+    const w = this.scale.width;
+    this.sweepRect.setPosition(-w * 0.4, this.scale.height / 2)
+      .setDisplaySize(w * 0.55, this.scale.height * 2.2)
+      .setFillStyle(0xffd75d, 0.22);
+    this.tweens.add({
+      targets: this.sweepRect,
+      x: w * 1.4,
+      alpha: 0,
+      duration: 720,
+      ease: 'Cubic.easeInOut',
+    });
+    if (p) {
+      this.burst(p.pos.x, p.pos.y, 160, 0xffd75d, 560, 1.1, 26, 54);
+      this.burst(p.pos.x, p.pos.y, 80, 0xb45dff, 420, 0.9, 22, 54);
+      this.spawnRing(p.pos.x, p.pos.y, 380, 0xffd75d, 0.8);
+      this.spawnRing(p.pos.x, p.pos.y, 260, 0xffffff, 0.65);
     }
-    for (const chest of this.chestSprites.values()) {
-      this.tweens.killTweensOf(chest);
-      chest.destroy();
-    }
-    this.chestSprites.clear();
-    this.chainLines = [];
-    for (const slot of this.damagePool) slot.text.setVisible(false);
-  }
-
-  private resetRun(): void {
-    this.clearPools();
-    for (const o of this.titleOrbiters) o.sprite.setVisible(false);
-    this.accumulator = 0;
-    this.hitStopUntil = 0;
-    this.heartbeatAcc = 0;
-    this.deathFxDone = false;
-    this.lastPhase = '';
-    this.visualPos = { x: 0, y: 0 };
-    this.visualVel = { x: 0, y: 0 };
-    this.camCenter = { x: 0, y: 0 };
-    this.lookAhead = { x: 0, y: 0 };
-    const cam = this.cameras.main;
-    cam.resetFX();
-    this.applyZoom();
-    this.playerSprite.setVisible(true).setAlpha(1).setPosition(0, 0)
-      .setDisplaySize(120, 120).setFlipX(false).setRotation(0);
-    this.playerGlow.setVisible(true).setTint(COLORS.player).setAlpha(0.22).setDisplaySize(130, 130);
-    this.playAnim(this.playerSprite, 'player');
-    cam.centerOn(0, 0);
-  }
-
-  private onResize(): void {
-    const { width, height } = this.scale;
-    this.starsFar.setSize(width, height);
-    this.starsNear.setSize(width, height);
-    this.applyZoom();
-  }
-
-  private updateDebug(deltaMs: number): void {
-    if (!this.debugEl || !this.session.sim) return;
-    this.debugAcc += deltaMs;
-    if (this.debugAcc < 250) return;
-    this.debugAcc = 0;
-    const s = this.session.sim.state;
-    this.debugEl.textContent =
-      `fps ${Math.round(this.game.loop.actualFps)}  steps ${this.lastSteps}\n` +
-      `enemies ${s.enemies.length}  projectiles ${s.projectiles.length}  gems ${s.gems.length}`;
+    this.cameras.main.shake(260, 0.006);
   }
 }

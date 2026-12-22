@@ -1,18 +1,110 @@
-// BootScene：按 assets.ts 预载素材、建循环动画、生成程序化纹理（星空/FX）。
-// 图缺失时生成同键占位纹理，保证永远能跑（ARCHITECTURE.md 第 6 节）。
+// BootScene：按 V2 素材清单（public/assets/ASSETS.md）预载、建动画、
+// 生成程序化纹理（星点/光晕/光环/光柱）。缺图生成同键占位，永不崩。
 import Phaser from 'phaser';
-import { ASSETS, COLORS, type AssetDef } from '../assets';
 
-// 新素材（好玩版美术交付，清单见 public/assets/ASSETS.md）：
-// assets.ts 的 ASSETS 仍是旧五键，这五套在场景层补载，键与清单一致。
-const EXTRA_ASSETS: AssetDef[] = [
-  { key: 'enemy-charger', path: 'assets/enemy-charger.png', frameWidth: 64, frameHeight: 64, frames: 4, display: 110, animKey: 'charger-run', frameRate: 10 },
-  { key: 'enemy-splitter', path: 'assets/enemy-splitter.png', frameWidth: 64, frameHeight: 64, frames: 4, display: 96, animKey: 'splitter-run', frameRate: 8 },
-  { key: 'enemy-small', path: 'assets/enemy-small.png', frameWidth: 48, frameHeight: 48, frames: 4, display: 48, animKey: 'small-run', frameRate: 12 },
-  { key: 'chest', path: 'assets/chest.png', frameWidth: 64, frameHeight: 64, frames: 4, display: 76, animKey: 'chest-glow', frameRate: 6 },
-  { key: 'weapon-blade', path: 'assets/weapon-blade.png', frameWidth: 48, frameHeight: 48, frames: 1, display: 48 },
+export interface AssetDef {
+  key: string;
+  frameWidth: number;
+  frameHeight: number;
+  frames: number;
+  animKey?: string;
+  frameRate?: number;
+  tint: number; // 占位纹理颜色
+}
+
+const CHARACTERS = ['player-guardian', 'player-hunter', 'player-priest', 'player-berserker'];
+const ENEMIES: [string, number][] = [
+  ['enemy-chaser', 0xff5d8f],
+  ['enemy-skitter', 0xff3d71],
+  ['enemy-brute', 0xff7847],
+  ['enemy-charger', 0xc792ff],
+  ['enemy-splitter', 0x5dff8f],
+  ['enemy-small', 0x5dff8f],
+  ['enemy-spitter', 0xd8ff5d],
+  ['enemy-aegis', 0x7d9bff],
+  ['enemy-summoner', 0x9d5dff],
 ];
-const ALL_ASSETS: AssetDef[] = [...ASSETS, ...EXTRA_ASSETS];
+
+export const SHEETS: AssetDef[] = [
+  ...CHARACTERS.map((key) => ({
+    key, frameWidth: 256, frameHeight: 256, frames: 4,
+    animKey: `${key}-run`, frameRate: 9, tint: 0x6ee7ff,
+  })),
+  ...CHARACTERS.map((key) => ({
+    key: `${key}-death`, frameWidth: 256, frameHeight: 256, frames: 4,
+    animKey: `${key}-death-anim`, frameRate: 8, tint: 0x6ee7ff,
+  })),
+  ...ENEMIES.map(([key, tint]) => ({
+    key, frameWidth: 256, frameHeight: 256, frames: 4,
+    animKey: `${key}-run`, frameRate: 10, tint,
+  })),
+  ...ENEMIES.map(([key, tint]) => ({
+    key: `${key}-death`, frameWidth: 256, frameHeight: 256, frames: 4,
+    animKey: `${key}-death-anim`, frameRate: 9, tint,
+  })),
+  { key: 'boss-eclipse', frameWidth: 512, frameHeight: 512, frames: 4, animKey: 'boss-eclipse-run', frameRate: 7, tint: 0xff4040 },
+  { key: 'boss-eclipse-death', frameWidth: 512, frameHeight: 512, frames: 4, animKey: 'boss-eclipse-death-anim', frameRate: 6, tint: 0xff4040 },
+  { key: 'chest', frameWidth: 256, frameHeight: 256, frames: 4, animKey: 'chest-glow', frameRate: 6, tint: 0xffd75d },
+  { key: 'gem', frameWidth: 128, frameHeight: 128, frames: 4, animKey: 'gem-spin', frameRate: 8, tint: 0x7dffb2 },
+];
+
+export const SINGLES: { key: string; tint: number }[] = [
+  ...CHARACTERS.map((key) => ({ key: `${key}-hurt`, tint: 0xffffff })),
+  ...ENEMIES.map(([key]) => ({ key: `${key}-hurt`, tint: 0xffffff })),
+  { key: 'boss-eclipse-hurt', tint: 0xffffff },
+  { key: 'fx-star-bullet', tint: 0xfff3c4 },
+  { key: 'fx-blade', tint: 0x6ee7ff },
+  { key: 'fx-nova-ring', tint: 0xffd75d },
+  { key: 'fx-lightning', tint: 0xb45dff },
+  { key: 'fx-comet', tint: 0x7dffb2 },
+  { key: 'fx-pellet', tint: 0xff9d5c },
+  { key: 'fx-gravity-well', tint: 0x9d5dff },
+  { key: 'fx-meteor', tint: 0xff7847 },
+  { key: 'fx-acid', tint: 0xd8ff5d },
+  { key: 'fx-dark-bullet', tint: 0xff4040 },
+  { key: 'fx-shield-ring', tint: 0x6ee7ff },
+  { key: 'fx-warning-ring', tint: 0xff4040 },
+  { key: 'particle-dot', tint: 0xffffff },
+  { key: 'particle-spark', tint: 0xffffff },
+  { key: 'particle-shard', tint: 0xffffff },
+  { key: 'bg-nebula', tint: 0x2a1e5c },
+  { key: 'rock-hero', tint: 0x3a4470 },
+  ...Array.from({ length: 16 }, (_, i) => ({
+    key: `rock-${String(i + 1).padStart(2, '0')}`,
+    tint: 0x3a4470,
+  })),
+];
+
+/** 敌人/角色显示尺寸（§6.1 写死）。 */
+export const DISPLAY: Record<string, number> = {
+  player: 104,
+  chaser: 72,
+  skitter: 60,
+  brute: 150,
+  charger: 80,
+  splitter: 88,
+  small: 44,
+  spitter: 76,
+  aegis: 84,
+  summoner: 80,
+  boss: 320,
+  chest: 84,
+  gem: 26,
+  gemBig: 44,
+};
+
+export const ENEMY_COLOR: Record<string, number> = {
+  chaser: 0xff5d8f,
+  skitter: 0xff3d71,
+  brute: 0xff7847,
+  charger: 0xc792ff,
+  splitter: 0x5dff8f,
+  small: 0x5dff8f,
+  spitter: 0xd8ff5d,
+  aegis: 0x7d9bff,
+  summoner: 0x9d5dff,
+  boss: 0xff4040,
+};
 
 export class BootScene extends Phaser.Scene {
   private failed = new Set<string>();
@@ -25,144 +117,181 @@ export class BootScene extends Phaser.Scene {
     this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (file: Phaser.Loader.File) => {
       this.failed.add(file.key);
     });
-    for (const def of ALL_ASSETS) {
-      if (def.frames > 1) {
-        this.load.spritesheet(def.key, def.path, {
-          frameWidth: def.frameWidth,
-          frameHeight: def.frameHeight,
-        });
-      } else {
-        this.load.image(def.key, def.path);
-      }
+    for (const def of SHEETS) {
+      this.load.spritesheet(def.key, `assets/${def.key}.png`, {
+        frameWidth: def.frameWidth,
+        frameHeight: def.frameHeight,
+      });
+    }
+    for (const def of SINGLES) {
+      this.load.image(def.key, `assets/${def.key}.png`);
+    }
+    // 标题装饰用图标（DOM 也直接引用同一批文件）
+    for (const key of [
+      'icon-weapon-cannon', 'icon-weapon-blades', 'icon-weapon-nova', 'icon-weapon-chain',
+      'icon-weapon-comets', 'icon-weapon-scatter', 'icon-weapon-gravity', 'icon-weapon-meteor',
+    ]) {
+      this.load.image(key, `assets/${key}.png`);
     }
   }
 
   create(): void {
-    for (const def of ALL_ASSETS) {
+    for (const def of SHEETS) {
       if (this.failed.has(def.key) || !this.textures.exists(def.key)) {
-        this.makePlaceholder(def.key, def.frameWidth, def.frameHeight);
-      } else if (def.animKey && def.frames > 1 && !this.anims.exists(def.animKey)) {
+        this.makePlaceholderSheet(def);
+      }
+      if (def.animKey && !this.anims.exists(def.animKey)) {
         this.anims.create({
           key: def.animKey,
           frames: this.anims.generateFrameNumbers(def.key, { start: 0, end: def.frames - 1 }),
-          frameRate: def.frameRate ?? 8,
-          repeat: -1,
+          frameRate: def.frameRate ?? 9,
+          repeat: def.key.includes('death') ? 0 : -1,
         });
       }
     }
-    this.makeFxTextures();
+    for (const def of SINGLES) {
+      if (this.failed.has(def.key) || !this.textures.exists(def.key)) {
+        this.makePlaceholderSingle(def.key, def.tint);
+      }
+    }
+    this.makeProceduralTextures();
     this.scene.start('Game');
   }
 
-  /** 发光几何形占位：同键、同帧尺寸，单帧。 */
-  private makePlaceholder(key: string, w: number, h: number): void {
-    if (this.textures.exists(key)) this.textures.remove(key);
-    const g = this.add.graphics();
-    const cx = w / 2;
-    const cy = h / 2;
-    const r = Math.min(w, h) * 0.36;
-    const color =
-      key === 'player' || key === 'weapon-blade' ? COLORS.player
-      : key === 'enemy-chaser' ? COLORS.chaser
-      : key === 'enemy-brute' ? COLORS.brute
-      : key === 'enemy-charger' ? COLORS.charger
-      : key === 'enemy-splitter' ? COLORS.splitter
-      : key === 'enemy-small' ? 0xffa8c5
-      : key === 'chest' ? COLORS.gold
-      : key === 'gem' ? COLORS.gem
-      : COLORS.bolt;
-    g.fillStyle(color, 0.25);
-    g.fillCircle(cx, cy, r * 1.35);
-    g.fillStyle(color, 1);
-    if (key === 'gem') {
-      g.fillPoints(
-        [
-          { x: cx, y: cy - r },
-          { x: cx + r * 0.7, y: cy },
-          { x: cx, y: cy + r },
-          { x: cx - r * 0.7, y: cy },
-        ],
-        true,
-      );
-    } else if (key === 'projectile') {
-      g.fillEllipse(cx, cy, r * 2, r * 0.9);
-    } else {
+  private makePlaceholderSheet(def: AssetDef): void {
+    if (this.textures.exists(def.key)) this.textures.remove(def.key);
+    const g = this.make.graphics({ x: 0, y: 0 }, false);
+    for (let i = 0; i < def.frames; i++) {
+      const cx = i * def.frameWidth + def.frameWidth / 2;
+      const cy = def.frameHeight / 2;
+      const r = def.frameWidth * (0.3 + i * 0.02);
+      g.fillStyle(def.tint, 0.9);
       g.fillCircle(cx, cy, r);
-      // 朝右标记
-      g.fillTriangle(cx + r * 0.4, cy - r * 0.45, cx + r * 0.4, cy + r * 0.45, cx + r * 1.25, cy);
+      g.lineStyle(7, 0x0a0e24, 1);
+      g.strokeCircle(cx, cy, r);
+      g.fillStyle(0xffffff, 0.85);
+      g.fillCircle(cx - r * 0.3, cy - r * 0.3, r * 0.22);
     }
-    g.generateTexture(key, w, h);
+    g.generateTexture(def.key, def.frameWidth * def.frames, def.frameHeight);
+    g.destroy();
+    const tex = this.textures.get(def.key);
+    for (let i = 0; i < def.frames; i++) {
+      tex.add(i, 0, i * def.frameWidth, 0, def.frameWidth, def.frameHeight);
+    }
+  }
+
+  private makePlaceholderSingle(key: string, tint: number): void {
+    if (this.textures.exists(key)) this.textures.remove(key);
+    const g = this.make.graphics({ x: 0, y: 0 }, false);
+    g.fillStyle(tint, 0.9);
+    g.fillCircle(64, 64, 44);
+    g.lineStyle(6, 0x0a0e24, 1);
+    g.strokeCircle(64, 64, 44);
+    g.generateTexture(key, 128, 128);
     g.destroy();
   }
 
-  /** 粒子圆点、扩散光环、两层星点、星云——全部代码生成，不做图片资产。 */
-  private makeFxTextures(): void {
-    // 柔边圆点（粒子/光晕共用，tint 上色）
-    if (!this.textures.exists('fx-dot')) {
-      const size = 32;
-      const tex = this.textures.createCanvas('fx-dot', size, size)!;
-      const ctx = tex.getContext();
-      const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-      grad.addColorStop(0, 'rgba(255,255,255,1)');
-      grad.addColorStop(0.4, 'rgba(255,255,255,0.7)');
-      grad.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, size, size);
+  private makeProceduralTextures(): void {
+    const canvasTex = (
+      key: string,
+      w: number,
+      h: number,
+      draw: (g: CanvasRenderingContext2D) => void,
+    ) => {
+      if (this.textures.exists(key)) return;
+      const tex = this.textures.createCanvas(key, w, h);
+      if (!tex) return;
+      draw(tex.getContext());
       tex.refresh();
-    }
-    // 光环（升级/重锤者击杀扩散用）
-    if (!this.textures.exists('fx-ring')) {
-      const size = 128;
-      const tex = this.textures.createCanvas('fx-ring', size, size)!;
-      const ctx = tex.getContext();
-      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
-      ctx.lineWidth = 7;
-      ctx.shadowColor = 'rgba(255,255,255,0.9)';
-      ctx.shadowBlur = 12;
-      ctx.beginPath();
-      ctx.arc(size / 2, size / 2, size / 2 - 12, 0, Math.PI * 2);
-      ctx.stroke();
-      tex.refresh();
-    }
-    // 星点 tile（远层稀疏小星 / 近层亮星）
-    this.makeStarTile('stars-far', 512, 90, 1.4, 0.55);
-    this.makeStarTile('stars-near', 512, 42, 2.4, 0.95);
-    // 星云柔光斑
-    if (!this.textures.exists('nebula')) {
-      const size = 256;
-      const tex = this.textures.createCanvas('nebula', size, size)!;
-      const ctx = tex.getContext();
-      const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-      grad.addColorStop(0, 'rgba(255,255,255,0.55)');
-      grad.addColorStop(0.55, 'rgba(255,255,255,0.18)');
-      grad.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, size, size);
-      tex.refresh();
-    }
-  }
+    };
 
-  private makeStarTile(key: string, size: number, count: number, maxR: number, maxAlpha: number): void {
-    if (this.textures.exists(key)) return;
-    const tex = this.textures.createCanvas(key, size, size)!;
-    const ctx = tex.getContext();
-    const tints = ['255,255,255', '174,226,255', '255,240,200', '255,200,220'];
-    for (let i = 0; i < count; i++) {
-      const x = Math.random() * size;
-      const y = Math.random() * size;
-      const r = 0.5 + Math.random() * maxR;
-      const a = 0.25 + Math.random() * maxAlpha;
-      const tint = tints[Math.floor(Math.random() * tints.length)];
-      // 边缘镜像绘制，保证 tile 无缝
-      for (const ox of [0, -size, size]) {
-        for (const oy of [0, -size, size]) {
-          ctx.fillStyle = `rgba(${tint},${a})`;
-          ctx.beginPath();
-          ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
-          ctx.fill();
+    // 柔光圆点（光晕/假光源）
+    canvasTex('fx-glow', 256, 256, (g) => {
+      const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+      grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+      grad.addColorStop(0.4, 'rgba(255,255,255,0.35)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 256, 256);
+    });
+    // 脚下柔光影（椭圆径向）
+    canvasTex('fx-shadow', 192, 96, (g) => {
+      const grad = g.createRadialGradient(96, 48, 0, 96, 48, 96);
+      grad.addColorStop(0, 'rgba(0,0,0,0.55)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grad;
+      g.save();
+      g.translate(96, 48);
+      g.scale(1, 0.5);
+      g.beginPath();
+      g.arc(0, 0, 96, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    });
+    // 扩散环
+    canvasTex('fx-ring', 256, 256, (g) => {
+      g.strokeStyle = 'rgba(255,255,255,0.95)';
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(128, 128, 120, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,0.22)';
+      g.lineWidth = 13;
+      g.beginPath();
+      g.arc(128, 128, 112, 0, Math.PI * 2);
+      g.stroke();
+    });
+    // 宝箱光柱
+    canvasTex('fx-pillar', 128, 512, (g) => {
+      const grad = g.createLinearGradient(0, 0, 128, 0);
+      grad.addColorStop(0, 'rgba(255,215,93,0)');
+      grad.addColorStop(0.5, 'rgba(255,215,93,0.85)');
+      grad.addColorStop(1, 'rgba(255,215,93,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 128, 512);
+      const fade = g.createLinearGradient(0, 0, 0, 512);
+      fade.addColorStop(0, 'rgba(0,0,0,1)');
+      fade.addColorStop(1, 'rgba(0,0,0,0)');
+      g.globalCompositeOperation = 'destination-out';
+      g.fillStyle = fade;
+      g.fillRect(0, 0, 128, 512);
+    });
+    // 星点层（两档星 + 十字光芒）
+    const starLayer = (key: string, count: number, maxR: number, alpha: number) =>
+      canvasTex(key, 1024, 1024, (g) => {
+        for (let i = 0; i < count; i++) {
+          const x = Math.random() * 1024;
+          const y = Math.random() * 1024;
+          const r = 0.6 + Math.random() * maxR;
+          g.fillStyle = `rgba(230,242,255,${alpha * (0.4 + Math.random() * 0.6)})`;
+          g.beginPath();
+          g.arc(x, y, r, 0, Math.PI * 2);
+          g.fill();
+          if (r > maxR * 0.75) {
+            g.strokeStyle = `rgba(190,225,255,${alpha * 0.5})`;
+            g.lineWidth = 1;
+            const L = r * 5;
+            g.beginPath();
+            g.moveTo(x - L, y);
+            g.lineTo(x + L, y);
+            g.moveTo(x, y - L);
+            g.lineTo(x, y + L);
+            g.stroke();
+          }
         }
-      }
-    }
-    tex.refresh();
+      });
+    starLayer('bg-stars-far', 260, 1.1, 0.55);
+    starLayer('bg-stars-near', 130, 1.9, 0.95);
+    // 预警箭头
+    canvasTex('fx-arrow', 96, 96, (g) => {
+      g.fillStyle = 'rgba(255,64,64,0.95)';
+      g.beginPath();
+      g.moveTo(88, 48);
+      g.lineTo(30, 14);
+      g.lineTo(42, 48);
+      g.lineTo(30, 82);
+      g.closePath();
+      g.fill();
+    });
   }
 }

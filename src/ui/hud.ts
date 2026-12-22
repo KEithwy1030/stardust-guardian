@@ -1,7 +1,7 @@
-// DOM HUD：血条/等级/计时/击杀/连杀/冲刺冷却/星尘/经验条 + 横幅/toast/大字。
-// 只读状态快照。奖励永远比惩罚响：受伤暗角 alpha 上限 0.28。
-import type { GameState } from '../sim/types';
-import { readStateEx } from './contract';
+// DOM HUD：血条/等级/计时/击杀/武器被动槽/Boss 血条/连杀/冲刺/星尘/经验条
+// + 横幅/toast/大字/成就 toast。只读状态快照，HUD 层不吃后处理（DOM 天然隔离）。
+import { passiveById, weaponById } from './catalog';
+import { readStateEx, type StateEx } from './contract';
 import { formatTime, type BestRecord } from './storage';
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -10,15 +10,24 @@ function el<T extends HTMLElement = HTMLElement>(id: string): T {
   return node as T;
 }
 
+interface RawPlayer {
+  hp?: number;
+  maxHp?: number;
+  xp?: number;
+  xpNext?: number;
+}
+
 export class Hud {
   private root = el('hud');
   private hpWrap = el('hp-wrap');
   private hpFill = el('hp-fill');
   private hpText = el('hp-text');
+  private shieldBadge = el('shield-badge');
   private levelBadge = el('level-badge');
   private timer = el('timer');
   private killsNum = el('kills-num');
   private bestHud = el('best-hud');
+  private stardustNum = el('stardust-num');
   private xpWrap = el('xp-wrap');
   private xpFill = el('xp-fill');
   private vignette = el('vignette');
@@ -28,160 +37,186 @@ export class Hud {
   private comboBar = el('combo-bar');
   private dashWrap = el('dash-wrap');
   private dashFill = el('dash-fill');
-  private stardustNum = el('stardust-num');
+  private weaponSlots = el('weapon-slots');
+  private passiveSlots = el('passive-slots');
+  private bossWrap = el('boss-wrap');
+  private bossFill = el('boss-fill');
+  private bossName = el('boss-name');
   private banner = el('banner');
-  private toast = el('toast');
   private bigText = el('big-text');
+  private toast = el('toast');
+  private achToast = el('ach-toast');
 
   private best: BestRecord | null = null;
-  private last = {
-    hp: -1, maxHp: -1, level: -1, sec: -1, kills: -1, xpPct: -1,
-    low: false, combo: -1, stardust: -1, nearRecord: false,
-  };
-  private xpPulseTimer = 0;
   private bannerTimer = 0;
   private toastTimer = 0;
-  private bigTimer = 0;
+  private achQueue: string[] = [];
+  private achShowing = false;
+  private xpPulseTimer = 0;
+  private lastSlotsKey = '';
+  private lastHpFrac = 1;
 
   show(): void {
     this.root.classList.add('on');
   }
-
   hide(): void {
     this.root.classList.remove('on');
-    this.setLowHp(false);
+    this.bossWrap.classList.remove('on');
   }
-
+  reset(): void {
+    this.lastSlotsKey = '';
+    this.weaponSlots.innerHTML = '';
+    this.passiveSlots.innerHTML = '';
+    this.comboWrap.classList.remove('on');
+    this.bossWrap.classList.remove('on');
+    this.vignette.className = '';
+    this.timer.classList.remove('gold');
+  }
   setBest(best: BestRecord | null): void {
     this.best = best;
     this.bestHud.textContent = best ? `最佳 ${formatTime(best.time)}` : '';
   }
 
-  update(state: GameState): void {
-    const p = state.player;
+  update(state: unknown): void {
     const ex = readStateEx(state);
-    const hp = Math.max(0, Math.ceil(p.hp));
-    const maxHp = Math.round(p.maxHp);
-    if (hp !== this.last.hp || maxHp !== this.last.maxHp) {
-      this.last.hp = hp;
-      this.last.maxHp = maxHp;
-      this.hpFill.style.width = `${maxHp > 0 ? (hp / maxHp) * 100 : 0}%`;
-      this.hpText.textContent = `${hp}/${maxHp}`;
-    }
-    const low = p.maxHp > 0 && p.hp / p.maxHp < 0.3 && ex.phase === 'playing';
-    if (low !== this.last.low) {
-      this.last.low = low;
-      this.hpWrap.classList.toggle('low', low);
-      this.setLowHp(low);
-    }
-    if (p.level !== this.last.level) {
-      this.last.level = p.level;
-      this.levelBadge.textContent = `Lv.${p.level}`;
-    }
-    // 距纪录 ≤15 秒：计时变金倒数
+    const s = state as { player?: RawPlayer };
+    const p = s.player ?? {};
+    const hp = Math.max(0, p.hp ?? 0);
+    const maxHp = Math.max(1, p.maxHp ?? 100);
+    const hpFrac = hp / maxHp;
+    this.lastHpFrac = hpFrac;
+    this.hpFill.style.width = `${hpFrac * 100}%`;
+    this.hpText.textContent = `${Math.ceil(hp)}/${Math.round(maxHp)}`;
+    this.hpWrap.classList.toggle('low', hpFrac < 0.3);
+    this.shieldBadge.classList.toggle('on', ex.shieldUp);
+    this.levelBadge.textContent = `Lv.${ex.level}`;
+    this.timer.textContent = formatTime(ex.time);
     const nearRecord =
-      !!this.best && state.time < this.best.time && this.best.time - state.time <= 15 &&
-      ex.phase === 'playing';
-    const sec = Math.floor(state.time);
-    if (sec !== this.last.sec || nearRecord !== this.last.nearRecord) {
-      this.last.sec = sec;
-      this.last.nearRecord = nearRecord;
-      this.timer.textContent = nearRecord && this.best
-        ? `距纪录 ${Math.ceil(this.best.time - state.time)}`
-        : formatTime(state.time);
-      this.timer.classList.toggle('gold', nearRecord);
-    }
-    if (state.kills !== this.last.kills) {
-      this.last.kills = state.kills;
-      this.killsNum.textContent = String(state.kills);
-    }
-    if (ex.stardust !== this.last.stardust) {
-      this.last.stardust = ex.stardust;
-      this.stardustNum.textContent = String(ex.stardust);
-    }
-    const xpPct = p.xpNext > 0 ? Math.min(100, Math.round((p.xp / p.xpNext) * 1000) / 10) : 100;
-    if (xpPct !== this.last.xpPct) {
-      this.last.xpPct = xpPct;
-      this.xpFill.style.width = `${xpPct}%`;
-    }
-    // 连杀 + 剩余时间条（5 秒窗口）
-    if (ex.combo !== this.last.combo) {
-      this.last.combo = ex.combo;
-      this.comboWrap.classList.toggle('on', ex.combo >= 2);
+      !!this.best && ex.phase === 'playing' && ex.time < this.best.time && this.best.time - ex.time <= 15;
+    this.timer.classList.toggle('gold', nearRecord);
+    this.killsNum.textContent = String(ex.kills);
+    this.stardustNum.textContent = String(ex.stardust.total);
+    const xpFrac = Math.max(0, Math.min(1, (p.xp ?? 0) / Math.max(1, p.xpNext ?? 1)));
+    this.xpFill.style.width = `${xpFrac * 100}%`;
+
+    if (ex.combo >= 2 && ex.comboTimer > 0) {
+      this.comboWrap.classList.add('on');
       this.comboNum.textContent = `${ex.combo} 连杀`;
+      this.comboBar.style.width = `${(ex.comboTimer / ex.comboWindow) * 100}%`;
+    } else {
+      this.comboWrap.classList.remove('on');
     }
-    if (ex.combo >= 2) {
-      this.comboBar.style.width = `${Math.min(100, (ex.comboTimer / 5) * 100)}%`;
+
+    const dashFrac = 1 - ex.dashCooldown / ex.dashCooldownMax;
+    this.dashFill.style.width = `${Math.max(0, Math.min(1, dashFrac)) * 100}%`;
+    this.dashWrap.classList.toggle('ready', ex.dashCooldown <= 0);
+
+    this.vignette.classList.toggle('lowhp', hpFrac < 0.3 && ex.phase === 'playing');
+
+    if (ex.boss && ex.boss.hp > 0) {
+      this.bossWrap.classList.add('on');
+      this.bossName.textContent = ex.boss.name;
+      this.bossFill.style.width = `${(ex.boss.hp / ex.boss.maxHp) * 100}%`;
+      this.bossWrap.classList.toggle('enrage', ex.boss.hp / ex.boss.maxHp < 0.25);
+    } else {
+      this.bossWrap.classList.remove('on');
     }
-    // 冲刺冷却
-    const ready = ex.dashCooldown <= 0;
-    this.dashWrap.classList.toggle('ready', ready);
-    this.dashFill.style.width = ready
-      ? '100%'
-      : `${Math.max(0, Math.min(100, (1 - ex.dashCooldown / ex.dashCooldownMax) * 100))}%`;
+
+    this.updateSlots(ex);
   }
 
-  pulseXp(): void {
-    this.xpWrap.classList.remove('pulse');
-    void this.xpWrap.offsetWidth;
+  private updateSlots(ex: StateEx): void {
+    const key =
+      ex.weapons.map((w) => `${w.id}:${w.level}:${w.evolved ? 1 : 0}`).join(',') +
+      '|' +
+      ex.passives.map((p) => `${p.id}:${p.level}`).join(',');
+    if (key === this.lastSlotsKey) return;
+    this.lastSlotsKey = key;
+    this.weaponSlots.innerHTML = ex.weapons
+      .map((w) => {
+        const def = weaponById(w.id);
+        const color = def?.color ?? '#cfd6e4';
+        const label = w.evolved ? '★' : `Lv.${w.level}`;
+        return `<div class="slot weapon${w.evolved ? ' evolved' : ''}" style="--slot:${color}" title="${def?.name ?? w.id}">
+          <img src="assets/${def?.icon ?? ''}.png" alt="" onerror="this.remove()">
+          <span class="slot-fallback">${(def?.name ?? w.id).slice(0, 1)}</span>
+          <span class="slot-lv">${label}</span></div>`;
+      })
+      .join('');
+    this.passiveSlots.innerHTML = ex.passives
+      .map((p) => {
+        const def = passiveById(p.id);
+        const color = def?.color ?? '#cfd6e4';
+        return `<div class="slot passive" style="--slot:${color}" title="${def?.name ?? p.id}">
+          <img src="assets/${def?.icon ?? ''}.png" alt="" onerror="this.remove()">
+          <span class="slot-fallback">${(def?.name ?? p.id).slice(0, 1)}</span>
+          <span class="slot-lv">${p.level}</span></div>`;
+      })
+      .join('');
+  }
+
+  xpPulse(): void {
     this.xpWrap.classList.add('pulse');
     window.clearTimeout(this.xpPulseTimer);
-    this.xpPulseTimer = window.setTimeout(() => this.xpWrap.classList.remove('pulse'), 180);
+    this.xpPulseTimer = window.setTimeout(() => this.xpWrap.classList.remove('pulse'), 130);
   }
 
-  /** 受伤：暗角轻闪（上限 0.28）+ 受击方向红弧。angle 为攻击来源方向角。 */
-  flashHurt(angle: number): void {
+  hurtFlash(angleFromPlayer: number): void {
     this.vignette.classList.remove('flash');
     void this.vignette.offsetWidth;
     this.vignette.classList.add('flash');
-    this.hurtArc.style.transform = `translate(-50%,-50%) rotate(${angle}rad)`;
+    const deg = (angleFromPlayer * 180) / Math.PI + 90;
+    this.hurtArc.style.transform = `translate(-50%,-50%) rotate(${deg}deg)`;
     this.hurtArc.classList.remove('show');
     void this.hurtArc.offsetWidth;
     this.hurtArc.classList.add('show');
   }
 
-  setLowHp(on: boolean): void {
-    this.vignette.classList.toggle('lowhp', on);
-    if (!on) this.last.low = false;
-  }
-
-  showBanner(text: string, kind: 'tide' | 'elite' | 'record' | 'revive' = 'tide'): void {
+  showBanner(text: string, kind: string): void {
     this.banner.textContent = text;
     this.banner.className = `show ${kind}`;
     window.clearTimeout(this.bannerTimer);
     this.bannerTimer = window.setTimeout(() => {
       this.banner.className = '';
-    }, 2200);
+    }, 1800);
+  }
+
+  showBigText(text: string, kind = ''): void {
+    this.bigText.textContent = text;
+    this.bigText.className = '';
+    void this.bigText.offsetWidth;
+    this.bigText.className = `show ${kind}`;
   }
 
   showToast(text: string): void {
     this.toast.textContent = text;
     this.toast.classList.add('show');
     window.clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => this.toast.classList.remove('show'), 2600);
+    this.toastTimer = window.setTimeout(() => this.toast.classList.remove('show'), 2400);
   }
 
-  showBigText(text: string): void {
-    this.bigText.textContent = text;
-    this.bigText.classList.remove('show');
-    void this.bigText.offsetWidth;
-    this.bigText.classList.add('show');
-    window.clearTimeout(this.bigTimer);
-    this.bigTimer = window.setTimeout(() => this.bigText.classList.remove('show'), 1400);
+  showAchievement(name: string, reward: number): void {
+    this.achQueue.push(`🏆 成就「${name}」 +${reward} 星尘`);
+    if (!this.achShowing) this.nextAchievement();
   }
 
-  reset(): void {
-    this.last = {
-      hp: -1, maxHp: -1, level: -1, sec: -1, kills: -1, xpPct: -1,
-      low: false, combo: -1, stardust: -1, nearRecord: false,
-    };
-    this.hpWrap.classList.remove('low');
-    this.timer.classList.remove('gold');
-    this.comboWrap.classList.remove('on');
-    this.setLowHp(false);
-    this.vignette.classList.remove('flash');
-    this.banner.className = '';
-    this.toast.classList.remove('show');
-    this.bigText.classList.remove('show');
+  private nextAchievement(): void {
+    const text = this.achQueue.shift();
+    if (!text) {
+      this.achShowing = false;
+      this.achToast.classList.remove('show');
+      return;
+    }
+    this.achShowing = true;
+    this.achToast.textContent = text;
+    this.achToast.classList.add('show');
+    window.setTimeout(() => {
+      this.achToast.classList.remove('show');
+      window.setTimeout(() => this.nextAchievement(), 320);
+    }, 2600);
+  }
+
+  get hpFrac(): number {
+    return this.lastHpFrac;
   }
 }

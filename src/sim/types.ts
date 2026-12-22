@@ -1,66 +1,125 @@
-// 契约类型，逐字照抄 ARCHITECTURE.md 第 5 节。两个开发者都以此为准，
-// 不许私自加字段或改语义；要改先改架构文档并通知对方。
-// 2026-12-22 好玩版大改：冲刺、武器、新敌人、精英宝箱、连杀、里程碑、
-// 星尘、局外 meta、dying 慢动作阶段。
+// 《星尘守卫》V2 模拟层契约类型。数值来源 DESIGN-V2.md，契约语义见 ARCHITECTURE.md 第 5 节。
+// 画面层只读 state、只收事件、只发输入；不许写模拟状态。
 
-// ===== 基础 =====
 export type Vec = { x: number; y: number };
-export type Phase = 'playing' | 'levelup' | 'dying' | 'dead';
-export type EnemyKind = 'chaser' | 'brute' | 'charger' | 'splitter' | 'small';
-export type WeaponId = 'blades' | 'nova' | 'chain';
+export type Phase = 'playing' | 'levelup' | 'dying' | 'dead' | 'victory';
 
-// 每帧输入：移动向量分量 -1..1、模长 ≤ 1，(0,0) 为静止；
-// dash 为本帧是否按下冲刺（边沿触发，冷却中按下无效果）
+export type EnemyKind =
+  | 'chaser' | 'skitter' | 'brute' | 'charger' | 'splitter'
+  | 'spitter' | 'aegis' | 'summoner' | 'small' | 'boss';
+
+export type WeaponId =
+  | 'cannon' | 'blades' | 'nova' | 'chain'
+  | 'comets' | 'scatter' | 'gravity' | 'meteor';
+
+export type PassiveId = 'amp' | 'haste' | 'spread' | 'split' | 'crit' | 'field';
+
+export type CharacterId = 'guardian' | 'cometHunter' | 'gravityPriest' | 'berserker';
+export type DifficultyId = 'standard' | 'surge' | 'eclipse';
+export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
+
 export interface InputState { moveX: number; moveY: number; dash: boolean; }
 
-// 局外积累（meta 进度）传入的开局加成，全可选，缺省为无加成
+// 商店加成全集（画面层按商店层数算好传入，模拟层只消费倍率/加值）
+export interface ShopBonus {
+  damageMul?: number;      // 星尘火力，默认 1
+  hpBonus?: number;        // 星壳体魄，默认 0
+  moveSpeedMul?: number;   // 疾风轨迹，默认 1
+  magnetMul?: number;      // 引力亲和，默认 1
+  xpMul?: number;          // 悟性，默认 1
+  cooldownMul?: number;    // 急速星核·外，默认 1
+  critBonus?: number;      // 致命星辉·外，默认 0（加到暴击率）
+  damageTakenMul?: number; // 暗物质镀层，默认 1
+  regen?: number;          // 恒星呼吸，血/秒，默认 0
+}
+
+// 跨局累计统计（解锁链/成就判定用，画面层持久化后传入）
+export interface LifetimeStats {
+  kills?: number; gems?: number; elites?: number; chests?: number;
+  evolutions?: number; evolvedWeapons?: WeaponId[]; clears?: number;
+  lowHpKills?: number; // 血量<20% 状态下累计击杀
+  charactersCleared?: CharacterId[];
+  bestSurvival?: number; // 单局最长存活秒
+  bestLevel?: number;
+  bestRunKills?: number;
+  bestCombo?: number;
+}
+
 export interface MetaOptions {
-  damageMul?: number;        // 初始伤害倍率，默认 1（与强化倍率相乘）
-  hpBonus?: number;          // 血量上限加成，默认 0
-  magnetMul?: number;        // 初始磁吸倍率，默认 1（与强化倍率相乘）
-  startXp?: number;          // 开局经验，默认 0（够升级则开局直接进三选一）
-  revive?: boolean;          // 本局可复活一次，默认 false
-  damageTakenMul?: number;   // 受到伤害倍率，默认 1（与护甲倍率相乘）
-  freeStartUpgrade?: boolean;// 开局立刻进升级暂停给一次 stat 三选一，默认 false
+  characterId?: CharacterId;          // 默认 guardian
+  difficultyId?: DifficultyId;        // 默认 standard
+  startWeaponId?: WeaponId;           // 默认角色起始武器（解锁 #12 后可自选）
+  shop?: ShopBonus;
+  reviveCount?: number;               // 商店复活次数，默认 0
+  rerolls?: number;                   // 每局重随次数，默认 1
+  banishes?: number;                  // 每局放逐次数，默认 0
+  freeChoices?: number;               // 开局免费三选一次数（先行者），默认 0
+  startChest?: boolean;               // 开局宝箱节点：开局脚边刷一个宝箱
+  unlockedWeapons?: WeaponId[];       // 默认初始 4 把
+  unlockedPassives?: PassiveId[];     // 默认初始 4 件
+  unlockedIds?: number[];             // 已解锁链编号（1..30），判定去重用
+  achievementsDone?: string[];        // 已达成成就 id
+  lifetime?: LifetimeStats;
+  presetWeaponIds?: WeaponId[];       // 预设方案：选项权重 +30%
+  presetPassiveIds?: PassiveId[];
+  shockwaveUpgraded?: boolean;        // 解锁 #19：冲击波半径 520
+  guardianAwakened?: boolean;         // 解锁 #27：护盾间隔 12s
+  endless?: boolean;                  // 解锁 #29：无尽模式，Boss 后不结算
+  // V1 兼容（旧画面层仍可能传；与 shop 同时给时相乘/相加）
+  damageMul?: number; hpBonus?: number; magnetMul?: number;
+  startXp?: number; revive?: boolean; damageTakenMul?: number;
+  freeStartUpgrade?: boolean;
+  // 测试/预设钩子（正常游戏不用）：开局构筑与时钟跳转
+  debugBuild?: { weapons?: { id: WeaponId; level: number; evolved?: boolean }[]; passives?: { id: PassiveId; level: number }[] };
+  debugStartTime?: number;
 }
 
-// ===== 强化与武器 =====
-export type UpgradeId =
-  | 'damage' | 'fireRate' | 'moveSpeed' | 'maxHp' | 'regen' | 'magnet'
-  | 'projectile' | 'pierce' | 'crit' | 'armor' | 'heal'
-  | WeaponId;
+// ===== 构筑状态 =====
+export interface WeaponState {
+  id: WeaponId;
+  level: number;        // 1..5，进化后仍为 5
+  evolved: boolean;
+  cooldownLeft: number; // 距下次触发秒（blades/gravity 进化常驻为 0）
+  cooldownTotal: number;
+}
+export interface PassiveState { id: PassiveId; level: number; } // level = 层数
 
-export interface UpgradeChoice {
-  id: UpgradeId;
-  kind: 'stat' | 'weapon';  // Lv.3/Lv.6 的三选一是 weapon，其余是 stat
-  title: string;        // 显示名，如 "星尘火力"
-  desc: string;         // 效果说明，如 "攻击力 +20%"
-  stacks: number;       // 当前已叠层数（heal 恒为 0，武器恒为 0）
-  maxStacks: number;    // 叠加上限（heal 为 Infinity，武器为 1）
+export type OptionKind = 'weapon' | 'passive' | 'filler' | 'evolution';
+export interface ChoiceOption {
+  kind: OptionKind;
+  id: string;           // WeaponId | PassiveId | 'heal' | 'stardust' | 'xpBoost'
+  title: string;
+  desc: string;
+  level: number;        // 当前等级/层数（新拿为 0）
+  nextLevel: number;    // 选后等级（进化为 5，填充为 0）
+  isNew: boolean;
+  rarity: Rarity;
+  evoHint: boolean;     // 能凑进化配方（进化线索角标）
 }
 
-// 玩家当前全部倍率/参数，渲染和 HUD 只读
+// V1 兼容别名
+export type UpgradeChoice = ChoiceOption;
+export type UpgradeId = string;
+
 export interface PlayerStats {
-  damageMul: number;    // 初始 = meta.damageMul（默认 1）
-  fireRateMul: number;  // 初始 1
-  moveSpeedMul: number; // 初始 1
-  magnetMul: number;    // 初始 = meta.magnetMul（默认 1）
-  armorMul: number;     // 初始 1，下限 0.5（不含 meta.damageTakenMul）
-  projectiles: number;  // 初始 1
-  pierce: number;       // 初始 0
-  critChance: number;   // 初始 0.05，0..1
-  regen: number;        // 初始 0，血/秒
-  stacks: Record<UpgradeId, number>; // 每种强化已叠层数（武器 0/1）
+  damageMul: number;    // 当前全部伤害倍率（被动×商店×角色×残血，动态）
+  cooldownMul: number;  // 当前全部冷却倍率
+  rangeMul: number;
+  critChance: number;
+  critDamageMul: number;
+  moveSpeed: number;    // 当前移速 px/s
+  magnetRadius: number;
 }
 
-// ===== 实体状态（快照，渲染层只读） =====
+// ===== 实体状态 =====
 export interface PlayerState {
-  pos: Vec; vel: Vec;          // vel 为当前实际速度 px/s（冲刺中为冲刺速度）
+  pos: Vec; vel: Vec;
   hp: number; maxHp: number;
-  level: number; xp: number; xpNext: number; // xp 为当前等级内已攒经验
-  radius: number;              // 碰撞半径 16
-  facing: number;              // 朝向角（弧度，atan2(dy,dx)）；静止时保持上次
-  invulnUntil: number;         // 无敌截止的模拟时间；state.time < 此值即无敌中
+  level: number; xp: number; xpNext: number;
+  radius: number;
+  facing: number;
+  invulnUntil: number;
+  shield: boolean;      // 守卫星尘护盾存在
   stats: PlayerStats;
 }
 
@@ -69,64 +128,144 @@ export interface EnemyState {
   pos: Vec; vel: Vec;
   hp: number; maxHp: number;
   radius: number;
-  flashUntil: number;          // 受击白闪截止的模拟时间
-  elite: boolean;              // 精英（体型×1.6、血×6，死亡掉宝箱）
-  charging: boolean;           // charger 蓄力中（渲染画预警）
+  flashUntil: number;
+  elite: boolean;
+  charging: boolean;    // charger 蓄力 / Boss 冲锋蓄力（画预警）
+  shieldAngle: number;  // aegis 盾朝向（弧度），其余为 facing
+  facing: number;
+  slowUntil: number;    // 星环圣域减速截止
 }
 
-export interface ProjectileState { id: number; pos: Vec; vel: Vec; radius: number; }
-export interface GemState {
-  id: number; pos: Vec;
-  value: number;               // 经验值（未乘连杀加成）
-  big: boolean;                // value >= 5 时为大宝石显示
+export type ProjectileKind = 'star' | 'pellet' | 'comet' | 'smallComet';
+export interface ProjectileState {
+  id: number; kind: ProjectileKind;
+  pos: Vec; vel: Vec; radius: number; angle: number;
 }
+export interface EnemyProjectileState {
+  id: number; pos: Vec; vel: Vec; radius: number; damage: number;
+}
+export interface GemState { id: number; pos: Vec; value: number; big: boolean; }
 export interface ChestState { id: number; pos: Vec; }
+export interface WellState { id: number; pos: Vec; radius: number; evolved: boolean; }
+export interface MeteorState { id: number; pos: Vec; radius: number; explodeAt: number; }
+export interface HazardState {
+  id: number; kind: 'acid' | 'bossRing';
+  pos: Vec; radius: number; explodeAt: number; damage: number;
+}
 
-// ===== 全局状态 =====
+export interface BossState {
+  enemyId: number; hp: number; maxHp: number;
+  phase: number;        // 1 正常 / 2 半血（引力坍缩加入）/ 3 狂暴（<25%）
+  skill: string;        // 当前/上一个技能 id：summon|charge|barrage|collapse|''
+}
+
+export interface StardustDetail {
+  kills: number; survival: number; elites: number;
+  boss: number; skips: number; bonus: number; total: number;
+}
+
+export interface RunStats {
+  damageTaken: number;
+  gemsPicked: number;
+  evolutions: number;
+  evolvedWeapons: WeaponId[];
+  elitesKilled: number;
+  chestsOpened: number;
+  maxCombo: number;
+  lowHpKills: number;       // 血<20% 时击杀数
+  lowHpTime: number;        // 血<10% 累计秒
+  lowHpStreak: number;      // 血<10% 连续秒
+  bossKillTime: number;     // Boss 击杀耗时秒，未杀为 -1
+  revived: boolean;
+  weaponsUsed: WeaponId[];
+  passivesTaken: number;
+  deathCause: string;       // contact|bullet|acid|charge|''
+}
+
 export interface GameState {
   phase: Phase;
-  time: number;                // 已存活模拟秒数，levelup/dying/dead 时冻结
+  time: number;
   kills: number;
   player: PlayerState;
   enemies: EnemyState[];
   projectiles: ProjectileState[];
+  enemyProjectiles: EnemyProjectileState[];
   gems: GemState[];
-  chests: ChestState[];        // 场上未开的宝箱
-  pendingChoices: UpgradeChoice[] | null; // phase==='levelup' 时为 3 个选项，否则 null
-  dashCooldown: number;        // 冲刺冷却剩余秒，0 = 可冲刺
-  combo: number;               // 当前连杀数
-  comboTimer: number;          // 连杀剩余秒，归零 combo 清零
-  weapons: WeaponId[];         // 已拥有的武器 id
-  evolvedWeapons: WeaponId[];  // 已进化的武器 id
-  bladeAngle: number;          // 环绕星刃当前角度（弧度），渲染照此画刃
-  stardust: number;            // 本局已赚星尘 = min(140, floor(击杀/2 + 存活秒/2))
-  milestones: string[];        // 已达成里程碑 id（见 ARCHITECTURE 第 5 节清单）
+  chests: ChestState[];
+  wells: WellState[];
+  meteors: MeteorState[];
+  hazards: HazardState[];
+  pendingChoices: ChoiceOption[] | null;
+  choicesContext: 'levelup' | 'chest' | 'free' | null;
+  rerollsLeft: number;
+  banishesLeft: number;
+  dashCooldown: number;
+  dashCooldownMax: number;
+  combo: number;
+  comboTimer: number;
+  comboShockwaveNext: number; // 下一次冲击波连杀阈值
+  weapons: WeaponState[];
+  passives: PassiveState[];
+  evolvedWeapons: WeaponId[]; // V1 兼容
+  bladeAngle: number;
+  minAlive: number;           // 当前保底存活量
+  boss: BossState | null;
+  result: 'victory' | 'defeat' | null;
+  stardust: number;           // 本局星尘总计（实时）
+  stardustDetail: StardustDetail;
+  milestones: string[];       // V1 兼容里程碑 id
+  runStats: RunStats;
+  newUnlocks: number[];       // 本局新触发解锁编号（结算时定格）
+  newAchievements: string[];
 }
 
-// ===== 事件（瞬时效果的唯一通道） =====
+// ===== 事件 =====
 export type SimEvent =
-  | { type: 'fire'; pos: Vec; angle: number }
-  | { type: 'hit'; enemyId: number; pos: Vec; damage: number; crit: boolean }
-  | { type: 'kill'; enemyId: number; kind: EnemyKind; pos: Vec }
+  | { type: 'weaponFired'; weapon: WeaponId; pos: Vec; angle: number }
+  | { type: 'fire'; pos: Vec; angle: number } // V1 兼容（星尘炮开火）
+  | { type: 'hit'; enemyId: number; pos: Vec; damage: number; crit: boolean; weapon: string }
+  | { type: 'kill'; enemyId: number; kind: EnemyKind; pos: Vec; elite: boolean }
   | { type: 'gemPickup'; pos: Vec; value: number }
-  | { type: 'levelup'; level: number; choices: UpgradeChoice[] }
-  | { type: 'hurt'; damage: number; hp: number }
+  | { type: 'levelup'; level: number; choices: ChoiceOption[] }
+  | { type: 'choiceMade'; option: ChoiceOption }
+  | { type: 'hurt'; damage: number; hp: number; angle: number; cause: string }
+  | { type: 'shieldBlock'; pos: Vec }
   | { type: 'death'; survivalTime: number; kills: number; level: number }
+  | { type: 'victory'; survivalTime: number; kills: number; level: number }
   | { type: 'dash'; pos: Vec; angle: number }
-  | { type: 'tideWarning'; direction: number }       // 星潮来袭方向角（弧度）
-  | { type: 'eliteSpawn'; enemyId: number; pos: Vec }
-  | { type: 'chest'; id: number; pos: Vec }          // 精英死亡掉宝箱
-  | { type: 'chestOpen'; pos: Vec }                  // 碰到宝箱：回 30 血 + 稀有三选一
-  | { type: 'milestone'; id: string }
-  | { type: 'comboMilestone'; combo: number }        // combo 到 10/25/50
+  | { type: 'tideWarning'; direction: number; sides: number }
+  | { type: 'ringWarning'; count: number }
+  | { type: 'eliteSpawn'; enemyId: number; pos: Vec; kind: EnemyKind }
+  | { type: 'eliteKill'; enemyId: number; kind: EnemyKind; pos: Vec; killTime: number }
+  | { type: 'chest'; id: number; pos: Vec }
+  | { type: 'chestOpen'; pos: Vec; reward: 'evolution' | 'rare'; weapon: string }
   | { type: 'evolution'; weapon: WeaponId }
+  | { type: 'vacuumStart'; gemCount: number }
+  | { type: 'comboMilestone'; combo: number }
+  | { type: 'comboShockwave'; pos: Vec; radius: number; combo: number }
+  | { type: 'milestone'; id: string }
+  | { type: 'bossWarning' }
+  | { type: 'bossSpawn'; enemyId: number; pos: Vec }
+  | { type: 'bossPhase'; phase: number }
+  | { type: 'bossSkill'; skill: string; pos: Vec }
+  | { type: 'bossKill'; killTime: number }
+  | { type: 'meteorWarning'; pos: Vec; radius: number }
+  | { type: 'meteorHit'; pos: Vec; radius: number }
+  | { type: 'nova'; pos: Vec; radius: number }
+  | { type: 'chain'; points: Vec[] }
   | { type: 'revive'; pos: Vec }
-  | { type: 'nova'; pos: Vec; radius: number }       // 新星脉冲爆发
-  | { type: 'chain'; points: Vec[] };                // 连锁闪电路径点（玩家→各目标）
+  | { type: 'adReviveOffer' } // 商店复活耗尽后的死亡：画面层弹激励视频复活
+  | { type: 'unlockProgress'; unlockId: number }
+  | { type: 'achievement'; achievementId: string; title: string; reward: number };
 
-// ===== 入口（createSim 在 sim.ts 实现） =====
 export interface Sim {
   readonly state: GameState;
   step(dt: number, input: InputState): SimEvent[];
-  chooseUpgrade(id: UpgradeId): SimEvent[];
+  chooseOption(index: number): SimEvent[];
+  reroll(): SimEvent[];
+  banish(index: number): SimEvent[];
+  skip(): SimEvent[];
+  /** 广告复活（画面层看完广告后调）：回 60% 血 + 清屏冲击波。仅 dying 阶段有效。 */
+  adRevive(): SimEvent[];
+  chooseUpgrade(id: string): SimEvent[]; // V1 兼容别名
 }

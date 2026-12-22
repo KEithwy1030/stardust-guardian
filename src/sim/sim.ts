@@ -1,1201 +1,1567 @@
-// 模拟层主体：拥有全部游戏状态和规则（刷怪、移动、碰撞、伤害、经验、升级、
-// 武器、事件、胜负判定）。纯 TypeScript：不 import Phaser、不碰 DOM、
-// 不碰 localStorage、不读真实时钟，时间只来自 step(dt) 累加。
-// 契约见 ARCHITECTURE.md 第 5 节，数值见 DESIGN.md 第 7、8 节（config.ts）。
-// 2026-12-22 好玩版大改。
-import type {
-  ChestState,
-  EnemyKind,
-  EnemyState,
-  GameState,
-  GemState,
-  InputState,
-  MetaOptions,
-  PlayerStats,
-  ProjectileState,
-  Sim,
-  SimEvent,
-  UpgradeChoice,
-  UpgradeId,
-  WeaponId,
-} from './types';
+// 《星尘守卫》V2 模拟层主体：全部游戏状态和规则。纯 TS，不碰 DOM/Phaser/时钟。
+// 数值 DESIGN-V2.md（config.ts），契约 ARCHITECTURE.md 第 5 节。
 import {
-  ARENA_HALF,
-  CHARGER,
-  CHASER_SPEED,
-  COMBAT,
-  COMBO,
-  DASH,
-  DYING,
-  ELITE,
-  ENEMIES,
-  GEMS,
-  MILESTONES,
-  PLAYER,
-  REVIVE,
-  SCALING,
-  SPAWN,
-  SPLITTER,
-  STARDUST_CAP,
-  SWARM,
-  TIDE,
-  UPGRADE_EFFECTS,
-  WEAPONS,
-  xpNextFor,
+  ARENA, BIG_EVENTS, BOSS_TIME, CHARACTERS, DIFFICULTIES, ELITE_HP, ENEMIES,
+  ENEMY_CAP, ENEMY_CAP_LATE, EVOLVED, GEM_CAP, INITIAL_PASSIVES, INITIAL_WEAPONS,
+  PASSIVES, PASSIVE_SLOTS, PLAYER, WEAPONS, WEAPON_SLOTS,
+  contactMulAt, eliteHpAt, hpMulAt, lerp, minAliveAt, spawnRateAt, weaponStat, xpNext,
 } from './config';
+import { evaluateAchievements, evaluateUnlocks } from './progress';
 import { mulberry32 } from './rng';
 import { SpatialHash } from './spatial';
-import {
-  UPGRADES,
-  drawChoices,
-  drawRareChoices,
-  drawWeaponChoices,
-} from './upgrades';
+import { buildChoices, evolvableWeapons } from './upgrades';
+import type {
+  CharacterId, ChoiceOption, DifficultyId, EnemyKind, EnemyState, GameState,
+  InputState, MetaOptions, PassiveId, PassiveState, ProjectileKind, Sim,
+  SimEvent, Vec, WeaponId, WeaponState,
+} from './types';
 
-// 内部实体 = 契约快照字段 + 模拟私有字段。state 里的数组就是这些数组本身
-//（活对象、原地修改）；渲染层只读契约字段，私有字段不许依赖。
-interface EnemyInternal extends EnemyState {
-  speed: number;
-  damage: number;
-  attackCooldown: number;
-  attackCd: number;
-  xpValue: number;
-  knockbackResist: number;
-  kbx: number;
-  kby: number;
-  kbTime: number;
-  kbDuration: number;      // 当前击退总时长（衰减分母）
-  mode: 'chase' | 'windup' | 'dash'; // charger 状态机，其余敌人恒 chase
-  modeTimer: number;
-  chargeCd: number;
-  dashDirX: number;
-  dashDirY: number;
-  bladeCds: number[];      // 每把星刃对该敌人的结算冷却（最多 4 把）
-  dead: boolean;
+interface IEnemy extends EnemyState {
+  damage: number; speed: number; gemValue: number;
+  kx: number; ky: number; // 击退速度
+  contactCd: number; bladeHitAt: number;
+  aiT: number; aiPhase: number; dirX: number; dirY: number; seedPhase: number;
+  eliteSpawnAt: number; dead: boolean;
 }
-
-interface ProjectileInternal extends ProjectileState {
-  damage: number;
-  pierceLeft: number;
-  travelled: number;
-  maxDist: number;
-  hitIds: Set<number>;
-  dead: boolean;
+interface IProjectile {
+  id: number; kind: ProjectileKind; pos: Vec; vel: Vec; radius: number; angle: number;
+  damage: number; pierceLeft: number; life: number; hitIds: Set<number>;
+  targetId: number; explodeRadius: number; weapon: WeaponId; canSplit: boolean; dead: boolean;
 }
+interface IGem { id: number; pos: Vec; value: number; big: boolean; vx: number; vy: number; vacuum: boolean; dead: boolean; }
+interface IWell { id: number; pos: Vec; radius: number; evolved: boolean; dps: number; until: number; tickT: number; }
+interface IMeteor { id: number; pos: Vec; radius: number; explodeAt: number; damage: number; }
+interface IHazard { id: number; kind: 'acid' | 'bossRing'; pos: Vec; radius: number; explodeAt: number; damage: number; }
+interface IEProj { id: number; pos: Vec; vel: Vec; radius: number; damage: number; life: number; dead: boolean; }
+interface QueueItem { context: 'levelup' | 'chest' | 'free'; rare: boolean; evolutionWeapon: WeaponId | null; }
 
-interface GemInternal extends GemState {
-  attracted: boolean;
-  picked: boolean;
-}
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const dist2 = (ax: number, ay: number, bx: number, by: number) => {
+  const dx = ax - bx; const dy = ay - by; return dx * dx + dy * dy;
+};
 
-interface ChestInternal extends ChestState {
-  dead: boolean;
-}
-
-// 待选队列一项：升级（level = 升到的等级，3/6 给武器）或宝箱稀有三选一
-interface PendingEntry {
-  level: number;
-  chest: boolean;
-}
-
-const MAX_ENEMY_RADIUS = ENEMIES.brute.radius * ELITE.radiusMul; // 精英重锤 48
-
-// 追击者移速曲线：kinkTime 前与旧线性一致（开局不动），之后幂曲线陡涨，rampTime 封顶
-function chaserSpeedAt(t: number): number {
-  const { base, max, rampTime, kinkTime, kinkExponent } = CHASER_SPEED;
-  if (t >= rampTime) return max;
-  if (t <= kinkTime) return base + (max - base) * (t / rampTime);
-  const atKink = base + (max - base) * (kinkTime / rampTime);
-  const frac = (t - kinkTime) / (rampTime - kinkTime);
-  return atKink + (max - atKink) * Math.pow(frac, kinkExponent);
-}
-
-// 刷怪间隔分段：kinkTime 前旧斜率（开局不动），之后斜率加大加速收紧到下限
-function spawnIntervalAt(t: number): number {
-  const { intervalBase, intervalSlope, intervalKinkTime, intervalSlopeMid, intervalMin } = SPAWN;
-  const raw =
-    t < intervalKinkTime
-      ? intervalBase - t * intervalSlope
-      : intervalBase - intervalKinkTime * intervalSlope -
-        (t - intervalKinkTime) * intervalSlopeMid;
-  return Math.max(intervalMin, raw);
-}
-
-// 星尘结算：公式不变，单局封顶
-function stardustFor(kills: number, time: number): number {
-  return Math.min(STARDUST_CAP, Math.floor(kills / 2 + time / 2));
-}
-
-function clamp(v: number, lo: number, hi: number): number {
-  return v < lo ? lo : v > hi ? hi : v;
-}
-
-// 原地压缩数组（保持数组引用不变，state 活对象约定）
-function compact<T extends { dead: boolean }>(arr: T[]): void {
-  let w = 0;
-  for (let r = 0; r < arr.length; r++) {
-    if (!arr[r].dead) arr[w++] = arr[r];
-  }
-  arr.length = w;
-}
-
-export function createSim(seed: number, meta?: MetaOptions): Sim {
+export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   const rng = mulberry32(seed);
-  const metaDamageMul = meta?.damageMul ?? 1;
-  const metaMagnetMul = meta?.magnetMul ?? 1;
-  const hpBonus = meta?.hpBonus ?? 0;
-  const damageTakenMul = meta?.damageTakenMul ?? 1;
-  let reviveAvailable = meta?.revive === true;
-  let nextId = 1; // 敌人/弹道/宝石/宝箱共用一个计数器，永不复用
+  const characterId: CharacterId = meta.characterId ?? 'guardian';
+  const difficultyId: DifficultyId = meta.difficultyId ?? 'standard';
+  const char = CHARACTERS[characterId];
+  const diff = DIFFICULTIES[difficultyId];
+  const shop = meta.shop ?? {};
+  const shopDamage = (shop.damageMul ?? 1) * (meta.damageMul ?? 1);
+  const shopMagnet = (shop.magnetMul ?? 1) * (meta.magnetMul ?? 1);
+  const shopTaken = (shop.damageTakenMul ?? 1) * (meta.damageTakenMul ?? 1);
+  const unlockedWeapons = meta.unlockedWeapons ?? [...INITIAL_WEAPONS];
+  const unlockedPassives = meta.unlockedPassives ?? [...INITIAL_PASSIVES];
+  const startWeapon = meta.startWeaponId ?? char.startWeapon;
 
-  const enemies: EnemyInternal[] = [];
-  const projectiles: ProjectileInternal[] = [];
-  const gems: GemInternal[] = [];
-  const chests: ChestInternal[] = [];
+  let nextId = 1;
+  const enemies: IEnemy[] = [];
+  const projectiles: IProjectile[] = [];
+  const eprojs: IEProj[] = [];
+  const gems: IGem[] = [];
+  const wells: IWell[] = [];
+  const meteors: IMeteor[] = [];
+  const hazards: IHazard[] = [];
+  const hash = new SpatialHash<IEnemy>(64);
+  const queryBuf: IEnemy[] = [];
 
-  const stats: PlayerStats = {
-    damageMul: metaDamageMul,
-    fireRateMul: 1,
-    moveSpeedMul: 1,
-    magnetMul: metaMagnetMul,
-    armorMul: 1,
-    projectiles: 1,
-    pierce: 0,
-    critChance: PLAYER.baseCritChance,
-    regen: 0,
-    stacks: {
-      damage: 0, fireRate: 0, moveSpeed: 0, maxHp: 0, regen: 0, magnet: 0,
-      projectile: 0, pierce: 0, crit: 0, armor: 0, heal: 0,
-      blades: 0, nova: 0, chain: 0,
-    },
-  };
-
+  const maxHp = char.hp + (shop.hpBonus ?? 0) + (meta.hpBonus ?? 0);
   const state: GameState = {
-    phase: 'playing',
-    time: 0,
-    kills: 0,
+    phase: 'playing', time: meta.debugStartTime ?? 0, kills: 0,
     player: {
-      pos: { x: 0, y: 0 },
-      vel: { x: 0, y: 0 },
-      hp: PLAYER.maxHp + hpBonus,
-      maxHp: PLAYER.maxHp + hpBonus,
-      level: 1,
-      xp: meta?.startXp ?? 0,
-      xpNext: xpNextFor(1),
-      radius: PLAYER.radius,
-      facing: -Math.PI / 2,
-      invulnUntil: 0,
-      stats,
+      pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 },
+      hp: maxHp, maxHp, level: 1, xp: 0, xpNext: xpNext(1),
+      radius: PLAYER.radius, facing: 0, invulnUntil: 0, shield: characterId === 'guardian',
+      stats: { damageMul: 1, cooldownMul: 1, rangeMul: 1, critChance: PLAYER.critChance, critDamageMul: PLAYER.critDamage, moveSpeed: char.speed, magnetRadius: PLAYER.magnet },
     },
-    enemies,
-    projectiles,
-    gems,
-    chests,
-    pendingChoices: null,
-    dashCooldown: 0,
-    combo: 0,
-    comboTimer: 0,
-    weapons: [],
-    evolvedWeapons: [],
-    bladeAngle: 0,
+    enemies, projectiles: [], enemyProjectiles: [], gems, chests: [],
+    wells: [], meteors: [], hazards: [],
+    pendingChoices: null, choicesContext: null,
+    rerollsLeft: meta.rerolls ?? 1, banishesLeft: meta.banishes ?? 0,
+    dashCooldown: 0, dashCooldownMax: characterId === 'cometHunter' ? 1.1 : PLAYER.dashCooldown,
+    combo: 0, comboTimer: 0, comboShockwaveNext: 100,
+    weapons: [], passives: [], evolvedWeapons: [], bladeAngle: 0,
+    minAlive: minAliveAt(state0Time()), boss: null, result: null,
     stardust: 0,
+    stardustDetail: { kills: 0, survival: 0, elites: 0, boss: 0, skips: 0, bonus: 0, total: 0 },
     milestones: [],
+    runStats: {
+      damageTaken: 0, gemsPicked: 0, evolutions: 0, evolvedWeapons: [],
+      elitesKilled: 0, chestsOpened: 0, maxCombo: 0, lowHpKills: 0,
+      lowHpTime: 0, lowHpStreak: 0, bossKillTime: -1, revived: false,
+      weaponsUsed: [], passivesTaken: 0, deathCause: '',
+    },
+    newUnlocks: [], newAchievements: [],
   };
-  const player = state.player;
+  function state0Time(): number { return meta.debugStartTime ?? 0; }
+  // state 实体数组与内部数组同引用（projectiles 等需投影，见 syncViews）
+  state.wells = wells; state.meteors = meteors; state.hazards = hazards;
 
-  let spawnTimer = SPAWN.intervalBase;
-  let fireTimer = 0;
-  let forcedBrutePending = true;
-  let dashTimeLeft = 0;
-  let dashDirX = 0;
-  let dashDirY = -1;
-  let novaTimer = 0;
-  let chainTimer = 0;
-  let nextTideAt = TIDE.period;
-  let pendingTide: { at: number; direction: number } | null = null;
-  let nextEliteAt = ELITE.period;
-  let swarmDone = false;
-  let dyingTimer = 0;
-  const pendingQueue: PendingEntry[] = [];
-  const hash = new SpatialHash<EnemyInternal>(64);
-  const nearby: EnemyInternal[] = [];
+  // ---- 内部计时器 ----
+  let spawnT = 0.4;
+  let minAliveT = 0;
+  let eliteNextAt = 60;
+  let bigEventIdx = 0;
+  let bigWarnedIdx = -1;
+  let bruteForced = false;
+  let bossWarned = false;
+  let bossSpawned = false;
+  let bossNextAt = BOSS_TIME;
+  let bossHpMulCycle = 1;
+  let bossSpawnTime = 0;
+  let bossSkillT = 5;
+  let bossSkillIdx = 0;
+  let bossChargeT = 0; // >0 蓄力/冲刺中
+  let bossStunUntil = 0;
+  let barrageWaves = 0;
+  let barrageT = 0;
+  let collapseUntil = 0;
+  let dashT = 0; let dashDirX = 1; let dashDirY = 0;
+  let shieldT = 0;
+  let stillT = 0;
+  let dyingT = 0;
+  let adReviveUsed = false;
+  let revivesLeft = (meta.reviveCount ?? 0) + (meta.revive ? 1 : 0);
+  let skips = 0;
+  let bonusStardust = 0;
+  let bossKills = 0;
+  let heartbeatKills = 0;
+  let choicesSinceNewPassive = 0;
+  let progressT = 0;
+  let milestoneT = 0;
+  let inShockwave = false;
+  const banished = new Set<string>();
+  const choiceQueue: QueueItem[] = [];
+  let currentQueueItem: QueueItem | null = null;
+  const milestoneDefs: [string, () => boolean][] = [
+    ['survive60', () => state.time >= 60], ['survive120', () => state.time >= 120],
+    ['survive180', () => state.time >= 180], ['survive240', () => state.time >= 240],
+    ['kills50', () => state.kills >= 50], ['kills100', () => state.kills >= 100],
+    ['kills200', () => state.kills >= 200],
+    ['level5', () => state.player.level >= 5], ['level8', () => state.player.level >= 8],
+    ['level10', () => state.player.level >= 10],
+  ];
 
-  // 倍率全部由 stacks + meta 派生，一处重算，不许别处改 stats
-  function recomputeStats(): void {
-    const s = stats.stacks;
-    stats.damageMul = metaDamageMul * (1 + UPGRADE_EFFECTS.damage * s.damage);
-    stats.fireRateMul = 1 + UPGRADE_EFFECTS.fireRate * s.fireRate;
-    stats.moveSpeedMul = 1 + UPGRADE_EFFECTS.moveSpeed * s.moveSpeed;
-    stats.magnetMul = metaMagnetMul * (1 + UPGRADE_EFFECTS.magnet * s.magnet);
-    stats.armorMul = Math.max(
-      UPGRADE_EFFECTS.armorMulMin,
-      Math.pow(UPGRADE_EFFECTS.armorMul, s.armor),
-    );
-    stats.projectiles = 1 + s.projectile;
-    stats.pierce = s.pierce;
-    stats.critChance = Math.min(
-      1,
-      PLAYER.baseCritChance + UPGRADE_EFFECTS.crit * s.crit,
-    );
-    stats.regen = UPGRADE_EFFECTS.regen * s.regen;
-    player.maxHp =
-      PLAYER.maxHp + hpBonus + UPGRADE_EFFECTS.maxHp * s.maxHp;
+  // ---- 倍率 ----
+  const passiveLevel = (id: PassiveId) => state.passives.find((p) => p.id === id)?.level ?? 0;
+  function damageMul(): number {
+    let m = Math.pow(1.10, passiveLevel('amp')) * shopDamage;
+    if (state.player.hp < state.player.maxHp * PLAYER.lowHpThreshold) m *= PLAYER.lowHpDamageMul;
+    if (characterId === 'berserker') {
+      const missing = 1 - state.player.hp / state.player.maxHp;
+      m *= 1 + Math.min(0.81, Math.floor(missing / 0.1) * 0.09);
+    }
+    return m;
+  }
+  function cooldownMul(): number {
+    return Math.pow(0.94, passiveLevel('haste')) * (shop.cooldownMul ?? 1);
+  }
+  function rangeMul(): number { return Math.pow(1.12, passiveLevel('spread')); }
+  function critChance(): number {
+    return clamp(PLAYER.critChance + 0.06 * passiveLevel('crit') + (shop.critBonus ?? 0), 0, 1);
+  }
+  function critDamageMul(): number { return PLAYER.critDamage + 0.2 * passiveLevel('crit'); }
+  function moveSpeed(): number {
+    let s = char.speed * (shop.moveSpeedMul ?? 1);
+    if (characterId === 'berserker' && state.player.hp < state.player.maxHp * 0.3) s *= 1.15;
+    return s;
+  }
+  function magnetRadius(): number {
+    let r = PLAYER.magnet * Math.pow(1.35, passiveLevel('field')) * shopMagnet;
+    if (characterId === 'gravityPriest') r *= 1.6;
+    return r;
+  }
+  function weaponCooldown(w: WeaponState): number {
+    const def = WEAPONS[w.id];
+    let base = weaponStat(def.cooldown, w.level);
+    if (w.evolved) {
+      if (w.id === 'cannon') base = EVOLVED.cannon.cooldown;
+      else if (w.id === 'nova') base = EVOLVED.nova.cooldown;
+      else if (w.id === 'chain') base = EVOLVED.chain.cooldown;
+      else if (w.id === 'gravity') base = 0;
+    }
+    return Math.max(base * 0.4, base * cooldownMul());
+  }
+  function weaponDamage(w: WeaponState): number {
+    if (w.evolved) {
+      if (w.id === 'cannon') return EVOLVED.cannon.damage;
+      if (w.id === 'blades') return EVOLVED.blades.damage;
+      if (w.id === 'nova') return EVOLVED.nova.damage;
+      if (w.id === 'chain') return EVOLVED.chain.damage;
+      if (w.id === 'comets') return EVOLVED.comets.damage;
+      if (w.id === 'gravity') return EVOLVED.gravity.dps;
+    }
+    return weaponStat(WEAPONS[w.id].damage, w.level);
+  }
+  function weaponCount(w: WeaponState): number {
+    let n: number;
+    if (w.evolved && w.id === 'cannon') n = EVOLVED.cannon.count;
+    else if (w.evolved && w.id === 'comets') n = EVOLVED.comets.count;
+    else if (w.evolved && w.id === 'chain') n = EVOLVED.chain.jumps;
+    else n = Math.round(weaponStat(WEAPONS[w.id].count, w.level));
+    if (WEAPONS[w.id].eatsCount) n += passiveLevel('split');
+    return n;
+  }
+  function weaponRange(w: WeaponState): number {
+    let r: number;
+    if (w.evolved && w.id === 'nova') r = EVOLVED.nova.radius;
+    else if (w.evolved && w.id === 'comets') r = EVOLVED.comets.explodeRadius;
+    else if (w.evolved && w.id === 'gravity') r = EVOLVED.gravity.radius;
+    else r = weaponStat(WEAPONS[w.id].range, w.level);
+    // 射程类（cannon/scatter/chain 跳距）不吃扩散，半径类吃
+    if (w.id === 'blades' || w.id === 'nova' || w.id === 'comets' || w.id === 'gravity' || w.id === 'meteor') {
+      r *= rangeMul();
+    }
+    return r;
   }
 
-  function spawnEnemyAt(
-    kind: EnemyKind,
-    x: number,
-    y: number,
-    elite: boolean,
-  ): EnemyInternal {
+  // ---- 刷怪 ----
+  function enemyCap(): number { return state.time >= 540 ? ENEMY_CAP_LATE : ENEMY_CAP; }
+  function spawnPos(minR: number, maxR: number, angle?: number): Vec {
+    const a = angle ?? rng() * Math.PI * 2;
+    const r = minR + rng() * (maxR - minR);
+    return {
+      x: clamp(state.player.pos.x + Math.cos(a) * r, -ARENA + 30, ARENA - 30),
+      y: clamp(state.player.pos.y + Math.sin(a) * r, -ARENA + 30, ARENA - 30),
+    };
+  }
+  function spawnEnemy(kind: EnemyKind, pos: Vec, elite = false): IEnemy {
     const def = ENEMIES[kind];
-    const t = state.time;
-    let hp = def.hp * (1 + (t / 60) * SCALING.hpPerMinute);
-    const speed =
-      kind === 'chaser'
-        ? chaserSpeedAt(t)
-        : def.speed *
-          Math.min(SCALING.speedMulMax, 1 + (t / 60) * SCALING.speedPerMinute);
-    let radius = def.radius;
-    let damage = def.damage;
-    let xpValue = def.xp;
-    let knockbackResist = def.knockbackResist;
-    if (elite) {
-      hp *= ELITE.hpMul;
-      radius *= ELITE.radiusMul;
-      damage = ELITE.damage;
-      xpValue = ELITE.xp;
-      knockbackResist = ELITE.knockbackResist;
-    }
-    const e: EnemyInternal = {
-      id: nextId++,
-      kind,
-      pos: { x, y },
-      vel: { x: 0, y: 0 },
-      hp,
-      maxHp: hp,
-      radius,
-      flashUntil: 0,
-      elite,
-      charging: false,
-      speed,
-      damage,
-      attackCooldown: def.attackCooldown,
-      attackCd: 0,
-      xpValue,
-      knockbackResist,
-      kbx: 0,
-      kby: 0,
-      kbTime: 0,
-      kbDuration: COMBAT.knockbackTime,
-      mode: 'chase',
-      modeTimer: 0,
-      chargeCd: 0,
-      dashDirX: 0,
-      dashDirY: 0,
-      bladeCds: [0, 0, 0, 0],
-      dead: false,
+    let hp: number;
+    if (kind === 'boss') hp = def.hp * diff.bossHpMul * bossHpMulCycle;
+    else if (elite) hp = eliteHpAt(state.time) * diff.hpMul;
+    else hp = def.hp * hpMulAt(state.time) * diff.hpMul;
+    let speed = def.speed;
+    if (def.speedLate) speed = lerp(def.speed, def.speedLate, clamp(state.time / BOSS_TIME, 0, 1));
+    if (elite) speed *= 0.92;
+    const e: IEnemy = {
+      id: nextId++, kind, pos: { x: pos.x, y: pos.y }, vel: { x: 0, y: 0 },
+      hp, maxHp: hp, radius: def.radius * (elite ? 1.7 : 1),
+      flashUntil: 0, elite, charging: false, shieldAngle: 0, facing: 0, slowUntil: 0,
+      damage: def.damage + (elite ? 8 : 0), speed,
+      gemValue: elite ? 30 : def.gem,
+      kx: 0, ky: 0, contactCd: 0, bladeHitAt: -9,
+      aiT: 0, aiPhase: 0, dirX: 0, dirY: 0, seedPhase: rng() * Math.PI * 2,
+      eliteSpawnAt: elite ? state.time : 0, dead: false,
     };
     enemies.push(e);
     return e;
   }
-
-  // 圆环刷怪（520±40，落点出界重抽角度）
-  function spawnEnemyRing(kind: EnemyKind, elite: boolean): EnemyInternal {
-    const ringRadius = SPAWN.ringRadius + (rng() * 2 - 1) * SPAWN.ringJitter;
-    const limit = ARENA_HALF - SPAWN.arenaInset;
-    let x = 0;
-    let y = 0;
-    for (let attempt = 0; attempt <= SPAWN.maxRedraws; attempt++) {
-      const angle = rng() * Math.PI * 2;
-      x = player.pos.x + Math.cos(angle) * ringRadius;
-      y = player.pos.y + Math.sin(angle) * ringRadius;
-      if (Math.abs(x) <= limit && Math.abs(y) <= limit) break;
-      if (attempt === SPAWN.maxRedraws) {
-        x = clamp(x, -limit, limit);
-        y = clamp(y, -limit, limit);
-      }
+  function pickKind(): EnemyKind {
+    const kinds: EnemyKind[] = ['skitter', 'brute', 'charger', 'splitter', 'spitter', 'aegis', 'summoner'];
+    let total = 0;
+    const weights: [EnemyKind, number][] = [];
+    for (const k of kinds) {
+      const def = ENEMIES[k];
+      if (state.time < def.mixStart) continue;
+      const ramp = clamp((state.time - def.mixStart) / 90, 0, 1);
+      const w = def.mixCap * ramp;
+      weights.push([k, w]); total += w;
     }
-    return spawnEnemyAt(kind, x, y, elite);
-  }
-
-  function rollKind(t: number): EnemyKind {
-    const bruteChance =
-      t < SPAWN.bruteStartTime
-        ? 0
-        : Math.min(
-            SPAWN.bruteChanceMax,
-            SPAWN.bruteBaseChance +
-              Math.floor((t - SPAWN.bruteStartTime) / 60) *
-                SPAWN.bruteChancePerMinute,
-          );
-    const chargerChance =
-      t < SPAWN.chargerStartTime
-        ? 0
-        : Math.min(
-            SPAWN.chargerChanceMax,
-            SPAWN.chargerBaseChance +
-              Math.floor((t - SPAWN.chargerStartTime) / 60) *
-                SPAWN.chargerChancePerMinute,
-          );
-    const splitterChance =
-      t < SPAWN.splitterStartTime
-        ? 0
-        : Math.min(
-            SPAWN.splitterChanceMax,
-            SPAWN.splitterBaseChance +
-              Math.floor((t - SPAWN.splitterStartTime) / 60) *
-                SPAWN.splitterChancePerMinute,
-          );
-    const r = rng();
-    if (r < bruteChance) return 'brute';
-    if (r < bruteChance + chargerChance) return 'charger';
-    if (r < bruteChance + chargerChance + splitterChance) return 'splitter';
+    const chaserW = Math.max(0.1, 1 - total);
+    let r = rng() * (chaserW + total);
+    if ((r -= chaserW) < 0) return 'chaser';
+    for (const [k, w] of weights) { if ((r -= w) < 0) return k; }
     return 'chaser';
   }
+  function spawnBatch(n: number, minR = 460, maxR = 540, angle?: number, kind?: EnemyKind): void {
+    for (let i = 0; i < n; i++) {
+      if (enemies.length >= enemyCap()) return;
+      spawnEnemy(kind ?? pickKind(), spawnPos(minR, maxR, angle));
+    }
+  }
 
-  function dropGem(x: number, y: number, value: number): void {
-    if (gems.length >= GEMS.cap) {
-      // 到顶：经验并入随机一颗已有宝石，不丢经验
+  function nearestEnemies(x: number, y: number, n: number, maxDist: number): IEnemy[] {
+    const out: IEnemy[] = [];
+    const maxD2 = maxDist * maxDist;
+    for (const e of enemies) {
+      if (e.dead) continue;
+      const d2 = dist2(e.pos.x, e.pos.y, x, y);
+      if (d2 > maxD2) continue;
+      let i = out.length;
+      while (i > 0 && dist2(out[i - 1].pos.x, out[i - 1].pos.y, x, y) > d2) i--;
+      if (i < n) { out.splice(i, 0, e); if (out.length > n) out.pop(); }
+    }
+    return out;
+  }
+  function densestPoint(radius: number): Vec {
+    if (enemies.length === 0) return { ...state.player.pos };
+    let best = enemies[0].pos; let bestCount = -1;
+    const step = Math.max(1, Math.floor(enemies.length / 40));
+    for (let i = 0; i < enemies.length; i += step) {
+      const c = enemies[i].pos;
+      queryBuf.length = 0;
+      hash.queryCircle(c.x, c.y, radius, queryBuf);
+      let count = 0;
+      for (const e of queryBuf) if (dist2(e.pos.x, e.pos.y, c.x, c.y) <= radius * radius) count++;
+      if (count > bestCount) { bestCount = count; best = c; }
+    }
+    return { x: best.x, y: best.y };
+  }
+
+  // ---- 伤害与击杀 ----
+  const PROJECTILE_SOURCES = new Set(['cannon', 'scatter', 'comets']);
+  function hurtEnemy(
+    e: IEnemy, base: number, source: string, events: SimEvent[],
+    knockX = 0, knockY = 0, knockForce = 0, canCrit = true, fromPos?: Vec,
+  ): void {
+    if (e.dead) return;
+    // 护盾者正面 130° 弧盾免疫弹道类
+    if (e.kind === 'aegis' && PROJECTILE_SOURCES.has(source)) {
+      const fp = fromPos ?? state.player.pos;
+      const ang = Math.atan2(fp.y - e.pos.y, fp.x - e.pos.x);
+      let d = Math.abs(ang - e.shieldAngle) % (Math.PI * 2);
+      if (d > Math.PI) d = Math.PI * 2 - d;
+      if (d < (65 * Math.PI) / 180) return;
+    }
+    let dmg = base * damageMul();
+    if (e.kind === 'boss' && state.time < bossStunUntil) dmg *= 1.5;
+    let crit = false;
+    if (canCrit && rng() < critChance()) { crit = true; dmg *= critDamageMul(); }
+    e.hp -= dmg;
+    e.flashUntil = state.time + 0.08;
+    if (knockForce > 0) {
+      const f = knockForce * (1 - ENEMIES[e.kind].knockResist) * (e.elite ? 0.3 : 1);
+      e.kx += knockX * f; e.ky += knockY * f;
+    }
+    events.push({ type: 'hit', enemyId: e.id, pos: { x: e.pos.x, y: e.pos.y }, damage: dmg, crit, weapon: source });
+    if (e.hp <= 0) killEnemy(e, events);
+  }
+
+  function dropGem(pos: Vec, value: number): void {
+    if (gems.length >= GEM_CAP) {
       const g = gems[Math.floor(rng() * gems.length)];
-      g.value += value;
-      g.big = g.value >= GEMS.bigThreshold;
+      g.value += value; g.big = g.value >= 5;
       return;
     }
+    const a = rng() * Math.PI * 2;
     gems.push({
-      id: nextId++,
-      pos: { x, y },
-      value,
-      big: value >= GEMS.bigThreshold,
-      attracted: false,
-      picked: false,
+      id: nextId++, pos: { x: pos.x, y: pos.y }, value, big: value >= 5,
+      vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, vacuum: false, dead: false,
     });
   }
 
-  // 统一伤害结算：暴击、残血加成、白闪、击退、击杀全走这里。
-  // baseDamage 已含 damageMul（弹道开火时算、武器命中时算）。
-  function damageEnemy(
-    e: EnemyInternal,
-    baseDamage: number,
-    events: SimEvent[],
-    kbDirX: number,
-    kbDirY: number,
-    kbSpeed: number,
-    kbTime: number,
-  ): void {
+  function killEnemy(e: IEnemy, events: SimEvent[]): void {
     if (e.dead) return;
-    const crit = rng() < stats.critChance;
-    let dmg = baseDamage * (crit ? PLAYER.critDamageMul : 1);
-    if (player.hp < player.maxHp * PLAYER.lowHpThreshold) {
-      dmg *= PLAYER.lowHpDamageMul;
-    }
-    e.hp -= dmg;
-    e.flashUntil = state.time + COMBAT.flashTime;
-    const kb = kbSpeed * e.knockbackResist;
-    e.kbx = kbDirX * kb;
-    e.kby = kbDirY * kb;
-    e.kbTime = kbTime;
-    e.kbDuration = kbTime;
-    events.push({
-      type: 'hit',
-      enemyId: e.id,
-      pos: { x: e.pos.x, y: e.pos.y },
-      damage: dmg,
-      crit,
-    });
-    if (e.hp > 0) return;
     e.dead = true;
     state.kills++;
-    state.stardust = stardustFor(state.kills, state.time);
     state.combo++;
-    state.comboTimer = COMBO.window;
-    if (COMBO.milestones.includes(state.combo)) {
+    state.comboTimer = 5;
+    state.runStats.maxCombo = Math.max(state.runStats.maxCombo, state.combo);
+    if (state.player.hp < state.player.maxHp * 0.2) state.runStats.lowHpKills++;
+    if (state.combo === 10 || state.combo === 25 || state.combo === 50) {
       events.push({ type: 'comboMilestone', combo: state.combo });
     }
-    events.push({
-      type: 'kill',
-      enemyId: e.id,
-      kind: e.kind,
-      pos: { x: e.pos.x, y: e.pos.y },
-    });
-    dropGem(e.pos.x, e.pos.y, e.xpValue);
-    if (e.kind === 'splitter') {
-      for (let i = 0; i < SPLITTER.count; i++) {
-        const a = rng() * Math.PI * 2;
-        const r = rng() * SPLITTER.spreadRadius;
-        const limit = ARENA_HALF - ENEMIES.small.radius;
-        spawnEnemyAt(
-          'small',
-          clamp(e.pos.x + Math.cos(a) * r, -limit, limit),
-          clamp(e.pos.y + Math.sin(a) * r, -limit, limit),
-          false,
-        );
+    events.push({ type: 'kill', enemyId: e.id, kind: e.kind, pos: { x: e.pos.x, y: e.pos.y }, elite: e.elite });
+    dropGem(e.pos, e.gemValue);
+    if (e.kind === 'splitter' && !e.elite) {
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + rng();
+        spawnEnemy('small', { x: e.pos.x + Math.cos(a) * 20, y: e.pos.y + Math.sin(a) * 20 });
       }
     }
     if (e.elite) {
-      const chest: ChestInternal = {
-        id: nextId++,
-        pos: { x: e.pos.x, y: e.pos.y },
-        dead: false,
-      };
-      chests.push(chest);
+      state.runStats.elitesKilled++;
+      const killTime = state.time - e.eliteSpawnAt;
+      events.push({ type: 'eliteKill', enemyId: e.id, kind: e.kind, pos: { x: e.pos.x, y: e.pos.y }, killTime });
+      const chest = { id: nextId++, pos: { x: e.pos.x, y: e.pos.y } };
+      state.chests.push(chest);
       events.push({ type: 'chest', id: chest.id, pos: { ...chest.pos } });
     }
-  }
-
-  function checkMilestones(events: SimEvent[]): void {
-    const add = (id: string) => {
-      if (!state.milestones.includes(id)) {
-        state.milestones.push(id);
-        events.push({ type: 'milestone', id });
+    // 恒星心跳回血
+    const nova = state.weapons.find((w) => w.id === 'nova' && w.evolved);
+    if (nova) {
+      heartbeatKills++;
+      if (heartbeatKills >= EVOLVED.nova.healPerKills) {
+        heartbeatKills = 0;
+        heal(EVOLVED.nova.heal);
       }
-    };
-    for (const s of MILESTONES.survive) {
-      if (state.time >= s) add(`survive${s}`);
     }
-    for (const k of MILESTONES.kills) {
-      if (state.kills >= k) add(`kills${k}`);
-    }
-    for (const l of MILESTONES.level) {
-      if (player.level >= l) add(`level${l}`);
+    if (e.kind === 'boss') onBossKilled(events);
+    // 连杀冲击波
+    if (!inShockwave && state.combo >= state.comboShockwaveNext && state.phase === 'playing') {
+      triggerShockwave(events);
     }
   }
 
-  function choicesFor(entry: PendingEntry): UpgradeChoice[] {
-    if (entry.chest) return drawRareChoices(rng, stats.stacks);
-    if (entry.level === 3 || entry.level === 6) {
-      return drawWeaponChoices(rng, stats.stacks, state.weapons);
+  function triggerShockwave(events: SimEvent[]): void {
+    const radius = meta.shockwaveUpgraded ? 520 : 420;
+    events.push({ type: 'comboShockwave', pos: { ...state.player.pos }, radius, combo: state.combo });
+    const n = state.comboShockwaveNext;
+    state.comboShockwaveNext = n === 100 ? 250 : n === 250 ? 500 : n + 250;
+    inShockwave = true;
+    const p = state.player.pos;
+    for (const e of [...enemies]) {
+      if (!e.dead && !e.elite && e.kind !== 'boss' &&
+        dist2(e.pos.x, e.pos.y, p.x, p.y) <= radius * radius) {
+        killEnemy(e, events);
+      }
     }
-    return drawChoices(rng, stats.stacks);
+    inShockwave = false;
   }
 
-  // 队列非空且在 playing：进升级暂停，生成队首选项，抛 levelup 事件
-  function enterLevelupIfQueued(events: SimEvent[]): void {
-    if (state.phase !== 'playing' || pendingQueue.length === 0) return;
+  function heal(amount: number): void {
+    const mul = characterId === 'berserker' ? 0.5 : 1;
+    state.player.hp = Math.min(state.player.maxHp, state.player.hp + amount * mul);
+  }
+
+  function hurtPlayer(dmg: number, angle: number, cause: string, events: SimEvent[]): void {
+    const p = state.player;
+    if (state.phase !== 'playing' || state.time < p.invulnUntil) return;
+    if (p.shield) {
+      p.shield = false;
+      shieldT = 0;
+      p.invulnUntil = state.time + 0.5;
+      events.push({ type: 'shieldBlock', pos: { ...p.pos } });
+      return;
+    }
+    const real = dmg * shopTaken;
+    p.hp -= real;
+    state.runStats.damageTaken += real;
+    p.invulnUntil = state.time + PLAYER.invuln;
+    events.push({ type: 'hurt', damage: real, hp: Math.max(0, p.hp), angle, cause });
+    if (p.hp <= 0) onPlayerDeath(cause, events);
+  }
+
+  function onPlayerDeath(cause: string, events: SimEvent[]): void {
+    const p = state.player;
+    state.runStats.deathCause = cause;
+    if (revivesLeft > 0) {
+      revivesLeft--;
+      p.hp = p.maxHp * 0.5;
+      p.invulnUntil = state.time + 2;
+      state.runStats.revived = true;
+      for (const e of enemies) {
+        const dx = e.pos.x - p.pos.x; const dy = e.pos.y - p.pos.y;
+        const d = Math.max(1, Math.hypot(dx, dy));
+        const f = 420 * (1 - ENEMIES[e.kind].knockResist);
+        e.kx += (dx / d) * f; e.ky += (dy / d) * f;
+      }
+      events.push({ type: 'revive', pos: { ...p.pos } });
+      return;
+    }
+    p.hp = 0;
+    state.phase = 'dying';
+    state.result = 'defeat';
+    dyingT = 0.9;
+  }
+
+  function onBossKilled(events: SimEvent[]): void {
+    bossKills++;
+    const killTime = state.time - bossSpawnTime;
+    state.runStats.bossKillTime = killTime;
+    events.push({ type: 'bossKill', killTime });
+    state.boss = null;
+    if (meta.endless) {
+      bossSpawned = false;
+      bossWarned = false;
+      bossNextAt = state.time + 120;
+      bossHpMulCycle *= 1.8;
+      return;
+    }
+    state.result = 'victory';
+    state.phase = 'victory';
+    finalizeProgress(events);
+    events.push({ type: 'victory', survivalTime: state.time, kills: state.kills, level: state.player.level });
+  }
+
+  // ---- 经验与选择 ----
+  function gainXp(amount: number): void {
+    const p = state.player;
+    p.xp += amount;
+    while (p.xp >= p.xpNext) {
+      p.xp -= p.xpNext;
+      p.level++;
+      p.xpNext = xpNext(p.level);
+      choiceQueue.push({ context: 'levelup', rare: false, evolutionWeapon: null });
+    }
+  }
+
+  function openNextChoice(events: SimEvent[]): void {
+    const item = choiceQueue.shift();
+    if (!item) {
+      state.phase = 'playing';
+      state.pendingChoices = null;
+      state.choicesContext = null;
+      currentQueueItem = null;
+      return;
+    }
+    currentQueueItem = item;
     state.phase = 'levelup';
-    player.vel.x = 0;
-    player.vel.y = 0;
-    state.pendingChoices = choicesFor(pendingQueue[0]);
-    events.push({
-      type: 'levelup',
-      level: player.level,
-      choices: state.pendingChoices,
+    state.choicesContext = item.context;
+    if (item.evolutionWeapon) {
+      const w = item.evolutionWeapon;
+      state.pendingChoices = [{
+        kind: 'evolution', id: w, title: WEAPONS[w].evoTitle ?? WEAPONS[w].title,
+        desc: `${WEAPONS[w].title} 进化为 ${WEAPONS[w].evoTitle}`,
+        level: 5, nextLevel: 5, isNew: false, rarity: 'legendary', evoHint: false,
+      }];
+    } else {
+      state.pendingChoices = buildChoices({
+        weapons: state.weapons, passives: state.passives,
+        unlockedWeapons, unlockedPassives, banished,
+        playerLevel: state.player.level,
+        choicesSinceNewPassive,
+        presetWeaponIds: meta.presetWeaponIds ?? [],
+        presetPassiveIds: meta.presetPassiveIds ?? [],
+        rare: item.rare, rng,
+      });
+      const hasNewPassive = state.pendingChoices.some((o) => o.kind === 'passive' && o.isNew);
+      choicesSinceNewPassive = hasNewPassive ? 0 : choicesSinceNewPassive + 1;
+    }
+    if (item.context === 'levelup') {
+      events.push({ type: 'levelup', level: state.player.level, choices: state.pendingChoices });
+    }
+  }
+
+  function applyOption(opt: ChoiceOption, events: SimEvent[]): void {
+    if (opt.kind === 'weapon') {
+      const id = opt.id as WeaponId;
+      const owned = state.weapons.find((w) => w.id === id);
+      if (owned) owned.level = Math.min(5, owned.level + 1);
+      else {
+        state.weapons.push({ id, level: 1, evolved: false, cooldownLeft: 0.15, cooldownTotal: 0 });
+        if (!state.runStats.weaponsUsed.includes(id)) state.runStats.weaponsUsed.push(id);
+      }
+    } else if (opt.kind === 'passive') {
+      const id = opt.id as PassiveId;
+      const owned = state.passives.find((p) => p.id === id);
+      if (owned) owned.level = Math.min(PASSIVES[id].max, owned.level + 1);
+      else {
+        state.passives.push({ id, level: 1 });
+        state.runStats.passivesTaken++;
+      }
+    } else if (opt.kind === 'evolution') {
+      const id = opt.id as WeaponId;
+      const w = state.weapons.find((x) => x.id === id);
+      if (w && !w.evolved) {
+        w.evolved = true;
+        state.evolvedWeapons.push(id);
+        state.runStats.evolutions++;
+        state.runStats.evolvedWeapons.push(id);
+        events.push({ type: 'evolution', weapon: id });
+      }
+    } else if (opt.id === 'heal') heal(40);
+    else if (opt.id === 'stardust') bonusStardust += 20;
+    else if (opt.id === 'xpBoost') gainXp(state.player.xpNext * 0.3);
+    events.push({ type: 'choiceMade', option: opt });
+  }
+
+  function closeChoice(events: SimEvent[]): void {
+    if (choiceQueue.length > 0) openNextChoice(events);
+    else {
+      state.phase = 'playing';
+      state.pendingChoices = null;
+      state.choicesContext = null;
+      currentQueueItem = null;
+    }
+  }
+
+  function openChest(chestPos: Vec, events: SimEvent[]): void {
+    state.runStats.chestsOpened++;
+    const evos = evolvableWeapons(state.weapons, state.passives);
+    if (evos.length > 0) {
+      const w = evos[Math.floor(rng() * evos.length)];
+      events.push({ type: 'chestOpen', pos: { ...chestPos }, reward: 'evolution', weapon: w });
+      choiceQueue.unshift({ context: 'chest', rare: false, evolutionWeapon: w });
+    } else {
+      heal(30);
+      events.push({ type: 'chestOpen', pos: { ...chestPos }, reward: 'rare', weapon: '' });
+      choiceQueue.unshift({ context: 'chest', rare: true, evolutionWeapon: null });
+    }
+    if (state.phase === 'playing') openNextChoice(events);
+  }
+
+  // ---- 武器开火 ----
+  function fireProjectile(
+    kind: ProjectileKind, angle: number, speed: number, damage: number,
+    pierce: number, life: number, explodeRadius: number, weapon: WeaponId,
+    targetId = -1, canSplit = false,
+  ): void {
+    const p = state.player.pos;
+    projectiles.push({
+      id: nextId++, kind,
+      pos: { x: p.x, y: p.y },
+      vel: { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
+      radius: kind === 'comet' ? 14 : 10, angle,
+      damage, pierceLeft: pierce, life, hitIds: new Set(),
+      targetId, explodeRadius, weapon, canSplit, dead: false,
     });
   }
 
-  function checkEvolutions(events: SimEvent[]): void {
-    const s = stats.stacks;
-    if (
-      state.weapons.includes('blades') &&
-      !state.evolvedWeapons.includes('blades') &&
-      s.moveSpeed >= UPGRADES.moveSpeed.maxStacks
-    ) {
-      state.evolvedWeapons.push('blades');
-      events.push({ type: 'evolution', weapon: 'blades' });
-    }
-    if (
-      state.weapons.includes('nova') &&
-      !state.evolvedWeapons.includes('nova') &&
-      s.pierce >= UPGRADES.pierce.maxStacks
-    ) {
-      state.evolvedWeapons.push('nova');
-      events.push({ type: 'evolution', weapon: 'nova' });
+  function explodeAt(pos: Vec, radius: number, baseDamage: number, source: string, events: SimEvent[]): void {
+    queryBuf.length = 0;
+    hash.queryCircle(pos.x, pos.y, radius + 40, queryBuf);
+    for (const e of [...queryBuf]) {
+      if (e.dead) continue;
+      const d = Math.hypot(e.pos.x - pos.x, e.pos.y - pos.y);
+      if (d <= radius + e.radius) {
+        const a = Math.atan2(e.pos.y - pos.y, e.pos.x - pos.x);
+        hurtEnemy(e, baseDamage, source, events, Math.cos(a), Math.sin(a), 120, true, pos);
+      }
     }
   }
 
-  // ===== 开局：预置 10 只怪 + meta 开局三选一 =====
-  for (let i = 0; i < SPAWN.openingCount; i++) {
-    const angle = (i / SPAWN.openingCount) * Math.PI * 2 + rng() * 0.5;
-    const radius =
-      SPAWN.openingRingMin +
-      rng() * (SPAWN.openingRingMax - SPAWN.openingRingMin);
-    spawnEnemyAt(
-      'chaser',
-      Math.cos(angle) * radius,
-      Math.sin(angle) * radius,
-      false,
-    );
-  }
-  if (meta?.freeStartUpgrade === true) {
-    pendingQueue.push({ level: player.level, chest: false });
-  }
-  while (player.xp >= player.xpNext) {
-    player.xp -= player.xpNext;
-    player.level++;
-    player.xpNext = xpNextFor(player.level);
-    pendingQueue.push({ level: player.level, chest: false });
-  }
-  if (pendingQueue.length > 0) {
-    state.phase = 'levelup';
-    state.pendingChoices = choicesFor(pendingQueue[0]);
+  function fireWeapon(w: WeaponState, events: SimEvent[]): boolean {
+    const p = state.player.pos;
+    const dmg = weaponDamage(w);
+    const count = weaponCount(w);
+    switch (w.id) {
+      case 'cannon': {
+        const range = WEAPONS.cannon.range[0];
+        const targets = nearestEnemies(p.x, p.y, count, range);
+        if (targets.length === 0) return false;
+        const pierce = w.evolved ? EVOLVED.cannon.pierce : Math.round(weaponStat(WEAPONS.cannon.pierce!, w.level));
+        for (let i = 0; i < count; i++) {
+          const t = targets[Math.min(i, targets.length - 1)];
+          const lead = 0.12;
+          const a = Math.atan2(t.pos.y + t.vel.y * lead - p.y, t.pos.x + t.vel.x * lead - p.x)
+            + (targets.length === 1 && count > 1 ? (i - (count - 1) / 2) * 0.07 : 0);
+          fireProjectile('star', a, 720, dmg, pierce, range / 720 + 0.15,
+            w.evolved ? EVOLVED.cannon.explodeRadius * rangeMul() : 0, 'cannon');
+        }
+        events.push({ type: 'fire', pos: { ...p }, angle: state.player.facing });
+        break;
+      }
+      case 'scatter': {
+        const targets = nearestEnemies(p.x, p.y, 1, WEAPONS.scatter.range[0] + 60);
+        if (targets.length === 0) return false;
+        const baseA = Math.atan2(targets[0].pos.y - p.y, targets[0].pos.x - p.x);
+        const fan = (lerp(55, 70, (w.level - 1) / 4) * Math.PI) / 180;
+        for (let i = 0; i < count; i++) {
+          const a = baseA + (count === 1 ? 0 : -fan / 2 + (fan * i) / (count - 1)) + (rng() - 0.5) * 0.03;
+          fireProjectile('pellet', a, 820, dmg, 0, WEAPONS.scatter.range[0] / 820, 0, 'scatter');
+        }
+        break;
+      }
+      case 'comets': {
+        const targets = nearestEnemies(p.x, p.y, Math.max(count, 3), 640);
+        if (targets.length === 0) return false;
+        for (let i = 0; i < count; i++) {
+          const t = targets[i % targets.length];
+          const a = Math.atan2(t.pos.y - p.y, t.pos.x - p.x) + (rng() - 0.5) * 0.5;
+          fireProjectile('comet', a, 430, dmg, 0, 2.2, weaponRange(w), 'comets', t.id, w.evolved);
+        }
+        break;
+      }
+      case 'nova': {
+        const radius = weaponRange(w);
+        events.push({ type: 'nova', pos: { ...p }, radius });
+        queryBuf.length = 0;
+        hash.queryCircle(p.x, p.y, radius + 40, queryBuf);
+        for (const e of [...queryBuf]) {
+          if (e.dead) continue;
+          const d = Math.hypot(e.pos.x - p.x, e.pos.y - p.y);
+          if (d <= radius + e.radius) {
+            const a = Math.atan2(e.pos.y - p.y, e.pos.x - p.x);
+            hurtEnemy(e, dmg, 'nova', events, Math.cos(a), Math.sin(a), 260);
+          }
+        }
+        break;
+      }
+      case 'chain': {
+        const first = nearestEnemies(p.x, p.y, 1, 460)[0];
+        if (!first) return false;
+        const jumps = count;
+        const jumpRange = WEAPONS.chain.range[0];
+        const decay = w.evolved ? 0 : lerp(0.12, 0.06, (w.level - 1) / 4);
+        const hitSet = new Set<number>();
+        const points: Vec[] = [{ ...p }];
+        let cur: IEnemy | undefined = first;
+        let curDmg = dmg;
+        let forked = false;
+        while (cur && hitSet.size < jumps) {
+          hitSet.add(cur.id);
+          points.push({ x: cur.pos.x, y: cur.pos.y });
+          const before = cur.hp;
+          hurtEnemy(cur, curDmg, 'chain', events);
+          if (w.evolved && !forked && before - cur.hp > curDmg * damageMul() * 1.5) {
+            forked = true;
+            const branches = nearestEnemies(cur.pos.x, cur.pos.y, 4, jumpRange)
+              .filter((e) => !hitSet.has(e.id)).slice(0, 2);
+            for (const b of branches) {
+              hitSet.add(b.id);
+              points.push({ x: b.pos.x, y: b.pos.y });
+              hurtEnemy(b, curDmg, 'chain', events);
+            }
+          }
+          curDmg *= 1 - decay;
+          const nexts = nearestEnemies(cur.pos.x, cur.pos.y, 6, jumpRange)
+            .filter((e) => !hitSet.has(e.id) && !e.dead);
+          cur = nexts[0];
+        }
+        events.push({ type: 'chain', points });
+        break;
+      }
+      case 'gravity': {
+        if (w.evolved) return true; // 常驻井在 updateWells 处理
+        const c = densestPoint(200);
+        wells.push({
+          id: nextId++, pos: c, radius: weaponRange(w), evolved: false,
+          dps: dmg, until: state.time + lerp(2.2, 3.2, (w.level - 1) / 4), tickT: 0,
+        });
+        break;
+      }
+      case 'meteor': {
+        for (let i = 0; i < count; i++) {
+          let pos: Vec;
+          if (rng() < 0.7 && enemies.length > 0) {
+            const c = densestPoint(300);
+            pos = { x: c.x + (rng() - 0.5) * 160, y: c.y + (rng() - 0.5) * 160 };
+          } else {
+            pos = spawnPos(120, 420);
+          }
+          pos.x = clamp(pos.x, -ARENA + 40, ARENA - 40);
+          pos.y = clamp(pos.y, -ARENA + 40, ARENA - 40);
+          const m: IMeteor = {
+            id: nextId++, pos, radius: weaponRange(w),
+            explodeAt: state.time + 0.45, damage: dmg,
+          };
+          meteors.push(m);
+          events.push({ type: 'meteorWarning', pos: { ...pos }, radius: m.radius });
+        }
+        break;
+      }
+      case 'blades':
+        return true; // 持续型，updateBlades 处理
+    }
+    events.push({ type: 'weaponFired', weapon: w.id, pos: { ...p }, angle: state.player.facing });
+    return true;
   }
 
-  // 世界推进。input=null 表示 dying 慢动作（dt 已乘 0.2、time 冻结、
-  // 玩家不动不开火、不刷怪、不吃接触伤害、不捡宝石/宝箱）。
-  function update(dt: number, input: InputState | null, events: SimEvent[]): void {
-    const dying = input === null;
-    if (!dying) state.time += dt;
+  function updateBlades(dt: number, events: SimEvent[]): void {
+    const w = state.weapons.find((x) => x.id === 'blades');
+    if (!w) return;
+    const angVel = lerp(3.4, 4.6, (w.level - 1) / 4);
+    state.bladeAngle += angVel * dt;
+    const p = state.player.pos;
+    const dmg = weaponDamage(w);
+    const bladePositions: Vec[] = [];
+    if (w.evolved) {
+      for (const r of EVOLVED.blades.rings) {
+        const rr = r * rangeMul();
+        for (let i = 0; i < EVOLVED.blades.perRing; i++) {
+          const a = state.bladeAngle + (i / EVOLVED.blades.perRing) * Math.PI * 2 + (r === EVOLVED.blades.rings[1] ? 0.4 : 0);
+          bladePositions.push({ x: p.x + Math.cos(a) * rr, y: p.y + Math.sin(a) * rr });
+        }
+      }
+      // 星环圣域：圈内减速 25%
+      const outer = EVOLVED.blades.rings[1] * rangeMul();
+      queryBuf.length = 0;
+      hash.queryCircle(p.x, p.y, outer + 40, queryBuf);
+      for (const e of queryBuf) {
+        if (dist2(e.pos.x, e.pos.y, p.x, p.y) <= outer * outer) e.slowUntil = state.time + 0.2;
+      }
+    } else {
+      const n = weaponCount(w);
+      const r = weaponRange(w);
+      for (let i = 0; i < n; i++) {
+        const a = state.bladeAngle + (i / n) * Math.PI * 2;
+        bladePositions.push({ x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r });
+      }
+    }
+    const knock = w.evolved ? 520 : 300;
+    for (const bp of bladePositions) {
+      queryBuf.length = 0;
+      hash.queryCircle(bp.x, bp.y, 60, queryBuf);
+      for (const e of [...queryBuf]) {
+        if (e.dead || state.time - e.bladeHitAt < 0.32) continue;
+        if (dist2(e.pos.x, e.pos.y, bp.x, bp.y) <= (34 + e.radius) * (34 + e.radius)) {
+          e.bladeHitAt = state.time;
+          const a = Math.atan2(e.pos.y - p.y, e.pos.x - p.x);
+          hurtEnemy(e, dmg, 'blades', events, Math.cos(a), Math.sin(a), knock);
+        }
+      }
+    }
+  }
+
+  function updateWells(dt: number, events: SimEvent[]): void {
+    const gw = state.weapons.find((x) => x.id === 'gravity');
+    if (gw && gw.evolved) {
+      let well = wells.find((x) => x.evolved);
+      if (!well) {
+        well = {
+          id: nextId++, pos: { ...state.player.pos }, radius: weaponRange(gw),
+          evolved: true, dps: EVOLVED.gravity.dps, until: Infinity, tickT: 0,
+        };
+        wells.push(well);
+      }
+      well.radius = weaponRange(gw);
+      const lag = 1 - Math.exp(-dt / 0.8);
+      well.pos.x += (state.player.pos.x - well.pos.x) * lag;
+      well.pos.y += (state.player.pos.y - well.pos.y) * lag;
+    }
+    for (let i = wells.length - 1; i >= 0; i--) {
+      const well = wells[i];
+      if (state.time >= well.until) { wells.splice(i, 1); continue; }
+      well.tickT -= dt;
+      const doTick = well.tickT <= 0;
+      if (doTick) well.tickT = 0.25;
+      queryBuf.length = 0;
+      hash.queryCircle(well.pos.x, well.pos.y, well.radius + 40, queryBuf);
+      for (const e of [...queryBuf]) {
+        if (e.dead) continue;
+        const dx = well.pos.x - e.pos.x; const dy = well.pos.y - e.pos.y;
+        const d = Math.hypot(dx, dy);
+        if (d > well.radius + e.radius) continue;
+        const pull = 240 * (e.elite || e.kind === 'boss' ? 0.15 : 1) * (1 - ENEMIES[e.kind].knockResist * 0.5);
+        if (d > 10) { e.kx += (dx / d) * pull * dt * 3; e.ky += (dy / d) * pull * dt * 3; }
+        if (well.evolved && !e.elite && e.kind !== 'boss' && e.hp < e.maxHp * 0.15) {
+          killEnemy(e, events);
+        } else if (doTick) {
+          hurtEnemy(e, well.dps * 0.25, 'gravity', events, 0, 0, 0, false);
+        }
+      }
+    }
+  }
+
+  // ---- 敌人 AI ----
+  function updateEnemies(dt: number, events: SimEvent[], dying: boolean): void {
+    const p = state.player.pos;
+    // 分离力
+    for (const e of enemies) {
+      if (e.dead || e.kind === 'boss') continue;
+      queryBuf.length = 0;
+      hash.queryCircle(e.pos.x, e.pos.y, 72, queryBuf);
+      for (const o of queryBuf) {
+        if (o === e || o.dead) continue;
+        const dx = e.pos.x - o.pos.x; const dy = e.pos.y - o.pos.y;
+        const rr = (e.radius + o.radius) * 1.15;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > rr * rr || d2 === 0) continue;
+        const d = Math.sqrt(d2);
+        const heavy = o.elite || o.kind === 'brute' || o.kind === 'boss';
+        const selfHeavy = e.elite || e.kind === 'brute';
+        const f = (heavy && !selfHeavy ? 1 : selfHeavy && !heavy ? 0.25 : 0.6) * 90 * dt;
+        e.kx += (dx / d) * f * 3; e.ky += (dy / d) * f * 3;
+      }
+    }
+
+    for (const e of enemies) {
+      if (e.dead) continue;
+      const dx = p.x - e.pos.x; const dy = p.y - e.pos.y;
+      const d = Math.max(1, Math.hypot(dx, dy));
+      const ux = dx / d; const uy = dy / d;
+      e.facing = Math.atan2(dy, dx);
+      if (e.kind === 'aegis') e.shieldAngle = e.facing;
+      const slow = state.time < e.slowUntil ? 0.75 : 1;
+      let vx = 0; let vy = 0;
+      e.contactCd -= dt;
+
+      switch (e.kind) {
+        case 'skitter': {
+          const s = Math.sin(state.time * (Math.PI * 2 / 0.9) + e.seedPhase);
+          vx = (ux + -uy * s * 0.85) * e.speed * slow;
+          vy = (uy + ux * s * 0.85) * e.speed * slow;
+          break;
+        }
+        case 'charger': {
+          e.aiT -= dt;
+          if (e.aiPhase === 0) { // 追击
+            vx = ux * e.speed * slow; vy = uy * e.speed * slow;
+            if (d < 330 && e.aiT <= 0) { e.aiPhase = 1; e.aiT = 0.6; e.charging = true; e.dirX = ux; e.dirY = uy; }
+          } else if (e.aiPhase === 1) { // 蓄力
+            e.dirX = ux; e.dirY = uy;
+            if (e.aiT <= 0) { e.aiPhase = 2; e.aiT = 0.55; e.charging = false; }
+          } else { // 冲刺
+            vx = e.dirX * 400; vy = e.dirY * 400;
+            if (e.aiT <= 0) { e.aiPhase = 0; e.aiT = 2.2; }
+          }
+          break;
+        }
+        case 'spitter': {
+          if (d < 160) { vx = -ux * e.speed; vy = -uy * e.speed; }
+          else if (d > 320) { vx = ux * e.speed * slow; vy = uy * e.speed * slow; }
+          e.aiT -= dt;
+          if (!dying && e.aiT <= 0 && d < 560) {
+            e.aiT = 2.6;
+            hazards.push({
+              id: nextId++, kind: 'acid',
+              pos: { x: clamp(p.x, -ARENA, ARENA), y: clamp(p.y, -ARENA, ARENA) },
+              radius: 64, explodeAt: state.time + 0.8, damage: 18,
+            });
+          }
+          break;
+        }
+        case 'summoner': {
+          if (d < 340) { vx = -ux * e.speed; vy = -uy * e.speed; }
+          else if (d > 430) { vx = ux * e.speed * slow; vy = uy * e.speed * slow; }
+          e.aiT -= dt;
+          if (!dying && e.aiT <= 0) {
+            e.aiT = 4;
+            for (let i = 0; i < 4 && enemies.length < enemyCap(); i++) {
+              const a = rng() * Math.PI * 2;
+              spawnEnemy('small', { x: e.pos.x + Math.cos(a) * 36, y: e.pos.y + Math.sin(a) * 36 });
+            }
+          }
+          break;
+        }
+        case 'boss': {
+          const enrage = e.hp < e.maxHp * 0.25 ? 1.3 : 1;
+          if (state.time < bossStunUntil) { vx = 0; vy = 0; }
+          else if (bossChargeT > 0) {
+            bossChargeT -= dt;
+            if (bossChargeT > 0.7) { vx = 0; vy = 0; e.charging = true; } // 蓄力 0.8
+            else {
+              e.charging = false;
+              vx = e.dirX * 460; vy = e.dirY * 460;
+              if (Math.abs(e.pos.x) >= ARENA - e.radius - 2 || Math.abs(e.pos.y) >= ARENA - e.radius - 2) {
+                bossStunUntil = state.time + 1.2;
+                bossChargeT = 0;
+              }
+            }
+          } else {
+            vx = ux * e.speed * enrage; vy = uy * e.speed * enrage;
+          }
+          break;
+        }
+        default:
+          vx = ux * e.speed * slow; vy = uy * e.speed * slow;
+      }
+
+      // 击退衰减合成（合成速度封顶自身移速的 2.2 倍，冲锋/Boss 冲刺不封）
+      e.kx *= Math.exp(-dt * 7); e.ky *= Math.exp(-dt * 7);
+      let tx = vx + e.kx; let ty = vy + e.ky;
+      const chargingFast = (e.kind === 'charger' && e.aiPhase === 2) || (e.kind === 'boss' && bossChargeT > 0 && bossChargeT <= 0.7);
+      if (!chargingFast) {
+        const sp = Math.hypot(tx, ty);
+        const cap = Math.max(e.speed * 2.2, 260);
+        if (sp > cap) { tx = (tx / sp) * cap; ty = (ty / sp) * cap; }
+      }
+      e.vel.x = tx; e.vel.y = ty;
+      e.pos.x = clamp(e.pos.x + tx * dt, -ARENA + e.radius, ARENA - e.radius);
+      e.pos.y = clamp(e.pos.y + ty * dt, -ARENA + e.radius, ARENA - e.radius);
+      // 实体阻挡：敌人不能叠进玩家身体，只有贴身一圈能造成接触伤害
+      {
+        const dx2 = e.pos.x - p.x; const dy2 = e.pos.y - p.y;
+        const minD = e.radius + state.player.radius;
+        const d2sq = dx2 * dx2 + dy2 * dy2;
+        if (d2sq < minD * minD && d2sq > 0.01) {
+          const d2 = Math.sqrt(d2sq);
+          e.pos.x = p.x + (dx2 / d2) * minD;
+          e.pos.y = p.y + (dy2 / d2) * minD;
+        }
+      }
+
+      // 接触伤害
+      if (!dying && e.contactCd <= 0 &&
+        dist2(e.pos.x, e.pos.y, p.x, p.y) <= (e.radius + state.player.radius) ** 2) {
+        const cause = (e.kind === 'charger' && e.aiPhase === 2) || e.kind === 'boss' ? 'charge' : 'contact';
+        hurtPlayer(e.damage * contactMulAt(state.time), Math.atan2(-dy, -dx), cause, events);
+        e.contactCd = 0.5;
+      }
+    }
+    // 清理死亡
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      if (enemies[i].dead) enemies.splice(i, 1);
+    }
+  }
+
+  // ---- Boss 技能 ----
+  function updateBoss(dt: number, events: SimEvent[]): void {
+    const boss = enemies.find((e) => e.kind === 'boss' && !e.dead);
+    if (!boss) { state.boss = null; return; }
+    const frac = boss.hp / boss.maxHp;
+    const phase = frac < 0.25 ? 3 : frac < 0.5 ? 2 : 1;
+    if (state.boss && state.boss.phase !== phase) {
+      state.boss.phase = phase;
+      events.push({ type: 'bossPhase', phase });
+    }
+    if (state.boss) { state.boss.hp = boss.hp; state.boss.maxHp = boss.maxHp; }
+
+    if (barrageWaves > 0) {
+      barrageT -= dt;
+      if (barrageT <= 0) {
+        barrageT = 0.45;
+        barrageWaves--;
+        const offset = rng() * Math.PI * 2;
+        for (let i = 0; i < 18; i++) {
+          const a = offset + (i / 18) * Math.PI * 2;
+          eprojs.push({
+            id: nextId++, pos: { x: boss.pos.x, y: boss.pos.y },
+            vel: { x: Math.cos(a) * 190, y: Math.sin(a) * 190 },
+            radius: 11, damage: 16, life: 4, dead: false,
+          });
+        }
+      }
+    }
+    if (state.time < collapseUntil) {
+      const p = state.player;
+      const dx = boss.pos.x - p.pos.x; const dy = boss.pos.y - p.pos.y;
+      const d = Math.max(1, Math.hypot(dx, dy));
+      p.pos.x = clamp(p.pos.x + (dx / d) * 130 * dt, -ARENA + p.radius, ARENA - p.radius);
+      p.pos.y = clamp(p.pos.y + (dy / d) * 130 * dt, -ARENA + p.radius, ARENA - p.radius);
+    }
+
+    bossSkillT -= dt;
+    if (bossSkillT > 0 || bossChargeT > 0) return;
+    bossSkillT = phase === 3 ? 4 : 6;
+    const skills = phase >= 2
+      ? ['summon', 'charge', 'barrage', 'collapse']
+      : ['summon', 'charge', 'barrage'];
+    const skill = skills[bossSkillIdx % skills.length];
+    bossSkillIdx++;
+    if (state.boss) state.boss.skill = skill;
+    events.push({ type: 'bossSkill', skill, pos: { x: boss.pos.x, y: boss.pos.y } });
+    const p = state.player.pos;
+    if (skill === 'summon') {
+      for (let i = 0; i < 16 && enemies.length < enemyCap(); i++) {
+        const a = (i / 16) * Math.PI * 2;
+        spawnEnemy(i % 2 === 0 ? 'skitter' : 'charger',
+          { x: boss.pos.x + Math.cos(a) * 120, y: boss.pos.y + Math.sin(a) * 120 });
+      }
+    } else if (skill === 'charge') {
+      const dx = p.x - boss.pos.x; const dy = p.y - boss.pos.y;
+      const d = Math.max(1, Math.hypot(dx, dy));
+      boss.dirX = dx / d; boss.dirY = dy / d;
+      bossChargeT = 1.5; // 0.8 蓄力 + 0.7 冲刺
+    } else if (skill === 'barrage') {
+      barrageWaves = 3; barrageT = 0;
+    } else if (skill === 'collapse') {
+      collapseUntil = state.time + 2;
+      for (let i = 0; i < 5; i++) {
+        hazards.push({
+          id: nextId++, kind: 'bossRing',
+          pos: { x: clamp(p.x + (rng() - 0.5) * 360, -ARENA, ARENA), y: clamp(p.y + (rng() - 0.5) * 360, -ARENA, ARENA) },
+          radius: 72, explodeAt: state.time + 0.9, damage: 20,
+        });
+      }
+    }
+  }
+
+  // ---- 排期：刷怪/精英/大场面/Boss ----
+  function updateSchedule(dt: number, events: SimEvent[]): void {
     const t = state.time;
+    const bossAlive = enemies.some((e) => e.kind === 'boss' && !e.dead);
+    const spawnPaused = t >= bossNextAt - 3 && t < bossNextAt && !bossSpawned;
 
-    if (!dying) {
-      // 星尘 = min(140, floor(击杀/2 + 存活秒/2))，随时间连续结算
-      state.stardust = stardustFor(state.kills, state.time);
-      // 连杀计时；冲刺冷却
-      if (state.combo > 0) {
-        state.comboTimer -= dt;
-        if (state.comboTimer <= 0) {
-          state.combo = 0;
-          state.comboTimer = 0;
+    if (!spawnPaused) {
+      spawnT -= dt;
+      if (spawnT <= 0) {
+        const { interval, batch } = spawnRateAt(t);
+        spawnT = interval / diff.spawnMul;
+        spawnBatch(batch);
+      }
+      minAliveT -= dt;
+      if (minAliveT <= 0) {
+        minAliveT = 0.5;
+        state.minAlive = minAliveAt(t);
+        const alive = enemies.filter((e) => !e.dead && e.kind !== 'boss').length;
+        if (alive < state.minAlive) {
+          // 补刷限速：每 0.5 秒最多补半秒的常规刷怪量，防止击杀速率被补刷
+          // 无限喂高（规格击杀速率表的前提是供给有上限）；密度仍向保底线收敛。
+          const { interval, batch } = spawnRateAt(t);
+          const cap = Math.max(8, Math.ceil((batch / interval) * 1.5));
+          spawnBatch(Math.min(state.minAlive - alive, cap, enemyCap() - enemies.length));
         }
-      }
-      state.dashCooldown = Math.max(0, state.dashCooldown - dt);
-
-      // 回复
-      if (stats.regen > 0 && player.hp > 0) {
-        player.hp = Math.min(player.maxHp, player.hp + stats.regen * dt);
-      }
-
-      // 玩家移动与冲刺
-      let mx = input.moveX;
-      let my = input.moveY;
-      const mLen = Math.hypot(mx, my);
-      if (mLen > 1) {
-        mx /= mLen;
-        my /= mLen;
-      }
-      if (input.dash === true && state.dashCooldown <= 0 && dashTimeLeft <= 0) {
-        if (mLen > 0.001) {
-          dashDirX = mx / Math.hypot(mx, my);
-          dashDirY = my / Math.hypot(mx, my);
-        } else {
-          dashDirX = Math.cos(player.facing);
-          dashDirY = Math.sin(player.facing);
-        }
-        dashTimeLeft = DASH.duration;
-        state.dashCooldown = DASH.cooldown;
-        player.invulnUntil = Math.max(player.invulnUntil, t + DASH.invulnTime);
-        player.facing = Math.atan2(dashDirY, dashDirX);
-        events.push({
-          type: 'dash',
-          pos: { x: player.pos.x, y: player.pos.y },
-          angle: player.facing,
-        });
-      }
-      if (dashTimeLeft > 0) {
-        dashTimeLeft = Math.max(0, dashTimeLeft - dt);
-        player.vel.x = dashDirX * DASH.speed;
-        player.vel.y = dashDirY * DASH.speed;
-      } else {
-        const pSpeed = PLAYER.speed * stats.moveSpeedMul;
-        player.vel.x = mx * pSpeed;
-        player.vel.y = my * pSpeed;
-        if (mLen > 0.001) player.facing = Math.atan2(my, mx);
-      }
-      const pLimit = ARENA_HALF - player.radius;
-      player.pos.x = clamp(player.pos.x + player.vel.x * dt, -pLimit, pLimit);
-      player.pos.y = clamp(player.pos.y + player.vel.y * dt, -pLimit, pLimit);
-
-      // ===== 刷怪事件 =====
-      // 星潮预警与压入
-      if (!pendingTide && t >= nextTideAt) {
-        const direction = rng() * Math.PI * 2;
-        pendingTide = { at: t + TIDE.warningTime, direction };
-        nextTideAt += TIDE.period;
-        events.push({ type: 'tideWarning', direction });
-      }
-      if (pendingTide && t >= pendingTide.at) {
-        const dir = pendingTide.direction;
-        const cx = player.pos.x + Math.cos(dir) * TIDE.distance;
-        const cy = player.pos.y + Math.sin(dir) * TIDE.distance;
-        const px = -Math.sin(dir);
-        const py = Math.cos(dir);
-        const limit = ARENA_HALF - SPAWN.arenaInset;
-        for (let i = 0; i < TIDE.count; i++) {
-          if (enemies.length >= SPAWN.hardCap) break;
-          const offset = (i - (TIDE.count - 1) / 2) * TIDE.spacing;
-          const kind: EnemyKind =
-            t >= TIDE.chargerFromTime && (i === 3 || i === 8)
-              ? 'charger'
-              : 'chaser';
-          spawnEnemyAt(
-            kind,
-            clamp(cx + px * offset, -limit, limit),
-            clamp(cy + py * offset, -limit, limit),
-            false,
-          );
-        }
-        pendingTide = null;
-      }
-      // 精英重锤者
-      if (t >= nextEliteAt) {
-        nextEliteAt += ELITE.period;
-        const elite = spawnEnemyRing('brute', true);
-        events.push({
-          type: 'eliteSpawn',
-          enemyId: elite.id,
-          pos: { x: elite.pos.x, y: elite.pos.y },
-        });
-      }
-      // 150 秒怪潮
-      if (!swarmDone && t >= SWARM.time) {
-        swarmDone = true;
-        const limit = ARENA_HALF - SPAWN.arenaInset;
-        for (let i = 0; i < SWARM.count; i++) {
-          if (enemies.length >= SPAWN.hardCap) break;
-          const angle = rng() * Math.PI * 2;
-          const radius = SWARM.ringMin + rng() * (SWARM.ringMax - SWARM.ringMin);
-          spawnEnemyAt(
-            rollKind(t),
-            clamp(player.pos.x + Math.cos(angle) * radius, -limit, limit),
-            clamp(player.pos.y + Math.sin(angle) * radius, -limit, limit),
-            false,
-          );
-        }
-      }
-      // 第 75 秒强制重锤者（场满则等空位，不丢）
-      if (forcedBrutePending && t >= SPAWN.forcedBruteTime) {
-        if (enemies.length < SPAWN.aliveCap) {
-          spawnEnemyRing('brute', false);
-          forcedBrutePending = false;
-        }
-      }
-      // 常规刷怪
-      spawnTimer -= dt;
-      if (spawnTimer <= 1e-9) {
-        const batch = Math.min(
-          SPAWN.batchMax,
-          SPAWN.batchBase + Math.floor(t / SPAWN.batchPeriod),
-        );
-        const n = Math.min(batch, Math.max(0, SPAWN.aliveCap - enemies.length));
-        for (let i = 0; i < n; i++) spawnEnemyRing(rollKind(t), false);
-        spawnTimer = spawnIntervalAt(t);
       }
     }
 
-    // 空间哈希（本步敌人位置快照，供弹道碰撞和软分离粗筛）
+    if (!bruteForced && t >= 75) {
+      bruteForced = true;
+      spawnEnemy('brute', spawnPos(460, 540));
+    }
+
+    // 精英（Boss 战停刷）
+    if (!bossAlive && t >= eliteNextAt && t < BOSS_TIME + (meta.endless ? Infinity : 0)) {
+      eliteNextAt += diff.eliteInterval;
+      const kinds: EnemyKind[] = ['chaser', 'skitter', 'brute', 'charger', 'splitter', 'spitter', 'aegis', 'summoner']
+        .filter((k) => t >= ENEMIES[k].mixStart) as EnemyKind[];
+      const kind = kinds[Math.floor(rng() * kinds.length)] ?? 'chaser';
+      const e = spawnEnemy(kind, spawnPos(320, 380), true);
+      events.push({ type: 'eliteSpawn', enemyId: e.id, pos: { x: e.pos.x, y: e.pos.y }, kind });
+    }
+
+    // 大场面
+    while (bigEventIdx < BIG_EVENTS.length) {
+      const [at, kind, param] = BIG_EVENTS[bigEventIdx];
+      if (t >= at - 1.5 && bigWarnedIdx < bigEventIdx && t < at) {
+        bigWarnedIdx = bigEventIdx;
+        if (kind === 'ring') events.push({ type: 'ringWarning', count: param });
+        else events.push({ type: 'tideWarning', direction: tideDirection(), sides: param });
+      }
+      if (t < at) break;
+      bigEventIdx++;
+      if (bossAlive) continue; // Boss 战星潮改 Boss 技能
+      if (kind === 'ring') {
+        for (let i = 0; i < param && enemies.length < enemyCap(); i++) {
+          const a = (i / param) * Math.PI * 2;
+          spawnEnemy(pickKind(), spawnPos(420, 480, a));
+        }
+      } else if (kind === 'vacuumOrTide' && gems.length > 120) {
+        for (const g of gems) g.vacuum = true;
+        events.push({ type: 'vacuumStart', gemCount: gems.length });
+      } else {
+        // 星潮：param 侧，每侧 24（5:00 后 36）只成排 + 2 冲锋者（3:00 后 +1 召唤者）
+        const perSide = t >= 300 ? 36 : 24;
+        const baseDir = tideDirection();
+        for (let s = 0; s < param; s++) {
+          const dir = baseDir + (s * Math.PI * 2) / param;
+          for (let i = 0; i < perSide && enemies.length < enemyCap(); i++) {
+            const spread = (i / perSide - 0.5) * 1.1;
+            spawnEnemy(pickKind(), spawnPos(400, 460, dir + spread));
+          }
+          for (let i = 0; i < 2 && enemies.length < enemyCap(); i++) {
+            spawnEnemy('charger', spawnPos(400, 440, dir + (rng() - 0.5) * 0.6));
+          }
+          if (t >= 180 && enemies.length < enemyCap()) {
+            spawnEnemy('summoner', spawnPos(430, 470, dir));
+          }
+        }
+      }
+    }
+
+    // Boss
+    if (!bossSpawned && !bossWarned && t >= bossNextAt - 3) {
+      bossWarned = true;
+      events.push({ type: 'bossWarning' });
+    }
+    if (!bossSpawned && t >= bossNextAt) {
+      bossSpawned = true;
+      bossSpawnTime = t;
+      bossSkillT = 5;
+      const pos = spawnPos(520, 520);
+      const boss = spawnEnemy('boss', pos);
+      state.boss = { enemyId: boss.id, hp: boss.hp, maxHp: boss.maxHp, phase: 1, skill: '' };
+      events.push({ type: 'bossSpawn', enemyId: boss.id, pos: { x: boss.pos.x, y: boss.pos.y } });
+    }
+  }
+  let cachedTideDir = 0;
+  function tideDirection(): number {
+    // 预警与实际来袭同方向：按大场面序号确定性生成
+    cachedTideDir = (bigEventIdx * 2.39996) % (Math.PI * 2);
+    return cachedTideDir;
+  }
+
+  // ---- 弹道/宝石/陨星/危险区 ----
+  function updateProjectiles(dt: number, events: SimEvent[]): void {
+    for (const pr of projectiles) {
+      if (pr.dead) continue;
+      pr.life -= dt;
+      if (pr.life <= 0) { pr.dead = true; continue; }
+      if (pr.kind === 'comet' || pr.kind === 'smallComet') {
+        let target = enemies.find((e) => e.id === pr.targetId && !e.dead);
+        if (!target) {
+          target = nearestEnemies(pr.pos.x, pr.pos.y, 1, 700)[0];
+          if (target) pr.targetId = target.id;
+        }
+        if (target) {
+          const want = Math.atan2(target.pos.y - pr.pos.y, target.pos.x - pr.pos.x);
+          let d = want - pr.angle;
+          while (d > Math.PI) d -= Math.PI * 2;
+          while (d < -Math.PI) d += Math.PI * 2;
+          pr.angle += clamp(d, -5.5 * dt, 5.5 * dt);
+          const speed = Math.hypot(pr.vel.x, pr.vel.y);
+          pr.vel.x = Math.cos(pr.angle) * speed;
+          pr.vel.y = Math.sin(pr.angle) * speed;
+        }
+      }
+      pr.pos.x += pr.vel.x * dt;
+      pr.pos.y += pr.vel.y * dt;
+      if (Math.abs(pr.pos.x) > ARENA + 60 || Math.abs(pr.pos.y) > ARENA + 60) { pr.dead = true; continue; }
+      queryBuf.length = 0;
+      hash.queryCircle(pr.pos.x, pr.pos.y, pr.radius + 70, queryBuf);
+      for (const e of [...queryBuf]) {
+        if (e.dead || pr.hitIds.has(e.id)) continue;
+        if (dist2(e.pos.x, e.pos.y, pr.pos.x, pr.pos.y) > (e.radius + pr.radius) ** 2) continue;
+        pr.hitIds.add(e.id);
+        const a = Math.atan2(pr.vel.y, pr.vel.x);
+        if (pr.explodeRadius > 0) {
+          explodeAt(pr.pos, pr.explodeRadius, pr.damage, pr.weapon, events);
+          if (pr.canSplit) {
+            const targets = nearestEnemies(pr.pos.x, pr.pos.y, 2, 520);
+            for (const t of targets) {
+              const sa = Math.atan2(t.pos.y - pr.pos.y, t.pos.x - pr.pos.x);
+              projectiles.push({
+                id: nextId++, kind: 'smallComet',
+                pos: { x: pr.pos.x, y: pr.pos.y },
+                vel: { x: Math.cos(sa) * 460, y: Math.sin(sa) * 460 },
+                radius: 10, angle: sa, damage: EVOLVED.comets.splitDamage,
+                pierceLeft: 0, life: 1.6, hitIds: new Set(), targetId: t.id,
+                explodeRadius: 60, weapon: 'comets', canSplit: false, dead: false,
+              });
+            }
+          }
+          pr.dead = true;
+          break;
+        }
+        hurtEnemy(e, pr.damage, pr.weapon, events, Math.cos(a), Math.sin(a), 90, true, pr.pos);
+        if (pr.pierceLeft > 0) pr.pierceLeft--;
+        else { pr.dead = true; break; }
+      }
+    }
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      if (projectiles[i].dead) projectiles.splice(i, 1);
+    }
+    // 敌方弹幕
+    const p = state.player;
+    for (const ep of eprojs) {
+      if (ep.dead) continue;
+      ep.life -= dt;
+      ep.pos.x += ep.vel.x * dt;
+      ep.pos.y += ep.vel.y * dt;
+      if (ep.life <= 0 || Math.abs(ep.pos.x) > ARENA + 40 || Math.abs(ep.pos.y) > ARENA + 40) { ep.dead = true; continue; }
+      if (dist2(ep.pos.x, ep.pos.y, p.pos.x, p.pos.y) <= (ep.radius + p.radius) ** 2) {
+        ep.dead = true;
+        hurtPlayer(ep.damage, Math.atan2(ep.vel.y, ep.vel.x), 'bullet', events);
+      }
+    }
+    for (let i = eprojs.length - 1; i >= 0; i--) if (eprojs[i].dead) eprojs.splice(i, 1);
+    // 陨星
+    for (let i = meteors.length - 1; i >= 0; i--) {
+      const m = meteors[i];
+      if (state.time >= m.explodeAt) {
+        meteors.splice(i, 1);
+        events.push({ type: 'meteorHit', pos: { ...m.pos }, radius: m.radius });
+        explodeAt(m.pos, m.radius, m.damage, 'meteor', events);
+      }
+    }
+    // 危险区（酸液/Boss 预警圈）
+    for (let i = hazards.length - 1; i >= 0; i--) {
+      const h = hazards[i];
+      if (state.time >= h.explodeAt) {
+        hazards.splice(i, 1);
+        if (dist2(h.pos.x, h.pos.y, p.pos.x, p.pos.y) <= (h.radius + p.radius * 0.5) ** 2) {
+          hurtPlayer(h.damage, Math.atan2(p.pos.y - h.pos.y, p.pos.x - h.pos.x), 'acid', events);
+        }
+      }
+    }
+  }
+
+  function updateGems(dt: number, events: SimEvent[]): void {
+    const p = state.player;
+    const magnet = magnetRadius();
+    for (const g of gems) {
+      if (g.dead) continue;
+      const dx = p.pos.x - g.pos.x; const dy = p.pos.y - g.pos.y;
+      const d = Math.hypot(dx, dy);
+      if (g.vacuum || d < magnet) {
+        const speed = g.vacuum ? 980 : 560;
+        if (d > 1) { g.vx = (dx / d) * speed; g.vy = (dy / d) * speed; }
+      } else {
+        g.vx *= Math.exp(-dt * 6); g.vy *= Math.exp(-dt * 6);
+      }
+      g.pos.x += g.vx * dt;
+      g.pos.y += g.vy * dt;
+      if (d < PLAYER.pickup + 14) {
+        g.dead = true;
+        state.runStats.gemsPicked++;
+        const comboBonus = state.combo >= 150 ? 1.5 : state.combo >= 50 ? 1.25 : 1;
+        const xpGain = g.value * comboBonus * (1 + 0.05 * passiveLevel('field')) * (shop.xpMul ?? 1);
+        gainXp(xpGain);
+        events.push({ type: 'gemPickup', pos: { x: g.pos.x, y: g.pos.y }, value: g.value });
+        if (characterId === 'gravityPriest') {
+          queryBuf.length = 0;
+          hash.queryCircle(p.pos.x, p.pos.y, 130, queryBuf);
+          for (const e of [...queryBuf]) {
+            if (!e.dead && dist2(e.pos.x, e.pos.y, p.pos.x, p.pos.y) <= 130 * 130) {
+              hurtEnemy(e, 10, 'field', events);
+            }
+          }
+        }
+      }
+    }
+    for (let i = gems.length - 1; i >= 0; i--) if (gems[i].dead) gems.splice(i, 1);
+    // 宝箱拾取
+    for (let i = state.chests.length - 1; i >= 0; i--) {
+      const c = state.chests[i];
+      if (dist2(c.pos.x, c.pos.y, p.pos.x, p.pos.y) <= 44 * 44) {
+        state.chests.splice(i, 1);
+        openChest(c.pos, events);
+        break;
+      }
+    }
+  }
+
+  // ---- 进度判定 ----
+  function progressContext() {
+    return {
+      characterId, difficultyId,
+      survivalTime: state.time, kills: state.kills,
+      level: state.player.level,
+      victory: state.result === 'victory',
+      run: state.runStats,
+      weaponCount: state.weapons.length,
+      weaponsMaxed: state.weapons.filter((w) => w.level >= 5).length,
+      passiveCount: state.passives.length,
+    };
+  }
+  function checkProgress(events: SimEvent[], final = false): void {
+    const ctx = progressContext();
+    const alreadyU = [...(meta.unlockedIds ?? []), ...state.newUnlocks];
+    for (const id of evaluateUnlocks(meta.lifetime ?? {}, alreadyU, ctx)) {
+      state.newUnlocks.push(id);
+      events.push({ type: 'unlockProgress', unlockId: id });
+    }
+    const alreadyA = [...(meta.achievementsDone ?? []), ...state.newAchievements];
+    for (const a of evaluateAchievements(meta.lifetime ?? {}, alreadyA, ctx)) {
+      state.newAchievements.push(a.id);
+      events.push({ type: 'achievement', achievementId: a.id, title: a.title, reward: a.reward });
+    }
+    void final;
+  }
+  function finalizeProgress(events: SimEvent[]): void { checkProgress(events, true); }
+
+  function updateStardust(): void {
+    const d = state.stardustDetail;
+    d.kills = state.kills / 8;
+    d.survival = state.time / 3;
+    d.elites = state.runStats.elitesKilled * 5;
+    d.boss = bossKills * 150;
+    d.skips = skips * 15;
+    d.bonus = bonusStardust;
+    d.total = Math.floor((d.kills + d.survival + d.elites + d.boss + d.skips) * diff.stardustMul) + d.bonus;
+    state.stardust = d.total;
+  }
+
+  function syncViews(): void {
+    state.projectiles = projectiles.map((pr) => ({
+      id: pr.id, kind: pr.kind, pos: pr.pos, vel: pr.vel, radius: pr.radius, angle: pr.angle,
+    }));
+    state.enemyProjectiles = eprojs.map((ep) => ({
+      id: ep.id, pos: ep.pos, vel: ep.vel, radius: ep.radius, damage: ep.damage,
+    }));
+    const s = state.player.stats;
+    s.damageMul = damageMul();
+    s.cooldownMul = cooldownMul();
+    s.rangeMul = rangeMul();
+    s.critChance = critChance();
+    s.critDamageMul = critDamageMul();
+    s.moveSpeed = moveSpeed();
+    s.magnetRadius = magnetRadius();
+    for (const w of state.weapons) w.cooldownTotal = weaponCooldown(w);
+    updateStardust();
+  }
+
+  // ---- 初始化 ----
+  state.weapons.push({ id: startWeapon, level: 1, evolved: false, cooldownLeft: 0.2, cooldownTotal: 0 });
+  state.runStats.weaponsUsed.push(startWeapon);
+  if (meta.debugBuild) {
+    for (const bw of meta.debugBuild.weapons ?? []) {
+      const owned = state.weapons.find((w) => w.id === bw.id);
+      if (owned) { owned.level = bw.level; owned.evolved = !!bw.evolved; }
+      else {
+        state.weapons.push({ id: bw.id, level: bw.level, evolved: !!bw.evolved, cooldownLeft: 0.2, cooldownTotal: 0 });
+        if (!state.runStats.weaponsUsed.includes(bw.id)) state.runStats.weaponsUsed.push(bw.id);
+      }
+      if (bw.evolved && !state.evolvedWeapons.includes(bw.id)) state.evolvedWeapons.push(bw.id);
+    }
+    for (const bp of meta.debugBuild.passives ?? []) {
+      state.passives.push({ id: bp.id, level: bp.level });
+    }
+  }
+  if (state.time === 0) {
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + rng() * 0.3;
+      spawnEnemy('chaser', spawnPos(320, 440, a));
+    }
+  }
+  if (meta.startChest) {
+    state.chests.push({ id: nextId++, pos: { x: 70, y: 0 } });
+  }
+  // 排期指针按 debugStartTime 快进
+  while (bigEventIdx < BIG_EVENTS.length && BIG_EVENTS[bigEventIdx][0] <= state.time) bigEventIdx++;
+  bigWarnedIdx = bigEventIdx - 1;
+  if (state.time >= 75) bruteForced = true;
+  eliteNextAt = Math.max(60, Math.ceil(state.time / diff.eliteInterval) * diff.eliteInterval);
+  if (state.time >= BOSS_TIME) { bossNextAt = state.time + 3; }
+  const freeN = (meta.freeChoices ?? 0) + (meta.freeStartUpgrade ? 1 : 0);
+  for (let i = 0; i < freeN; i++) choiceQueue.push({ context: 'free', rare: false, evolutionWeapon: null });
+  if (meta.startXp) gainXp(meta.startXp);
+  if (choiceQueue.length > 0) {
+    const ev: SimEvent[] = [];
+    openNextChoice(ev);
+  }
+  syncViews();
+
+  // ---- 主步进 ----
+  function step(dtRaw: number, input: InputState): SimEvent[] {
+    const events: SimEvent[] = [];
+    if (state.phase === 'levelup' || state.phase === 'dead' || state.phase === 'victory') return events;
+    const dt = clamp(dtRaw, 0, 1 / 30);
+    if (dt <= 0) return events;
+
+    if (state.phase === 'dying') {
+      dyingT -= dt;
+      const wdt = dt * 0.2;
+      hash.clear();
+      for (const e of enemies) hash.insert(e);
+      updateEnemies(wdt, events, true);
+      updateProjectiles(wdt, events);
+      syncViews();
+      if (dyingT <= 0) {
+        state.phase = 'dead';
+        finalizeProgress(events);
+        events.push({ type: 'death', survivalTime: state.time, kills: state.kills, level: state.player.level });
+        if (!adReviveUsed) events.push({ type: 'adReviveOffer' });
+      }
+      return events;
+    }
+
+    state.time += dt;
+    const p = state.player;
+
+    // 玩家移动与冲刺
+    const mag = Math.hypot(input.moveX, input.moveY);
+    const mx = mag > 1 ? input.moveX / mag : input.moveX;
+    const my = mag > 1 ? input.moveY / mag : input.moveY;
+    const moving = mag > 0.05;
+    stillT = moving ? 0 : stillT + dt;
+    state.dashCooldown = Math.max(0, state.dashCooldown - dt);
+    if (input.dash && state.dashCooldown <= 0 && dashT <= 0) {
+      dashT = PLAYER.dashTime;
+      state.dashCooldown = state.dashCooldownMax;
+      if (moving) { dashDirX = mx / Math.max(mag, 0.001) * Math.min(mag, 1); dashDirY = my / Math.max(mag, 0.001) * Math.min(mag, 1); }
+      else { dashDirX = Math.cos(p.facing); dashDirY = Math.sin(p.facing); }
+      const dl = Math.max(0.001, Math.hypot(dashDirX, dashDirY));
+      dashDirX /= dl; dashDirY /= dl;
+      p.invulnUntil = Math.max(p.invulnUntil, state.time + PLAYER.dashInvuln);
+      events.push({ type: 'dash', pos: { ...p.pos }, angle: Math.atan2(dashDirY, dashDirX) });
+    }
+    if (dashT > 0) {
+      dashT -= dt;
+      p.vel.x = dashDirX * PLAYER.dashSpeed;
+      p.vel.y = dashDirY * PLAYER.dashSpeed;
+    } else {
+      p.vel.x = mx * moveSpeed();
+      p.vel.y = my * moveSpeed();
+    }
+    p.pos.x = clamp(p.pos.x + p.vel.x * dt, -ARENA + p.radius, ARENA - p.radius);
+    p.pos.y = clamp(p.pos.y + p.vel.y * dt, -ARENA + p.radius, ARENA - p.radius);
+    if (moving) p.facing = Math.atan2(my, mx);
+
+    // 守卫护盾 / 回复
+    if (characterId === 'guardian' && !p.shield) {
+      shieldT += dt;
+      if (shieldT >= (meta.guardianAwakened ? 12 : 18)) { p.shield = true; shieldT = 0; }
+    }
+    if ((shop.regen ?? 0) > 0) heal((shop.regen ?? 0) * dt);
+    if (p.hp < p.maxHp * 0.1) {
+      state.runStats.lowHpTime += dt;
+      state.runStats.lowHpStreak += dt;
+    } else state.runStats.lowHpStreak = 0;
+
+    // 连杀计时
+    if (state.combo > 0) {
+      state.comboTimer -= dt;
+      if (state.comboTimer <= 0) { state.combo = 0; state.comboShockwaveNext = 100; }
+    }
+
+    updateSchedule(dt, events);
     hash.clear();
     for (const e of enemies) hash.insert(e);
 
-    // 自动开火：射程内最近的敌人，每发打不同的最近敌人；
-    // 敌人不够时多余弹道以主目标方向为中心 ±10° 扇形散射
-    if (!dying) {
-      fireTimer -= dt;
-      if (fireTimer <= 0) {
-        const range = PLAYER.range;
-        const targets: { e: EnemyInternal; d2: number }[] = [];
-        for (const e of enemies) {
-          const dx = e.pos.x - player.pos.x;
-          const dy = e.pos.y - player.pos.y;
-          const d2 = dx * dx + dy * dy;
-          if (d2 <= range * range) targets.push({ e, d2 });
-        }
-        if (targets.length > 0) {
-          targets.sort((a, b) => a.d2 - b.d2);
-          const mainAngle = Math.atan2(
-            targets[0].e.pos.y - player.pos.y,
-            targets[0].e.pos.x - player.pos.x,
-          );
-          let extraIndex = 0;
-          for (let i = 0; i < stats.projectiles; i++) {
-            let angle: number;
-            if (i < targets.length) {
-              angle = Math.atan2(
-                targets[i].e.pos.y - player.pos.y,
-                targets[i].e.pos.x - player.pos.x,
-              );
-            } else {
-              const sign = extraIndex % 2 === 0 ? 1 : -1;
-              const stepIdx = Math.floor(extraIndex / 2) + 1;
-              angle =
-                mainAngle +
-                sign * stepIdx * ((COMBAT.fanAngleDeg * Math.PI) / 180);
-              extraIndex++;
-            }
-            projectiles.push({
-              id: nextId++,
-              pos: { x: player.pos.x, y: player.pos.y },
-              vel: {
-                x: Math.cos(angle) * PLAYER.projectileSpeed,
-                y: Math.sin(angle) * PLAYER.projectileSpeed,
-              },
-              radius: PLAYER.projectileRadius,
-              damage: PLAYER.damage * stats.damageMul,
-              pierceLeft: stats.pierce,
-              travelled: 0,
-              maxDist: range * PLAYER.projectileRangeMul,
-              hitIds: new Set<number>(),
-              dead: false,
-            });
-            events.push({
-              type: 'fire',
-              pos: { x: player.pos.x, y: player.pos.y },
-              angle,
-            });
-          }
-          fireTimer += PLAYER.fireInterval / stats.fireRateMul;
-          if (fireTimer <= 0) fireTimer = PLAYER.fireInterval / stats.fireRateMul;
-        } else {
-          fireTimer = 0; // 射程内无敌人不开火，敌人一进射程立刻开火
+    // 武器
+    const cdRate = characterId === 'cometHunter' && moving ? 1 / 0.75 : 1;
+    for (const w of state.weapons) {
+      if (w.id === 'blades') continue;
+      w.cooldownLeft -= dt * cdRate;
+      if (w.cooldownLeft <= 0) {
+        if (fireWeapon(w, events)) w.cooldownLeft = weaponCooldown(w);
+        else w.cooldownLeft = 0.1;
+      }
+    }
+    updateBlades(dt, events);
+    updateWells(dt, events);
+    updateProjectiles(dt, events);
+    updateEnemies(dt, events, false);
+    updateBoss(dt, events);
+    updateGems(dt, events);
+
+    // 里程碑与进度（每秒）
+    milestoneT -= dt;
+    if (milestoneT <= 0) {
+      milestoneT = 0.5;
+      for (const [id, test] of milestoneDefs) {
+        if (!state.milestones.includes(id) && test()) {
+          state.milestones.push(id);
+          events.push({ type: 'milestone', id });
         }
       }
     }
+    progressT -= dt;
+    if (progressT <= 0) { progressT = 1; checkProgress(events); }
 
-    // 弹道飞行与命中（穿透：同一发对同一敌人只结算一次）
-    for (const p of projectiles) {
-      if (p.dead) continue;
-      p.pos.x += p.vel.x * dt;
-      p.pos.y += p.vel.y * dt;
-      p.travelled += PLAYER.projectileSpeed * dt;
-      nearby.length = 0;
-      hash.queryCircle(p.pos.x, p.pos.y, p.radius + MAX_ENEMY_RADIUS, nearby);
-      for (const e of nearby) {
-        if (e.dead || p.hitIds.has(e.id)) continue;
-        const dx = e.pos.x - p.pos.x;
-        const dy = e.pos.y - p.pos.y;
-        const rr = p.radius + e.radius;
-        if (dx * dx + dy * dy > rr * rr) continue;
-        p.hitIds.add(e.id);
-        damageEnemy(
-          e,
-          p.damage,
-          events,
-          p.vel.x / PLAYER.projectileSpeed,
-          p.vel.y / PLAYER.projectileSpeed,
-          COMBAT.knockbackSpeed,
-          COMBAT.knockbackTime,
-        );
-        if (p.pierceLeft > 0) {
-          p.pierceLeft--;
-        } else {
-          p.dead = true;
-          break;
-        }
-      }
-      if (!p.dead && p.travelled >= p.maxDist) p.dead = true;
-    }
-    compact(projectiles);
-
-    // ===== 武器 =====
-    if (state.weapons.includes('blades')) {
-      const B = WEAPONS.blades;
-      state.bladeAngle =
-        (state.bladeAngle + B.angularSpeed * dt) % (Math.PI * 2);
-      const evolved = state.evolvedWeapons.includes('blades');
-      const count = evolved ? B.evolvedCount : B.count;
-      const bladePos: { x: number; y: number }[] = [];
-      for (let i = 0; i < count; i++) {
-        const radius = evolved && i >= 2 ? B.evolvedOuterRadius : B.radius;
-        const angle =
-          state.bladeAngle + (i % 2) * Math.PI + (i >= 2 ? Math.PI / 2 : 0);
-        bladePos.push({
-          x: player.pos.x + Math.cos(angle) * radius,
-          y: player.pos.y + Math.sin(angle) * radius,
-        });
-      }
-      for (const e of enemies) {
-        if (e.dead) continue;
-        for (let b = 0; b < count; b++) {
-          e.bladeCds[b] = Math.max(0, e.bladeCds[b] - dt);
-          if (e.bladeCds[b] > 0) continue;
-          const dx = e.pos.x - bladePos[b].x;
-          const dy = e.pos.y - bladePos[b].y;
-          const rr = B.hitRadius + e.radius;
-          if (dx * dx + dy * dy > rr * rr) continue;
-          e.bladeCds[b] = B.hitCooldown;
-          const od = Math.hypot(e.pos.x - player.pos.x, e.pos.y - player.pos.y) || 1;
-          damageEnemy(
-            e,
-            B.damage * stats.damageMul,
-            events,
-            (e.pos.x - player.pos.x) / od,
-            (e.pos.y - player.pos.y) / od,
-            COMBAT.knockbackSpeed,
-            COMBAT.knockbackTime,
-          );
-          if (e.dead) break;
-        }
-      }
-    }
-    if (state.weapons.includes('nova')) {
-      const N = WEAPONS.nova;
-      novaTimer -= dt;
-      if (novaTimer <= 0) {
-        novaTimer = N.period;
-        const evolved = state.evolvedWeapons.includes('nova');
-        const radius = evolved ? N.evolvedRadius : N.radius;
-        const kbSpeed = evolved ? N.evolvedKnockbackSpeed : N.knockbackSpeed;
-        events.push({
-          type: 'nova',
-          pos: { x: player.pos.x, y: player.pos.y },
-          radius,
-        });
-        for (const e of enemies) {
-          if (e.dead) continue;
-          const dx = e.pos.x - player.pos.x;
-          const dy = e.pos.y - player.pos.y;
-          const rr = radius + e.radius;
-          if (dx * dx + dy * dy > rr * rr) continue;
-          const d = Math.hypot(dx, dy) || 1;
-          damageEnemy(
-            e,
-            N.damage * stats.damageMul,
-            events,
-            dx / d,
-            dy / d,
-            kbSpeed,
-            N.knockbackTime,
-          );
-        }
-      }
-    }
-    if (state.weapons.includes('chain')) {
-      const C = WEAPONS.chain;
-      chainTimer -= dt;
-      if (chainTimer <= 0) {
-        let first: EnemyInternal | null = null;
-        let bestD2 = C.range * C.range;
-        for (const e of enemies) {
-          if (e.dead) continue;
-          const dx = e.pos.x - player.pos.x;
-          const dy = e.pos.y - player.pos.y;
-          const d2 = dx * dx + dy * dy;
-          if (d2 <= bestD2) {
-            bestD2 = d2;
-            first = e;
-          }
-        }
-        if (!first) {
-          chainTimer = 0; // 射程内无敌人不释放，进射程立刻放
-        } else {
-          chainTimer = C.period;
-          const targets: EnemyInternal[] = [first];
-          let current = first;
-          for (let jump = 0; jump < C.jumps; jump++) {
-            let next: EnemyInternal | null = null;
-            let nd2 = C.jumpRange * C.jumpRange;
-            for (const e of enemies) {
-              if (e.dead || targets.includes(e)) continue;
-              const dx = e.pos.x - current.pos.x;
-              const dy = e.pos.y - current.pos.y;
-              const d2 = dx * dx + dy * dy;
-              if (d2 <= nd2) {
-                nd2 = d2;
-                next = e;
-              }
-            }
-            if (!next) break;
-            targets.push(next);
-            current = next;
-          }
-          events.push({
-            type: 'chain',
-            points: [
-              { x: player.pos.x, y: player.pos.y },
-              ...targets.map((e) => ({ x: e.pos.x, y: e.pos.y })),
-            ],
-          });
-          targets.forEach((e, i) => {
-            const dx = e.pos.x - player.pos.x;
-            const dy = e.pos.y - player.pos.y;
-            const d = Math.hypot(dx, dy) || 1;
-            damageEnemy(
-              e,
-              C.damage * Math.pow(C.decay, i) * stats.damageMul,
-              events,
-              dx / d,
-              dy / d,
-              COMBAT.knockbackSpeed * 0.5,
-              COMBAT.knockbackTime,
-            );
-          });
-        }
-      }
-    }
-    compact(enemies);
-
-    // 敌人移动：直线追玩家 + 软分离 + 击退衰减；charger 走蓄力冲锋状态机
-    for (const e of enemies) {
-      e.attackCd = Math.max(0, e.attackCd - dt);
-      const dx = player.pos.x - e.pos.x;
-      const dy = player.pos.y - e.pos.y;
-      const d = Math.hypot(dx, dy);
-      let vx = 0;
-      let vy = 0;
-      if (e.kind === 'charger') {
-        e.chargeCd = Math.max(0, e.chargeCd - dt);
-        if (e.mode === 'chase') {
-          if (d <= CHARGER.triggerRange && e.chargeCd <= 0 && !dying) {
-            e.mode = 'windup';
-            e.modeTimer = CHARGER.windupTime;
-            e.charging = true;
-          } else if (d > 0.001) {
-            vx = (dx / d) * e.speed;
-            vy = (dy / d) * e.speed;
-          }
-        } else if (e.mode === 'windup') {
-          e.modeTimer -= dt;
-          if (e.modeTimer <= 0) {
-            e.mode = 'dash';
-            e.modeTimer = CHARGER.dashDuration;
-            e.charging = false;
-            const dd = d || 1;
-            e.dashDirX = dx / dd;
-            e.dashDirY = dy / dd;
-          }
-        } else {
-          // dash：方向锁定，冲完进冷却
-          vx = e.dashDirX * CHARGER.dashSpeed;
-          vy = e.dashDirY * CHARGER.dashSpeed;
-          e.modeTimer -= dt;
-          if (e.modeTimer <= 0) {
-            e.mode = 'chase';
-            e.chargeCd = CHARGER.cooldown;
-          }
-        }
-      } else if (d > 0.001) {
-        vx = (dx / d) * e.speed;
-        vy = (dy / d) * e.speed;
-      }
-      // 分离力（蓄力中站定，不吃分离）：同类半径内互相推开，不叠成一团。
-      // 精英/重锤者不被小怪推走（只被同级推，强度打折）；完全重叠时按 id 差定方向。
-      let sx = 0;
-      let sy = 0;
-      if (e.mode !== 'windup') {
-        const bigSelf = e.elite || e.kind === 'brute';
-        nearby.length = 0;
-        hash.queryCircle(e.pos.x, e.pos.y, e.radius + MAX_ENEMY_RADIUS, nearby);
-        for (const o of nearby) {
-          if (o === e || o.dead) continue;
-          const bigOther = o.elite || o.kind === 'brute';
-          if (bigSelf && !bigOther) continue;
-          const ox = e.pos.x - o.pos.x;
-          const oy = e.pos.y - o.pos.y;
-          const rr = (e.radius + o.radius) * 1.15;
-          const od2 = ox * ox + oy * oy;
-          if (od2 >= rr * rr) continue;
-          let ux: number;
-          let uy: number;
-          let od: number;
-          if (od2 < 1e-9) {
-            const a = ((e.id - o.id) % 8) * (Math.PI / 4);
-            ux = Math.cos(a);
-            uy = Math.sin(a);
-            od = 0;
-          } else {
-            od = Math.sqrt(od2);
-            ux = ox / od;
-            uy = oy / od;
-          }
-          const w =
-            COMBAT.separationSpeed *
-            Math.min(1, (rr - od) / (rr * 0.5)) *
-            (bigSelf ? 0.25 : 1);
-          sx += ux * w;
-          sy += uy * w;
-        }
-        const sLen = Math.hypot(sx, sy);
-        if (sLen > COMBAT.separationSpeed) {
-          sx = (sx / sLen) * COMBAT.separationSpeed;
-          sy = (sy / sLen) * COMBAT.separationSpeed;
-        }
-      }
-      let kbx = 0;
-      let kby = 0;
-      if (e.kbTime > 0) {
-        const f = e.kbTime / e.kbDuration;
-        kbx = e.kbx * f;
-        kby = e.kby * f;
-        e.kbTime = Math.max(0, e.kbTime - dt);
-      }
-      // 分离只改方向不加速：追击+分离的合成速度不超过自身移速（冲锋/击退除外）
-      if (e.mode === 'chase') {
-        const cLen = Math.hypot(vx + sx, vy + sy);
-        if (cLen > e.speed) {
-          const f = e.speed / cLen;
-          vx = (vx + sx) * f;
-          vy = (vy + sy) * f;
-          sx = 0;
-          sy = 0;
-        }
-      }
-      e.vel.x = vx + sx + kbx;
-      e.vel.y = vy + sy + kby;
-      const eLimit = ARENA_HALF - e.radius;
-      e.pos.x = clamp(e.pos.x + e.vel.x * dt, -eLimit, eLimit);
-      e.pos.y = clamp(e.pos.y + e.vel.y * dt, -eLimit, eLimit);
-    }
-
-    if (!dying) {
-      // 接触伤害：敌人冷却好了且玩家不在无敌期才打（无敌期不消耗敌人冷却）
-      for (const e of enemies) {
-        if (player.hp <= 0) break;
-        if (e.attackCd > 0 || t < player.invulnUntil) continue;
-        const dx = player.pos.x - e.pos.x;
-        const dy = player.pos.y - e.pos.y;
-        const rr = e.radius + player.radius;
-        if (dx * dx + dy * dy >= rr * rr) continue;
-        e.attackCd = e.attackCooldown;
-        const dmg = e.damage * stats.armorMul * damageTakenMul;
-        player.hp -= dmg;
-        player.invulnUntil = t + PLAYER.invulnTime;
-        events.push({ type: 'hurt', damage: dmg, hp: Math.max(0, player.hp) });
-      }
-
-      // 宝石磁吸与拾取（连杀>=10 时经验 +50%）
-      const magnetRadius = PLAYER.magnetRadius * stats.magnetMul;
-      const xpMul = state.combo >= COMBO.xpBonusAt ? COMBO.xpBonusMul : 1;
-      for (const g of gems) {
-        const dx = player.pos.x - g.pos.x;
-        const dy = player.pos.y - g.pos.y;
-        const d = Math.hypot(dx, dy);
-        if (!g.attracted && d <= magnetRadius) g.attracted = true;
-        if (g.attracted && d > 0.001) {
-          const move = Math.min(PLAYER.magnetSpeed * dt, d);
-          g.pos.x += (dx / d) * move;
-          g.pos.y += (dy / d) * move;
-        }
-        const ndx = player.pos.x - g.pos.x;
-        const ndy = player.pos.y - g.pos.y;
-        if (ndx * ndx + ndy * ndy <= PLAYER.pickupRadius * PLAYER.pickupRadius) {
-          g.picked = true;
-          player.xp += g.value * xpMul;
-          events.push({
-            type: 'gemPickup',
-            pos: { x: player.pos.x, y: player.pos.y },
-            value: g.value,
-          });
-        }
-      }
-      let gw = 0;
-      for (let r = 0; r < gems.length; r++) {
-        if (!gems[r].picked) gems[gw++] = gems[r];
-      }
-      gems.length = gw;
-
-      // 宝箱：碰到即开，回 30 血 + 稀有三选一进队列
-      for (const c of chests) {
-        if (c.dead) continue;
-        const dx = player.pos.x - c.pos.x;
-        const dy = player.pos.y - c.pos.y;
-        if (dx * dx + dy * dy > ELITE.chestPickupRadius * ELITE.chestPickupRadius) {
-          continue;
-        }
-        c.dead = true;
-        player.hp = Math.min(player.maxHp, player.hp + ELITE.chestHeal);
-        pendingQueue.push({ level: player.level, chest: true });
-        events.push({ type: 'chestOpen', pos: { x: c.pos.x, y: c.pos.y } });
-      }
-      compact(chests);
-    }
-
-    checkMilestones(events);
-    if (dying) return;
-
-    // 死亡优先于升级（同一步既攒满经验又血空，先死；有复活先复活）
-    if (player.hp <= 0) {
-      if (reviveAvailable) {
-        reviveAvailable = false;
-        player.hp = player.maxHp * REVIVE.hpFraction;
-        player.invulnUntil = t + REVIVE.invulnTime;
-        for (const e of enemies) {
-          const dx = e.pos.x - player.pos.x;
-          const dy = e.pos.y - player.pos.y;
-          const d = Math.hypot(dx, dy) || 1;
-          const kb = REVIVE.knockbackSpeed * e.knockbackResist;
-          e.kbx = (dx / d) * kb;
-          e.kby = (dy / d) * kb;
-          e.kbTime = REVIVE.knockbackTime;
-          e.kbDuration = REVIVE.knockbackTime;
-        }
-        events.push({
-          type: 'revive',
-          pos: { x: player.pos.x, y: player.pos.y },
-        });
-      } else {
-        player.hp = 0;
-        state.phase = 'dying';
-        dyingTimer = DYING.duration;
-        player.vel.x = 0;
-        player.vel.y = 0;
-        return;
-      }
-    }
-
-    // 经验满升级：溢出保留，积压逐个三选一（Lv.3/Lv.6 给武器）
-    while (player.xp >= player.xpNext) {
-      player.xp -= player.xpNext;
-      player.level++;
-      player.xpNext = xpNextFor(player.level);
-      pendingQueue.push({ level: player.level, chest: false });
-    }
-    checkMilestones(events);
-    enterLevelupIfQueued(events);
-  }
-
-  function step(dtRaw: number, input: InputState): SimEvent[] {
-    if (state.phase === 'levelup' || state.phase === 'dead') return [];
-    const dt = Math.min(dtRaw, 1 / 30);
-    if (!(dt > 0)) return [];
-    const events: SimEvent[] = [];
-    if (state.phase === 'dying') {
-      // 死亡慢动作：0.9 秒真实步进、世界 0.2 倍速，之后 dead 冻结并抛 death
-      dyingTimer -= dt;
-      update(dt * DYING.timeScale, null, events);
-      if (dyingTimer <= 0) {
-        state.phase = 'dead';
-        events.push({
-          type: 'death',
-          survivalTime: state.time,
-          kills: state.kills,
-          level: player.level,
-        });
-      }
-      return events;
-    }
-    update(dt, input, events);
+    syncViews();
+    if (state.phase === 'playing' && choiceQueue.length > 0) openNextChoice(events);
     return events;
   }
 
-  function chooseUpgrade(id: UpgradeId): SimEvent[] {
-    if (state.phase !== 'levelup' || !state.pendingChoices) return [];
-    if (!state.pendingChoices.some((c) => c.id === id)) return [];
+  // ---- 选择 API ----
+  function chooseOption(index: number): SimEvent[] {
     const events: SimEvent[] = [];
-
-    if (id === 'heal') {
-      player.hp = Math.min(player.maxHp, player.hp + UPGRADE_EFFECTS.healAmount);
-    } else if (id === 'blades' || id === 'nova' || id === 'chain') {
-      if (!state.weapons.includes(id)) {
-        state.weapons.push(id);
-        stats.stacks[id] = 1;
-        if (id === 'nova') novaTimer = WEAPONS.nova.period;
-        if (id === 'chain') chainTimer = WEAPONS.chain.period;
-      }
-    } else {
-      stats.stacks[id]++;
-      recomputeStats();
-      if (id === 'maxHp') {
-        player.hp = Math.min(
-          player.maxHp,
-          player.hp + UPGRADE_EFFECTS.maxHp,
-        );
-      }
-    }
-    checkEvolutions(events);
-
-    pendingQueue.shift();
-    if (pendingQueue.length > 0) {
-      state.pendingChoices = choicesFor(pendingQueue[0]);
-      events.push({
-        type: 'levelup',
-        level: player.level,
-        choices: state.pendingChoices,
-      });
-      return events;
-    }
+    if (state.phase !== 'levelup' || !state.pendingChoices) return events;
+    const opt = state.pendingChoices[index];
+    if (!opt) return events;
+    applyOption(opt, events);
+    closeChoice(events);
+    syncViews();
+    return events;
+  }
+  function reroll(): SimEvent[] {
+    if (state.phase !== 'levelup' || !currentQueueItem || currentQueueItem.evolutionWeapon) return [];
+    if (state.rerollsLeft <= 0) return [];
+    state.rerollsLeft--;
+    state.pendingChoices = buildChoices({
+      weapons: state.weapons, passives: state.passives,
+      unlockedWeapons, unlockedPassives, banished,
+      playerLevel: state.player.level, choicesSinceNewPassive,
+      presetWeaponIds: meta.presetWeaponIds ?? [],
+      presetPassiveIds: meta.presetPassiveIds ?? [],
+      rare: currentQueueItem.rare, rng,
+    });
+    return [];
+  }
+  function banish(index: number): SimEvent[] {
+    if (state.phase !== 'levelup' || !state.pendingChoices || !currentQueueItem) return [];
+    if (currentQueueItem.evolutionWeapon || state.banishesLeft <= 0) return [];
+    const opt = state.pendingChoices[index];
+    if (!opt || opt.kind === 'filler') return [];
+    banished.add(opt.id);
+    state.banishesLeft--;
+    state.pendingChoices = buildChoices({
+      weapons: state.weapons, passives: state.passives,
+      unlockedWeapons, unlockedPassives, banished,
+      playerLevel: state.player.level, choicesSinceNewPassive,
+      presetWeaponIds: meta.presetWeaponIds ?? [],
+      presetPassiveIds: meta.presetPassiveIds ?? [],
+      rare: currentQueueItem.rare, rng,
+    });
+    return [];
+  }
+  function skip(): SimEvent[] {
+    const events: SimEvent[] = [];
+    if (state.phase !== 'levelup' || !currentQueueItem || currentQueueItem.context === 'chest') return events;
+    skips++;
+    closeChoice(events);
+    syncViews();
+    return events;
+  }
+  function adRevive(): SimEvent[] {
+    const events: SimEvent[] = [];
+    if (adReviveUsed || (state.phase !== 'dying' && state.phase !== 'dead')) return events;
+    adReviveUsed = true;
     state.phase = 'playing';
-    state.pendingChoices = null;
+    state.result = null;
+    state.player.hp = state.player.maxHp * 0.6;
+    state.player.invulnUntil = state.time + 2;
+    state.runStats.revived = true;
+    inShockwave = true;
+    const p = state.player.pos;
+    for (const e of [...enemies]) {
+      if (!e.dead && !e.elite && e.kind !== 'boss' &&
+        dist2(e.pos.x, e.pos.y, p.x, p.y) <= 460 * 460) killEnemy(e, events);
+    }
+    inShockwave = false;
+    events.push({ type: 'revive', pos: { ...p } });
+    syncViews();
     return events;
   }
+  function chooseUpgrade(id: string): SimEvent[] {
+    if (!state.pendingChoices) return [];
+    const idx = state.pendingChoices.findIndex((o) => o.id === id);
+    return idx >= 0 ? chooseOption(idx) : [];
+  }
 
-  return { state, step, chooseUpgrade };
+  return { state, step, chooseOption, reroll, banish, skip, adRevive, chooseUpgrade };
 }

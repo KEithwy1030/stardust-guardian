@@ -1,128 +1,152 @@
-// 强化池与武器池定义与抽选（DESIGN.md 第 8 节）。效果数值在 config.ts。
-// 2026-12-22 好玩版：删射程/经验亲和；Lv.3、Lv.6 给武器三选一；
-// 宝箱给稀有三选一。
-import type { UpgradeChoice, UpgradeId, WeaponId } from './types';
+// 三选一生成（DESIGN-V2 §2.1）：保底、权重、稀有度、进化角标、填充项。
+import { PASSIVES, PASSIVE_SLOTS, WEAPONS, WEAPON_SLOTS } from './config';
+import type { ChoiceOption, PassiveId, PassiveState, WeaponId, WeaponState } from './types';
 
-interface UpgradeDef {
-  title: string;
-  desc: string;
-  maxStacks: number;
+export interface ChoiceContext {
+  weapons: WeaponState[];
+  passives: PassiveState[];
+  unlockedWeapons: WeaponId[];
+  unlockedPassives: PassiveId[];
+  banished: Set<string>;
+  playerLevel: number;
+  choicesSinceNewPassive: number; // 距上次出现新被动的选数
+  presetWeaponIds: WeaponId[];
+  presetPassiveIds: PassiveId[];
+  rare: boolean; // 宝箱稀有池：只出武器升级/被动升级/分裂棱镜/致命星辉
+  rng: () => number;
 }
 
-export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
-  damage: { title: '星尘火力', desc: '攻击力 +20%', maxStacks: 8 },
-  fireRate: { title: '急速星核', desc: '攻速 +15%', maxStacks: 6 },
-  moveSpeed: { title: '疾风轨迹', desc: '移速 +8%', maxStacks: 5 },
-  maxHp: { title: '星壳装甲', desc: '血量上限 +25，立即回复 25', maxStacks: 6 },
-  regen: { title: '恒星呼吸', desc: '每秒回复 +0.6 血', maxStacks: 5 },
-  magnet: { title: '引力场', desc: '磁吸半径 +45%', maxStacks: 4 },
-  projectile: { title: '分裂星光', desc: '弹道 +1', maxStacks: 3 },
-  pierce: { title: '穿透星芒', desc: '弹道穿透 +1', maxStacks: 3 },
-  crit: { title: '致命星辉', desc: '暴击率 +10%', maxStacks: 5 },
-  armor: { title: '暗物质镀层', desc: '受到的伤害 ×0.88', maxStacks: 4 },
-  heal: { title: '星尘补给', desc: '立即回复 40 点生命', maxStacks: Infinity },
-  blades: { title: '环绕星刃', desc: '2 把星刃绕身旋转，接触伤害 18', maxStacks: 1 },
-  nova: { title: '新星脉冲', desc: '每 2 秒爆发脉冲，半径 170 伤害 26', maxStacks: 1 },
-  chain: { title: '连锁闪电', desc: '每 1.6 秒闪电链，伤害 30 跳 3 个目标', maxStacks: 1 },
-};
+interface Candidate { option: ChoiceOption; weight: number; }
 
-export const WEAPON_IDS: WeaponId[] = ['blades', 'nova', 'chain'];
-
-// 常规 stat 池 10 种（heal 是填充项，不进常规池）
-const POOL: UpgradeId[] = [
-  'damage', 'fireRate', 'moveSpeed', 'maxHp', 'regen', 'magnet',
-  'projectile', 'pierce', 'crit', 'armor',
-];
-
-// 宝箱稀有池：只出构筑核心项
-const RARE_POOL: UpgradeId[] = [
-  'projectile', 'pierce', 'crit', 'damage', 'fireRate', 'armor',
-];
-
-function shuffle<T>(rng: () => number, arr: T[]): T[] {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    const tmp = arr[i];
-    arr[i] = arr[j];
-    arr[j] = tmp;
-  }
-  return arr;
-}
-
-function toChoice(
-  id: UpgradeId,
-  kind: 'stat' | 'weapon',
-  stacks: Record<UpgradeId, number>,
-): UpgradeChoice {
+function weaponOption(ctx: ChoiceContext, id: WeaponId, owned: WeaponState | undefined): Candidate {
+  const def = WEAPONS[id];
+  const level = owned ? owned.level : 0;
+  const passiveOwned = def.evoPassive
+    ? ctx.passives.some((p) => p.id === def.evoPassive)
+    : false;
+  const evoHint = !!def.evoPassive && passiveOwned && level + 1 >= 5;
   return {
-    id,
-    kind,
-    title: UPGRADES[id].title,
-    desc: UPGRADES[id].desc,
-    stacks: id === 'heal' ? 0 : stacks[id],
-    maxStacks: UPGRADES[id].maxStacks,
+    weight: 100 * (ctx.presetWeaponIds.includes(id) ? 1.3 : 1),
+    option: {
+      kind: 'weapon', id,
+      title: def.title,
+      desc: owned ? `${def.title} Lv.${level} → Lv.${level + 1}：${def.desc}` : def.desc,
+      level, nextLevel: level + 1, isNew: !owned,
+      rarity: owned ? 'common' : 'rare',
+      evoHint,
+    },
   };
 }
 
-function drawFromPool(
-  rng: () => number,
-  pool: UpgradeId[],
-  stacks: Record<UpgradeId, number>,
-  count: number,
-): UpgradeChoice[] {
-  const available = shuffle(
-    rng,
-    pool.filter((id) => stacks[id] < UPGRADES[id].maxStacks),
+function passiveOption(ctx: ChoiceContext, id: PassiveId, owned: PassiveState | undefined): Candidate {
+  const def = PASSIVES[id];
+  const level = owned ? owned.level : 0;
+  // 进化角标：已有对应武器满级时，拿这件被动即凑齐配方
+  const evoHint = ctx.weapons.some(
+    (w) => w.level >= 5 && !w.evolved && WEAPONS[w.id].evoPassive === id,
   );
-  return available.slice(0, count).map((id) => toChoice(id, 'stat', stacks));
+  const epic = id === 'split' || id === 'crit';
+  return {
+    weight: 80 * def.weightMul * (ctx.presetPassiveIds.includes(id) ? 1.3 : 1),
+    option: {
+      kind: 'passive', id,
+      title: def.title,
+      desc: `${def.desc}（${level} → ${level + 1} 层）`,
+      level, nextLevel: level + 1, isNew: !owned,
+      rarity: epic ? 'epic' : 'rare',
+      evoHint,
+    },
+  };
 }
 
-function fillWithHeal(
-  choices: UpgradeChoice[],
-  stacks: Record<UpgradeId, number>,
-): UpgradeChoice[] {
-  while (choices.length < 3) choices.push(toChoice('heal', 'stat', stacks));
-  return choices;
-}
+const FILLERS: ChoiceOption[] = [
+  { kind: 'filler', id: 'heal', title: '星尘补给', desc: '回复 40 血', level: 0, nextLevel: 0, isNew: false, rarity: 'common', evoHint: false },
+  { kind: 'filler', id: 'stardust', title: '星尘袋', desc: '+20 星尘', level: 0, nextLevel: 0, isNew: false, rarity: 'common', evoHint: false },
+  { kind: 'filler', id: 'xpBoost', title: '顿悟', desc: '经验 +30% 本级', level: 0, nextLevel: 0, isNew: false, rarity: 'common', evoHint: false },
+];
 
-// 常规 stat 三选一：随机抽 3 个不同的；已叠满的不再出现；不足用 heal 填充
-export function drawChoices(
-  rng: () => number,
-  stacks: Record<UpgradeId, number>,
-): UpgradeChoice[] {
-  return fillWithHeal(drawFromPool(rng, POOL, stacks, 3), stacks);
-}
+export function buildChoices(ctx: ChoiceContext): ChoiceOption[] {
+  const candidates: Candidate[] = [];
+  const ownedW = new Map(ctx.weapons.map((w) => [w.id, w]));
+  const ownedP = new Map(ctx.passives.map((p) => [p.id, p]));
 
-// 宝箱稀有三选一：只从稀有池抽；稀有池叠满后用常规池补位，再不足 heal
-export function drawRareChoices(
-  rng: () => number,
-  stacks: Record<UpgradeId, number>,
-): UpgradeChoice[] {
-  const choices = drawFromPool(rng, RARE_POOL, stacks, 3);
-  if (choices.length < 3) {
-    const rest = drawFromPool(
-      rng,
-      POOL.filter((id) => !choices.some((c) => c.id === id)),
-      stacks,
-      3 - choices.length,
-    );
-    choices.push(...rest);
+  for (const id of ctx.unlockedWeapons) {
+    if (ctx.banished.has(id)) continue;
+    const owned = ownedW.get(id);
+    if (owned) {
+      if (owned.level < 5 && !owned.evolved) candidates.push(weaponOption(ctx, id, owned));
+    } else if (!ctx.rare && ctx.weapons.length < WEAPON_SLOTS) {
+      candidates.push(weaponOption(ctx, id, undefined));
+    }
   }
-  return fillWithHeal(choices, stacks);
+  for (const id of ctx.unlockedPassives) {
+    if (ctx.banished.has(id)) continue;
+    const owned = ownedP.get(id);
+    if (owned) {
+      if (owned.level < PASSIVES[id].max) candidates.push(passiveOption(ctx, id, owned));
+    } else if (ctx.passives.length < PASSIVE_SLOTS) {
+      // 稀有池只允许分裂棱镜/致命星辉作为新被动出现
+      if (!ctx.rare || id === 'split' || id === 'crit') {
+        candidates.push(passiveOption(ctx, id, undefined));
+      }
+    }
+  }
+
+  const picked: Candidate[] = [];
+  const take = (c: Candidate) => {
+    picked.push(c);
+    candidates.splice(candidates.indexOf(c), 1);
+  };
+  const weightedPick = (pool: Candidate[]): Candidate | null => {
+    if (pool.length === 0) return null;
+    let total = 0;
+    for (const c of pool) total += c.weight;
+    let r = ctx.rng() * total;
+    for (const c of pool) { r -= c.weight; if (r <= 0) return c; }
+    return pool[pool.length - 1];
+  };
+
+  // 保底 1：Lv.8 前武器槽未满，至少 1 把新武器
+  if (!ctx.rare && ctx.playerLevel < 8 && ctx.weapons.length < WEAPON_SLOTS) {
+    const news = candidates.filter((c) => c.option.kind === 'weapon' && c.option.isNew);
+    const c = weightedPick(news);
+    if (c) take(c);
+  }
+  // 保底 2：被动槽未满且等级 ≥5，至少每两次出现 1 件新被动
+  if (
+    !ctx.rare && ctx.playerLevel >= 5 && ctx.passives.length < PASSIVE_SLOTS &&
+    ctx.choicesSinceNewPassive >= 1 && picked.length < 3
+  ) {
+    const news = candidates.filter((c) => c.option.kind === 'passive' && c.option.isNew);
+    const c = weightedPick(news);
+    if (c) take(c);
+  }
+  while (picked.length < 3) {
+    const c = weightedPick(candidates);
+    if (!c) break;
+    take(c);
+  }
+
+  const options = picked.map((c) => c.option);
+  // 填充项补足 3 个（不重复）
+  for (const f of FILLERS) {
+    if (options.length >= 3) break;
+    if (!options.some((o) => o.id === f.id)) options.push({ ...f });
+  }
+  // 洗牌，避免保底项永远在第一位
+  for (let i = options.length - 1; i > 0; i--) {
+    const j = Math.floor(ctx.rng() * (i + 1));
+    [options[i], options[j]] = [options[j], options[i]];
+  }
+  return options.slice(0, 3);
 }
 
-// 武器三选一（Lv.3 / Lv.6）：未拥有的武器全列出；不足 3 个用 stat 补位，
-// 武器全拥有时退化为常规 stat 三选一
-export function drawWeaponChoices(
-  rng: () => number,
-  stacks: Record<UpgradeId, number>,
-  owned: WeaponId[],
-): UpgradeChoice[] {
-  const unowned = WEAPON_IDS.filter((id) => !owned.includes(id));
-  if (unowned.length === 0) return drawChoices(rng, stacks);
-  const choices = unowned.map((id) => toChoice(id, 'weapon', stacks));
-  if (choices.length < 3) {
-    choices.push(...drawFromPool(rng, POOL, stacks, 3 - choices.length));
-  }
-  return fillWithHeal(choices, stacks);
+/** 可进化项：武器 Lv.5 + 对应被动任意层数 + 未进化 */
+export function evolvableWeapons(
+  weapons: WeaponState[], passives: PassiveState[],
+): WeaponId[] {
+  return weapons
+    .filter((w) => w.level >= 5 && !w.evolved && WEAPONS[w.id].evoPassive &&
+      passives.some((p) => p.id === WEAPONS[w.id].evoPassive))
+    .map((w) => w.id);
 }

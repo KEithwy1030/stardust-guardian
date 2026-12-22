@@ -1,7 +1,6 @@
 // WebAudio 全合成音效。层级写死：奖励永远比惩罚响。
 // 开火 .06 / 命中 .09 / 小怪击杀 .16 / 宝石 .12 / 重锤 .32 / 升级峰值 .42 /
 // 受伤 .18 / 心跳 .16。限流开火 35ms、命中 25ms，同帧多事件自动衰减。
-import type { SimEvent } from '../sim/types';
 import { readEventEx } from './contract';
 import { loadMuted, saveMuted } from './storage';
 
@@ -55,17 +54,17 @@ export class AudioEngine {
     this.combo = combo;
   }
 
-  playEvents(events: SimEvent[]): void {
+  playEvents(events: unknown[]): void {
     if (!this.ctx || this.muted) return;
     // 同帧同类事件衰减：gain / sqrt(数量)
     const counts = new Map<string, number>();
-    for (const ev of events) counts.set(ev.type, (counts.get(ev.type) ?? 0) + 1);
+    const exs = events.map((ev) => readEventEx(ev));
+    for (const ex of exs) counts.set(ex.type, (counts.get(ex.type) ?? 0) + 1);
     const att = (type: string) => 1 / Math.sqrt(counts.get(type) ?? 1);
-    for (const ev of events) {
-      const ex = readEventEx(ev);
-      switch (ev.type) {
-        case 'fire': this.fire(att('fire')); break;
-        case 'hit': this.hit((ev as { crit?: boolean }).crit === true, att('hit')); break;
+    for (const ex of exs) {
+      switch (ex.type) {
+        case 'fire': case 'weaponFired': this.fire(att(ex.type)); break;
+        case 'hit': this.hit(ex.crit, att('hit')); break;
         case 'kill': this.kill(ex.kind, ex.elite, att('kill')); break;
         case 'gemPickup': this.gem(att('gemPickup')); break;
         case 'levelup': this.levelup(); break;
@@ -87,6 +86,16 @@ export class AudioEngine {
       case 'comboMilestone': this.comboMilestone(amount); break;
       case 'evolution': this.evolution(); break;
       case 'revive': this.revive(); break;
+      case 'chestSpawn': this.chestAppear(); break;
+      case 'eliteKill': this.kill('brute', true, 1); break;
+      case 'vacuumStart': this.vacuum(); break;
+      case 'comboShockwave': this.shockwave(); break;
+      case 'bossSpawn': this.bossSpawn(); break;
+      case 'bossPhase': this.bossPhase(); break;
+      case 'bossKill': this.bossKill(); break;
+      case 'victory': this.victory(); break;
+      case 'nova': this.nova(); break;
+      case 'chain': this.chainZap(); break;
     }
   }
 
@@ -264,6 +273,82 @@ export class AudioEngine {
     [392, 523.25, 659.25, 783.99].forEach((f, i) => {
       this.tone({ type: 'sine', from: f, dur: 0.6, gain: 0.12, delay: i * 0.1, attack: 0.03 });
     });
+  }
+
+  private vacuum(): void {
+    // 宝石真空：五声音阶爬到顶 + 和弦收尾（§1.4/§6.6）
+    PENTA.forEach((semi, i) => {
+      const f = 660 * Math.pow(2, semi / 12);
+      this.tone({ type: 'sine', from: f, dur: 0.3, gain: 0.09, delay: i * 0.055 });
+    });
+    [1046.5, 1318.5, 1568].forEach((f) => {
+      this.tone({ type: 'triangle', from: f, dur: 0.8, gain: 0.1, delay: PENTA.length * 0.055 });
+    });
+  }
+
+  private shockwave(): void {
+    this.tone({ type: 'sine', from: 220, to: 40, dur: 0.6, gain: 0.34 });
+    this.noise({ dur: 0.5, gain: 0.18, filterFreq: 900, type: 'lowpass' });
+    this.tone({ type: 'triangle', from: 1175, to: 2349, dur: 0.35, gain: 0.1, delay: 0.04 });
+  }
+
+  private bossSpawn(): void {
+    this.tone({ type: 'sawtooth', from: 65, to: 49, dur: 1.6, gain: 0.26, attack: 0.05 });
+    this.tone({ type: 'sawtooth', from: 98, to: 73, dur: 1.6, gain: 0.18, attack: 0.05, delay: 0.15 });
+    this.noise({ dur: 1.2, gain: 0.12, filterFreq: 200, type: 'lowpass' });
+    this.startBossMusic();
+  }
+
+  private bossPhase(): void {
+    this.tone({ type: 'square', from: 147, dur: 0.3, gain: 0.14 });
+    this.tone({ type: 'square', from: 110, dur: 0.4, gain: 0.14, delay: 0.32 });
+  }
+
+  private bossKill(): void {
+    this.stopBossMusic();
+    this.tone({ type: 'sine', from: 180, to: 30, dur: 1.4, gain: 0.42 });
+    this.noise({ dur: 1.1, gain: 0.26, filterFreq: 500, type: 'lowpass' });
+  }
+
+  private victory(): void {
+    this.stopBossMusic();
+    [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568, 2093, 2637].forEach((f, i) => {
+      this.tone({ type: 'triangle', from: f, dur: 1.0, gain: 0.12, delay: i * 0.12 });
+    });
+    [261.6, 329.6, 392].forEach((f) => {
+      this.tone({ type: 'sine', from: f, dur: 1.8, gain: 0.08, delay: 0.9, attack: 0.05 });
+    });
+  }
+
+  private nova(): void {
+    this.noise({ dur: 0.22, gain: 0.07, filterFreq: 700, type: 'lowpass' });
+    this.tone({ type: 'sine', from: 330, to: 110, dur: 0.25, gain: 0.08 });
+  }
+
+  private chainZap(): void {
+    this.noise({ dur: 0.09, gain: 0.06, filterFreq: this.jitter(4200), type: 'highpass' });
+  }
+
+  // Boss 音乐转段：低音脉冲 + 加密音序（合成，无外部音频）
+  private bossMusicTimer = 0;
+  private bossBeat = 0;
+  startBossMusic(): void {
+    if (!this.ctx || this.bossMusicTimer) return;
+    const bassLine = [55, 55, 65.4, 55, 49, 49, 73.4, 82.4];
+    const arp = [220, 261.6, 329.6, 261.6, 220, 196, 246.9, 293.7];
+    this.bossMusicTimer = window.setInterval(() => {
+      if (!this.ctx || this.muted) return;
+      const i = this.bossBeat % 8;
+      this.tone({ type: 'sawtooth', from: bassLine[i], dur: 0.34, gain: 0.11 });
+      this.tone({ type: 'square', from: arp[i], dur: 0.16, gain: 0.035 });
+      if (this.bossBeat % 2 === 0) this.noise({ dur: 0.05, gain: 0.03, filterFreq: 6000, type: 'highpass' });
+      this.bossBeat++;
+    }, 340);
+  }
+  stopBossMusic(): void {
+    if (this.bossMusicTimer) window.clearInterval(this.bossMusicTimer);
+    this.bossMusicTimer = 0;
+    this.bossBeat = 0;
   }
 
   panelPop(): void {

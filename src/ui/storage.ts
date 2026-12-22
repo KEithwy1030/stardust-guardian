@@ -1,148 +1,251 @@
-// 局外成长存档：星尘余额、永久强化节点、局数、最佳纪录、静音偏好。
-// 模拟层永不碰 localStorage，只在这里。开局由 main 组装 meta 传给 createSim。
+// 存档 schema v2（DESIGN-V2 §9）：星尘/商店层数/解锁/成就/纪录/图鉴/预设/设备ID。
+// 含 V1 迁移：星尘余额与最佳纪录保留，其余重置。模拟层永不碰 localStorage。
+import {
+  CHARACTERS,
+  DIFFICULTIES,
+  PASSIVES,
+  SHOP_NODES,
+  WEAPONS,
+  characterById,
+  shopPrice,
+  type ShopNodeDef,
+} from './catalog';
 import type { MetaOptions } from './contract';
 
 export interface BestRecord {
   time: number;
   kills: number;
   level: number;
+  victory?: boolean;
 }
 
-export type NodeId = 'damage' | 'hp' | 'magnet' | 'startXp' | 'revive';
-
-export interface MetaNodeDef {
-  id: NodeId;
-  title: string;
-  desc: string;
-  costs: number[];
+export interface Counters {
+  totalKills: number;
+  totalGems: number;
+  totalChests: number;
+  totalElites: number;
+  totalEvolutions: number;
+  totalWins: number;
+  lowHpKills: number;
+  evolvedWeapons: string[];
+  winsByCharacter: Record<string, number>;
 }
-
-export const META_NODES: MetaNodeDef[] = [
-  { id: 'damage', title: '星尘火力', desc: '攻击 +5%/级', costs: [30, 60, 100] },
-  { id: 'hp', title: '星壳体魄', desc: '血量 +10/级', costs: [25, 50, 90] },
-  { id: 'magnet', title: '引力核心', desc: '磁吸 +20%/级', costs: [20, 40, 70] },
-  { id: 'startXp', title: '开局星辉', desc: '开局经验 +2/级', costs: [40, 80, 140] },
-  { id: 'revive', title: '星尘复活', desc: '每局复活一次', costs: [150] },
-];
 
 export interface Profile {
+  version: 2;
   stardust: number;
-  nodes: Record<NodeId, number>;
-  runs: number;
+  shop: Record<string, number>;
+  unlocks: number[];
+  achievements: string[];
+  records: Record<string, BestRecord>;
   best: BestRecord | null;
+  codexWeapons: string[];
+  characterId: string;
+  difficultyId: string;
+  startWeaponId: string | null;
+  presets: Record<string, number>[];
+  counters: Counters;
+  runs: number;
+  deviceId: string;
+  firstDate: string;
+  lastDoubleDate: string;
+  muted: boolean;
+  fxQuality: 'auto' | 'high' | 'low';
 }
 
-const PROFILE_KEY = 'stardust-guardian:profile';
-const BEST_KEY = 'stardust-guardian:best';
+const PROFILE_KEY = 'stardust-guardian:profile-v2';
+const V1_PROFILE_KEY = 'stardust-guardian:profile';
+const V1_BEST_KEY = 'stardust-guardian:best';
 const MUTED_KEY = 'stardust-guardian:muted';
 
-function emptyNodes(): Record<NodeId, number> {
-  return { damage: 0, hp: 0, magnet: 0, startXp: 0, revive: 0 };
+function today(): string {
+  return new Date().toISOString().slice(0, 10);
 }
 
-export function loadProfile(): Profile {
-  const profile: Profile = { stardust: 0, nodes: emptyNodes(), runs: 0, best: null };
+function newDeviceId(): string {
   try {
-    const raw = localStorage.getItem(PROFILE_KEY);
-    if (raw) {
-      const p = JSON.parse(raw) as Partial<Profile>;
-      if (typeof p.stardust === 'number') profile.stardust = Math.max(0, Math.floor(p.stardust));
-      if (typeof p.runs === 'number') profile.runs = Math.max(0, Math.floor(p.runs));
-      if (p.nodes) {
-        for (const def of META_NODES) {
-          const v = p.nodes[def.id];
-          if (typeof v === 'number') {
-            profile.nodes[def.id] = Math.min(def.costs.length, Math.max(0, Math.floor(v)));
-          }
-        }
-      }
-      if (p.best && typeof p.best.time === 'number') profile.best = p.best;
-    }
-    if (!profile.best) profile.best = loadBest();
+    return crypto.randomUUID();
   } catch {
-    // 存储不可用时用空档案
-  }
-  return profile;
-}
-
-export function saveProfile(profile: Profile): void {
-  try {
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-    if (profile.best) localStorage.setItem(BEST_KEY, JSON.stringify(profile.best));
-  } catch {
-    // 静默
+    return `dev-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
   }
 }
 
-export function nextCost(profile: Profile, id: NodeId): number | null {
-  const def = META_NODES.find((n) => n.id === id)!;
-  const lvl = profile.nodes[id];
-  return lvl < def.costs.length ? def.costs[lvl] : null;
-}
-
-export function nextUnlock(
-  profile: Profile,
-): { def: MetaNodeDef; level: number; cost: number; lack: number } | null {
-  let best: { def: MetaNodeDef; level: number; cost: number; lack: number } | null = null;
-  for (const def of META_NODES) {
-    const cost = nextCost(profile, def.id);
-    if (cost === null) continue;
-    const cand = {
-      def,
-      level: profile.nodes[def.id] + 1,
-      cost,
-      lack: Math.max(0, cost - profile.stardust),
-    };
-    if (!best || cand.cost < best.cost) best = cand;
-  }
-  return best;
-}
-
-export function buyNode(profile: Profile, id: NodeId): boolean {
-  const cost = nextCost(profile, id);
-  if (cost === null || profile.stardust < cost) return false;
-  profile.stardust -= cost;
-  profile.nodes[id] += 1;
-  saveProfile(profile);
-  return true;
-}
-
-/** 按已购节点组装 createSim 的 meta；前 3 局新手保护（承伤 0.7 + 开局免费三选一）。 */
-export function buildMeta(profile: Profile): MetaOptions {
-  const rookie = profile.runs < 3;
+function freshProfile(): Profile {
   return {
-    damageMul: 1 + 0.05 * profile.nodes.damage,
-    hpBonus: 10 * profile.nodes.hp,
-    magnetMul: 1 + 0.2 * profile.nodes.magnet,
-    startXp: 2 * profile.nodes.startXp,
-    revive: profile.nodes.revive >= 1,
-    damageTakenMul: rookie ? 0.7 : 1,
-    freeStartUpgrade: rookie,
+    version: 2,
+    stardust: 0,
+    shop: {},
+    unlocks: [],
+    achievements: [],
+    records: {},
+    best: null,
+    codexWeapons: [],
+    characterId: 'guardian',
+    difficultyId: 'standard',
+    startWeaponId: null,
+    presets: [],
+    counters: {
+      totalKills: 0, totalGems: 0, totalChests: 0, totalElites: 0,
+      totalEvolutions: 0, totalWins: 0, lowHpKills: 0,
+      evolvedWeapons: [], winsByCharacter: {},
+    },
+    runs: 0,
+    deviceId: newDeviceId(),
+    firstDate: today(),
+    lastDoubleDate: '',
+    muted: false,
+    fxQuality: 'auto',
   };
 }
 
-export function loadBest(): BestRecord | null {
+export function loadProfile(): Profile {
   try {
-    const raw = localStorage.getItem(BEST_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<BestRecord>;
-    if (typeof parsed.time !== 'number') return null;
-    return {
-      time: parsed.time,
-      kills: typeof parsed.kills === 'number' ? parsed.kills : 0,
-      level: typeof parsed.level === 'number' ? parsed.level : 1,
-    };
+    const raw = localStorage.getItem(PROFILE_KEY);
+    if (raw) {
+      const p = { ...freshProfile(), ...(JSON.parse(raw) as Partial<Profile>) };
+      p.version = 2;
+      p.counters = { ...freshProfile().counters, ...(p.counters ?? {}) };
+      return p;
+    }
   } catch {
-    return null;
+    /* 损坏存档走迁移/新建 */
+  }
+  const p = freshProfile();
+  try {
+    const v1 = localStorage.getItem(V1_PROFILE_KEY);
+    if (v1) {
+      const old = JSON.parse(v1) as { stardust?: number; best?: BestRecord; runs?: number };
+      if (typeof old.stardust === 'number') p.stardust = Math.max(0, Math.floor(old.stardust));
+      if (old.best) p.best = old.best;
+      if (typeof old.runs === 'number') p.runs = old.runs;
+    }
+    if (!p.best) {
+      const bestRaw = localStorage.getItem(V1_BEST_KEY);
+      if (bestRaw) p.best = JSON.parse(bestRaw) as BestRecord;
+    }
+    p.muted = localStorage.getItem(MUTED_KEY) === '1';
+    if (p.best) p.records.standard = p.best;
+  } catch {
+    /* 无 V1 存档 */
+  }
+  saveProfile(p);
+  return p;
+}
+
+export function saveProfile(p: Profile): void {
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+    localStorage.setItem(MUTED_KEY, p.muted ? '1' : '0');
+  } catch {
+    /* 存储满/隐私模式：静默，游戏继续 */
   }
 }
 
-export function saveBest(best: BestRecord): void {
-  try {
-    localStorage.setItem(BEST_KEY, JSON.stringify(best));
-  } catch {
-    // 静默
-  }
+export const hasUnlock = (p: Profile, id: number): boolean => p.unlocks.includes(id);
+export const shopLevel = (p: Profile, id: string): number => p.shop[id] ?? 0;
+
+export function nodeVisible(p: Profile, def: ShopNodeDef): boolean {
+  return def.unlockId === null || hasUnlock(p, def.unlockId);
+}
+
+export function nextPrice(p: Profile, def: ShopNodeDef): number | null {
+  const lv = shopLevel(p, def.id);
+  return lv >= def.max ? null : shopPrice(def, lv);
+}
+
+export function buyNode(p: Profile, id: string): boolean {
+  const def = SHOP_NODES.find((n) => n.id === id);
+  if (!def || !nodeVisible(p, def)) return false;
+  const price = nextPrice(p, def);
+  if (price === null || p.stardust < price) return false;
+  p.stardust -= price;
+  p.shop[id] = shopLevel(p, id) + 1;
+  saveProfile(p);
+  return true;
+}
+
+export function unlockedWeaponIds(p: Profile): string[] {
+  return WEAPONS.filter((w) => w.unlockId === null || hasUnlock(p, w.unlockId)).map((w) => w.id);
+}
+export function unlockedPassiveIds(p: Profile): string[] {
+  return PASSIVES.filter((x) => x.unlockId === null || hasUnlock(p, x.unlockId)).map((x) => x.id);
+}
+export function characterUnlocked(p: Profile, id: string): boolean {
+  const c = CHARACTERS.find((x) => x.id === id);
+  return !!c && (c.unlockId === null || hasUnlock(p, c.unlockId));
+}
+export function difficultyUnlocked(p: Profile, id: string): boolean {
+  const d = DIFFICULTIES.find((x) => x.id === id);
+  return !!d && (d.unlockId === null || hasUnlock(p, d.unlockId));
+}
+
+/** 组装开局 meta（§9，与模拟层 MetaOptions 逐字对齐）。 */
+export function buildMeta(p: Profile): MetaOptions {
+  const lv = (id: string) => shopLevel(p, id);
+  const character = characterById(p.characterId);
+  const startWeaponId =
+    hasUnlock(p, 12) && p.startWeaponId && unlockedWeaponIds(p).includes(p.startWeaponId)
+      ? p.startWeaponId
+      : character.startWeapon;
+  const preset = hasUnlock(p, 20) && p.presets[0] ? Object.keys(p.presets[0]) : [];
+  const c = p.counters;
+  return {
+    characterId: character.id,
+    difficultyId: p.difficultyId,
+    startWeaponId,
+    shop: {
+      damageMul: Math.pow(1.04, lv('power')),
+      hpBonus: 12 * lv('body'),
+      moveSpeedMul: Math.pow(1.03, lv('speed')),
+      magnetMul: Math.pow(1.18, lv('magnet')),
+      xpMul: Math.pow(1.04, lv('wisdom')),
+      cooldownMul: Math.pow(0.98, lv('haste')),
+      critBonus: 0.02 * lv('crit'),
+      damageTakenMul: Math.max(0.6, Math.pow(0.96, lv('armor'))),
+      regen: 0.35 * lv('regen'),
+    },
+    reviveCount: lv('revive'),
+    rerolls: 1 + lv('reroll'),
+    banishes: lv('banish'),
+    freeChoices: lv('pioneer'),
+    startChest: lv('startChest') > 0,
+    unlockedWeapons: unlockedWeaponIds(p),
+    unlockedPassives: unlockedPassiveIds(p),
+    unlockedIds: [...p.unlocks],
+    achievementsDone: [...p.achievements],
+    lifetime: {
+      kills: c.totalKills,
+      gems: c.totalGems,
+      elites: c.totalElites,
+      chests: c.totalChests,
+      evolutions: c.totalEvolutions,
+      evolvedWeapons: [...c.evolvedWeapons],
+      clears: c.totalWins,
+      lowHpKills: c.lowHpKills,
+      charactersCleared: Object.keys(c.winsByCharacter).filter((k) => (c.winsByCharacter[k] ?? 0) > 0),
+      bestSurvival: p.best?.time ?? 0,
+      bestLevel: p.best?.level ?? 0,
+      bestRunKills: p.best?.kills ?? 0,
+    },
+    presetWeaponIds: preset.filter((id) => WEAPONS.some((w) => w.id === id)),
+    presetPassiveIds: preset.filter((id) => PASSIVES.some((x) => x.id === id)),
+    shockwaveUpgraded: hasUnlock(p, 19),
+    guardianAwakened: hasUnlock(p, 27),
+    endless: false,
+  };
+}
+
+export function doubleFirstAvailable(p: Profile): boolean {
+  return shopLevel(p, 'doubleFirst') > 0 && p.lastDoubleDate !== today();
+}
+export function markDoubleFirstUsed(p: Profile): void {
+  p.lastDoubleDate = today();
+  saveProfile(p);
+}
+
+export function formatTime(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
 export function loadMuted(): boolean {
@@ -157,13 +260,6 @@ export function saveMuted(muted: boolean): void {
   try {
     localStorage.setItem(MUTED_KEY, muted ? '1' : '0');
   } catch {
-    // 静默
+    /* 静默 */
   }
-}
-
-export function formatTime(seconds: number): string {
-  const total = Math.max(0, Math.floor(seconds));
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }

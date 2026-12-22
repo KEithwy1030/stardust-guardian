@@ -9,6 +9,10 @@ export interface Session {
   sim: Sim | null;
   paused: boolean;
   runId: number;
+  /** 当前角色素材键（player-guardian 等），场景标题/战斗共用。 */
+  characterSprite: string;
+  /** 后处理质量：auto 按帧率降级，high 全开，low 只留 vignette。 */
+  fxQuality: 'auto' | 'high' | 'low';
 
   input: Input;
   audio: AudioEngine;
@@ -16,8 +20,6 @@ export interface Session {
   panels: Panels;
 
   startRun(): void;
-  /** 提交升级选择（id 含武器 id，故用 string）。 */
-  choose(id: string): void;
   togglePause(force?: boolean): void;
   dispatchEvents(events: SimEvent[]): void;
 
