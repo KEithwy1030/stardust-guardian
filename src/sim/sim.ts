@@ -36,6 +36,7 @@ import {
   SCALING,
   SPAWN,
   SPLITTER,
+  STARDUST_CAP,
   SWARM,
   TIDE,
   UPGRADE_EFFECTS,
@@ -98,6 +99,32 @@ interface PendingEntry {
 }
 
 const MAX_ENEMY_RADIUS = ENEMIES.brute.radius * ELITE.radiusMul; // 精英重锤 48
+
+// 追击者移速曲线：kinkTime 前与旧线性一致（开局不动），之后幂曲线陡涨，rampTime 封顶
+function chaserSpeedAt(t: number): number {
+  const { base, max, rampTime, kinkTime, kinkExponent } = CHASER_SPEED;
+  if (t >= rampTime) return max;
+  if (t <= kinkTime) return base + (max - base) * (t / rampTime);
+  const atKink = base + (max - base) * (kinkTime / rampTime);
+  const frac = (t - kinkTime) / (rampTime - kinkTime);
+  return atKink + (max - atKink) * Math.pow(frac, kinkExponent);
+}
+
+// 刷怪间隔分段：kinkTime 前旧斜率（开局不动），之后斜率加大加速收紧到下限
+function spawnIntervalAt(t: number): number {
+  const { intervalBase, intervalSlope, intervalKinkTime, intervalSlopeMid, intervalMin } = SPAWN;
+  const raw =
+    t < intervalKinkTime
+      ? intervalBase - t * intervalSlope
+      : intervalBase - intervalKinkTime * intervalSlope -
+        (t - intervalKinkTime) * intervalSlopeMid;
+  return Math.max(intervalMin, raw);
+}
+
+// 星尘结算：公式不变，单局封顶
+function stardustFor(kills: number, time: number): number {
+  return Math.min(STARDUST_CAP, Math.floor(kills / 2 + time / 2));
+}
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -226,9 +253,7 @@ export function createSim(seed: number, meta?: MetaOptions): Sim {
     let hp = def.hp * (1 + (t / 60) * SCALING.hpPerMinute);
     const speed =
       kind === 'chaser'
-        ? CHASER_SPEED.base +
-          (CHASER_SPEED.max - CHASER_SPEED.base) *
-            Math.min(1, t / CHASER_SPEED.rampTime)
+        ? chaserSpeedAt(t)
         : def.speed *
           Math.min(SCALING.speedMulMax, 1 + (t / 60) * SCALING.speedPerMinute);
     let radius = def.radius;
@@ -381,7 +406,7 @@ export function createSim(seed: number, meta?: MetaOptions): Sim {
     if (e.hp > 0) return;
     e.dead = true;
     state.kills++;
-    state.stardust = Math.floor(state.kills / 2 + state.time / 2);
+    state.stardust = stardustFor(state.kills, state.time);
     state.combo++;
     state.comboTimer = COMBO.window;
     if (COMBO.milestones.includes(state.combo)) {
@@ -513,8 +538,8 @@ export function createSim(seed: number, meta?: MetaOptions): Sim {
     const t = state.time;
 
     if (!dying) {
-      // 星尘 = floor(击杀/2 + 存活秒/2)，随时间连续结算
-      state.stardust = Math.floor(state.kills / 2 + state.time / 2);
+      // 星尘 = min(140, floor(击杀/2 + 存活秒/2))，随时间连续结算
+      state.stardust = stardustFor(state.kills, state.time);
       // 连杀计时；冲刺冷却
       if (state.combo > 0) {
         state.comboTimer -= dt;
@@ -643,10 +668,7 @@ export function createSim(seed: number, meta?: MetaOptions): Sim {
         );
         const n = Math.min(batch, Math.max(0, SPAWN.aliveCap - enemies.length));
         for (let i = 0; i < n; i++) spawnEnemyRing(rollKind(t), false);
-        spawnTimer = Math.max(
-          SPAWN.intervalMin,
-          SPAWN.intervalBase - t * SPAWN.intervalSlope,
-        );
+        spawnTimer = spawnIntervalAt(t);
       }
     }
 

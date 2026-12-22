@@ -78,9 +78,10 @@ export const ELITE = {
 };
 
 // 敌人随时间变强（t = 已存活秒数），伤害不变
-// 追击者移速单独曲线：前期 122，随时间涨到 150，120 秒后封顶
+// 追击者移速单独曲线：前期 122，30 秒内与旧线性曲线一致（开局难度不动），
+// 30–120 秒中段陡一点（幂曲线），120 秒封顶 150
 //（不吃下面的通用移速倍率）
-export const CHASER_SPEED = { base: 122, max: 150, rampTime: 120 };
+export const CHASER_SPEED = { base: 122, max: 150, rampTime: 120, kinkTime: 30, kinkExponent: 0.35 };
 
 export const SCALING = {
   hpPerMinute: 0.18,        // 血量倍率 = 1 + (t/60) × 0.18
@@ -92,11 +93,13 @@ export const SPAWN = {
   openingCount: 8,          // 开局预置 8 只 chaser
   openingRingMin: 380,      // 预置环带 380–500px
   openingRingMax: 500,
-  intervalBase: 0.95,       // 间隔 = max(0.35, 0.95 − t × 0.004)，150 秒触底（后段曲线不变）
-  intervalSlope: 0.004,
-  intervalMin: 0.35,
-  batchBase: 2,             // 每批 = min(5, 2 + floor(t/75))
-  batchPeriod: 75,
+  intervalBase: 0.95,       // 间隔分段：t<45 为 0.95 − t × 0.004（开局不动）；
+  intervalSlope: 0.004,     // t>=45 斜率加大到 0.008 加速收紧，约 104 秒触底 0.30
+  intervalKinkTime: 45,
+  intervalSlopeMid: 0.008,
+  intervalMin: 0.30,
+  batchBase: 2,             // 每批 = min(5, 2 + floor(t/50))，50 秒起 3 只、100 秒起 4 只、150 秒起 5 只
+  batchPeriod: 50,
   batchMax: 5,
   aliveCap: 120,            // 常规刷怪存活上限（星潮/怪潮/精英可越过，硬顶 160）
   hardCap: 160,
@@ -225,6 +228,9 @@ export const UPGRADE_EFFECTS = {
   armorMulMin: 0.5,         // 总减伤上限 50%
   healAmount: 40,           // 星尘补给立即回复 40
 };
+
+// 星尘：单局 = min(140, floor(击杀/2 + 存活秒/2))，长局封顶防局外成长贬值
+export const STARDUST_CAP = 140;
 
 // 升到下一级所需经验（level = 当前等级，从 1 开始）
 export function xpNextFor(level: number): number {

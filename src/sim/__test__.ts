@@ -86,7 +86,9 @@ function gemBot(state) {
 
 // 认真走位机器人：势场逃怪 + 切向绕圈风筝（避免被环形包围时势场抵消站桩）
 // + 安全时捡宝石/宝箱 + 贴墙回避 + 危险冲刺
-function seriousBot(state) {
+function seriousBot(state, opts = {}) {
+  const fleeR = opts.fleeR ?? 380;
+  const dashAt = opts.dashAt ?? 95;
   const p = state.player.pos;
   let fx = 0, fy = 0;
   let nearest = Infinity;
@@ -95,8 +97,8 @@ function seriousBot(state) {
     const dy = p.y - e.pos.y;
     const d = Math.hypot(dx, dy) || 1;
     if (d < nearest) nearest = d;
-    if (d < 380) {
-      let w = (380 - d) / 380;
+    if (d < fleeR) {
+      let w = (fleeR - d) / fleeR;
       w = w * w * 3.5;
       if (e.charging) w *= 2.5;
       fx += (dx / d) * w;
@@ -135,7 +137,17 @@ function seriousBot(state) {
   return {
     moveX: fx / l,
     moveY: fy / l,
-    dash: nearest < 95 && state.dashCooldown <= 0,
+    dash: nearest < dashAt && state.dashCooldown <= 0,
+  };
+}
+
+// 手机式走位机器人：反应慢一档——决策每 0.25 秒更新、感知半径小、冲刺更迟
+function makePhoneBot() {
+  let cached = { moveX: 1, moveY: 0, dash: false };
+  let frames = 0;
+  return (state) => {
+    if (frames++ % 15 === 0) cached = seriousBot(state, { fleeR: 320, dashAt: 70 });
+    return cached;
   };
 }
 
@@ -371,8 +383,8 @@ function weaponRun(weaponId, seconds) {
     }
   });
   check('连杀累计+10连里程碑事件', maxCombo >= 10 && comboMs, `最高连杀=${maxCombo}`);
-  check('星尘=floor(击杀/2+存活秒/2)、里程碑达成',
-    sim.state.stardust === Math.floor(sim.state.kills / 2 + sim.state.time / 2) &&
+  check('星尘=min(140,floor(击杀/2+存活秒/2))、里程碑达成',
+    sim.state.stardust === Math.min(140, Math.floor(sim.state.kills / 2 + sim.state.time / 2)) &&
     milestoneEv && sim.state.milestones.includes('survive60'),
     `星尘=${sim.state.stardust} 击杀=${sim.state.kills} t=${sim.state.time.toFixed(0)} 里程碑=${sim.state.milestones.join('/')}`);
 }
@@ -490,8 +502,30 @@ function weaponRun(weaponId, seconds) {
   const scenario = Math.floor(110 / 2 + 90 / 2);
   check('星尘结算区间（90秒110杀估算落进60-110）',
     scenario >= 60 && scenario <= 110 &&
-    sim.state.stardust === Math.floor(sim.state.kills / 2 + sim.state.time / 2),
+    sim.state.stardust === Math.min(140, Math.floor(sim.state.kills / 2 + sim.state.time / 2)),
     `估算=${scenario} 本局星尘=${sim.state.stardust} 击杀=${sim.state.kills}`);
+}
+
+// ---------- 15. 星尘封顶140 + 手机式走位存活≥75秒（中段压力调优） ----------
+{
+  const strong = createSim(42, { damageMul: 3 });
+  run(strong, 200, seriousBot, chooseStrong);
+  const formula = Math.floor(strong.state.kills / 2 + strong.state.time / 2);
+  check('星尘单局封顶140（长局公式超限仍只给140）',
+    formula > 140 && strong.state.stardust === 140,
+    `公式=${formula} 实际星尘=${strong.state.stardust} 击杀=${strong.state.kills} t=${strong.state.time.toFixed(0)}`);
+  const phoneDeaths = [];
+  for (const seed of [42, 7, 1234]) {
+    const sim = createSim(seed);
+    let death = -1;
+    run(sim, 240, makePhoneBot(), chooseStrong, (evs) => {
+      for (const ev of evs) if (ev.type === 'death') death = ev.survivalTime;
+    });
+    phoneDeaths.push(death > 0 ? death : 240);
+  }
+  check('手机式走位（反应慢一档）3种子存活均≥75秒',
+    phoneDeaths.every((d) => d >= 75),
+    phoneDeaths.map((d) => d.toFixed(0)).join('/'));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -1,0 +1,266 @@
+{
+ "desktop": {
+  "samples": [
+   {
+    "gt": 0,
+    "hp": "100/100",
+    "kills": "0",
+    "level": "Lv.1"
+   },
+   {
+    "gt": 10,
+    "hp": "86/100",
+    "kills": "6",
+    "level": "Lv.2"
+   },
+   {
+    "gt": 20,
+    "hp": "86/100",
+    "kills": "14",
+    "level": "Lv.3"
+   },
+   {
+    "gt": 30,
+    "hp": "79/100",
+    "kills": "23",
+    "level": "Lv.4"
+   },
+   {
+    "gt": 40,
+    "hp": "79/100",
+    "kills": "34",
+    "level": "Lv.4"
+   },
+   {
+    "gt": 50,
+    "hp": "79/100",
+    "kills": "47",
+    "level": "Lv.5"
+   },
+   {
+    "gt": 60,
+    "hp": "67/100",
+    "kills": "60",
+    "level": "Lv.6"
+   },
+   {
+    "gt": 70,
+    "hp": "67/100",
+    "kills": "73",
+    "level": "Lv.7"
+   },
+   {
+    "gt": 80,
+    "hp": "67/100",
+    "kills": "89",
+    "level": "Lv.7"
+   },
+   {
+    "gt": 90,
+    "hp": "67/100",
+    "kills": "103",
+    "level": "Lv.7"
+   },
+   {
+    "gt": 100,
+    "hp": "67/100",
+    "kills": "119",
+    "level": "Lv.8"
+   },
+   {
+    "gt": 110,
+    "hp": "67/100",
+    "kills": "145",
+    "level": "Lv.8"
+   },
+   {
+    "gt": 120,
+    "hp": "55/100",
+    "kills": "180",
+    "level": "Lv.9"
+   },
+   {
+    "gt": 130,
+    "hp": "55/100",
+    "kills": "204",
+    "level": "Lv.9"
+   },
+   {
+    "gt": 140,
+    "hp": "50/100",
+    "kills": "256",
+    "level": "Lv.10"
+   },
+   {
+    "gt": 150,
+    "hp": "28/100",
+    "kills": "312",
+    "level": "Lv.11"
+   },
+   {
+    "gt": 160,
+    "hp": "11/100",
+    "kills": "373",
+    "level": "Lv.12"
+   }
+  ],
+  "picks": 13,
+  "at10": {
+   "timer": "00:10",
+   "hp": "86/100",
+   "kills": "6",
+   "level": "Lv.2",
+   "stardust": "8",
+   "levelup": false,
+   "death": false
+  },
+  "at55": {
+   "timer": "00:55",
+   "hp": "73/100",
+   "kills": "55",
+   "level": "Lv.6",
+   "stardust": "55",
+   "levelup": false,
+   "death": false
+  },
+  "wall": 203.0,
+  "settle": {
+   "time": "02:49",
+   "kills": "447",
+   "level": "14",
+   "extra": "本局星尘 +308 · 余额 ✦ 308星尘够买「引力核心 Lv.1」了，回标题购买武器：旋转星刃 Lv.1 / 星尘新星 Lv.1",
+   "best": "最佳纪录 02:49 · 击杀 447 · Lv.14"
+  },
+  "errors": [],
+  "final_hud": {
+   "timer": "02:49",
+   "hp": "0/100",
+   "kills": "447",
+   "level": "Lv.14",
+   "stardust": "308",
+   "levelup": false,
+   "death": true
+  }
+ },
+ "mobile": {
+  "samples": [
+   {
+    "gt": 0,
+    "hp": "100/100",
+    "kills": "0",
+    "level": "Lv.1"
+   },
+   {
+    "gt": 10,
+    "hp": "93/100",
+    "kills": "5",
+    "level": "Lv.2"
+   },
+   {
+    "gt": 20,
+    "hp": "79/100",
+    "kills": "11",
+    "level": "Lv.2"
+   },
+   {
+    "gt": 30,
+    "hp": "79/100",
+    "kills": "20",
+    "level": "Lv.3"
+   },
+   {
+    "gt": 40,
+    "hp": "97/125",
+    "kills": "27",
+    "level": "Lv.4"
+   },
+   {
+    "gt": 50,
+    "hp": "34/125",
+    "kills": "40",
+    "level": "Lv.5"
+   },
+   {
+    "gt": 60,
+    "hp": "34/125",
+    "kills": "51",
+    "level": "Lv.6"
+   },
+   {
+    "gt": 70,
+    "hp": "20/125",
+    "kills": "64",
+    "level": "Lv.6"
+   },
+   {
+    "gt": 80,
+    "hp": "20/125",
+    "kills": "73",
+    "level": "Lv.6"
+   },
+   {
+    "gt": 90,
+    "hp": "20/125",
+    "kills": "82",
+    "level": "Lv.6"
+   }
+  ],
+  "picks": 6,
+  "at10": {
+   "timer": "00:10",
+   "hp": "93/100",
+   "kills": "5",
+   "level": "Lv.2",
+   "stardust": "7",
+   "levelup": false,
+   "death": false
+  },
+  "wall": 105.3,
+  "settle": {
+   "time": "01:33",
+   "kills": "86",
+   "level": "7",
+   "extra": "本局星尘 +89 · 余额 ✦ 89星尘够买「引力核心 Lv.1」了，回标题购买武器：旋转星刃 Lv.1 / 星尘新星 Lv.1",
+   "best": "最佳纪录 01:33 · 击杀 86 · Lv.7"
+  },
+  "errors": [],
+  "hud_boxes": {
+   "hp-wrap": [
+    64,
+    13,
+    133,
+    16
+   ],
+   "timer": [
+    160,
+    36,
+    70,
+    24
+   ],
+   "kills": [
+    325,
+    10,
+    53,
+    22
+   ],
+   "level-badge": [
+    12,
+    10,
+    44,
+    22
+   ],
+   "stardust-hud": [
+    325,
+    52,
+    53,
+    18
+   ],
+   "dash-wrap": [
+    14,
+    802,
+    120,
+    18
+   ]
+  }
+ }
+}
