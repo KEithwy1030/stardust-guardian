@@ -99,7 +99,7 @@ export interface GameState {
   weapons: WeaponId[];         // 已拥有的武器 id
   evolvedWeapons: WeaponId[];  // 已进化的武器 id
   bladeAngle: number;          // 环绕星刃当前角度（弧度），渲染照此画刃
-  stardust: number;            // 本局已赚星尘（击杀+1、存活每 2 秒+1）
+  stardust: number;            // 本局已赚星尘 = floor(击杀/2 + 存活秒/2)
   milestones: string[];        // 已达成里程碑 id（见 ARCHITECTURE 第 5 节清单）
 }
 

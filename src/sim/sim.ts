@@ -22,6 +22,7 @@ import type {
 import {
   ARENA_HALF,
   CHARGER,
+  CHASER_SPEED,
   COMBAT,
   COMBO,
   DASH,
@@ -183,7 +184,6 @@ export function createSim(seed: number, meta?: MetaOptions): Sim {
   let dashDirY = -1;
   let novaTimer = 0;
   let chainTimer = 0;
-  let stardustTimer = 0;
   let nextTideAt = TIDE.period;
   let pendingTide: { at: number; direction: number } | null = null;
   let nextEliteAt = ELITE.period;
@@ -225,8 +225,12 @@ export function createSim(seed: number, meta?: MetaOptions): Sim {
     const t = state.time;
     let hp = def.hp * (1 + (t / 60) * SCALING.hpPerMinute);
     const speed =
-      def.speed *
-      Math.min(SCALING.speedMulMax, 1 + (t / 60) * SCALING.speedPerMinute);
+      kind === 'chaser'
+        ? CHASER_SPEED.base +
+          (CHASER_SPEED.max - CHASER_SPEED.base) *
+            Math.min(1, t / CHASER_SPEED.rampTime)
+        : def.speed *
+          Math.min(SCALING.speedMulMax, 1 + (t / 60) * SCALING.speedPerMinute);
     let radius = def.radius;
     let damage = def.damage;
     let xpValue = def.xp;
@@ -377,7 +381,7 @@ export function createSim(seed: number, meta?: MetaOptions): Sim {
     if (e.hp > 0) return;
     e.dead = true;
     state.kills++;
-    state.stardust++;
+    state.stardust = Math.floor(state.kills / 2 + state.time / 2);
     state.combo++;
     state.comboTimer = COMBO.window;
     if (COMBO.milestones.includes(state.combo)) {
@@ -509,12 +513,9 @@ export function createSim(seed: number, meta?: MetaOptions): Sim {
     const t = state.time;
 
     if (!dying) {
-      // 星尘：存活每 2 秒 +1；连杀计时；冲刺冷却
-      stardustTimer += dt;
-      while (stardustTimer >= 2) {
-        stardustTimer -= 2;
-        state.stardust++;
-      }
+      // 星尘 = floor(击杀/2 + 存活秒/2)，随时间连续结算
+      state.stardust = Math.floor(state.kills / 2 + state.time / 2);
+      // 连杀计时；冲刺冷却
       if (state.combo > 0) {
         state.comboTimer -= dt;
         if (state.comboTimer <= 0) {
@@ -933,23 +934,42 @@ export function createSim(seed: number, meta?: MetaOptions): Sim {
         vx = (dx / d) * e.speed;
         vy = (dy / d) * e.speed;
       }
-      // 软分离（蓄力中站定，不吃分离）
+      // 分离力（蓄力中站定，不吃分离）：同类半径内互相推开，不叠成一团。
+      // 精英/重锤者不被小怪推走（只被同级推，强度打折）；完全重叠时按 id 差定方向。
       let sx = 0;
       let sy = 0;
       if (e.mode !== 'windup') {
+        const bigSelf = e.elite || e.kind === 'brute';
         nearby.length = 0;
         hash.queryCircle(e.pos.x, e.pos.y, e.radius + MAX_ENEMY_RADIUS, nearby);
         for (const o of nearby) {
           if (o === e || o.dead) continue;
+          const bigOther = o.elite || o.kind === 'brute';
+          if (bigSelf && !bigOther) continue;
           const ox = e.pos.x - o.pos.x;
           const oy = e.pos.y - o.pos.y;
-          const rr = e.radius + o.radius;
+          const rr = (e.radius + o.radius) * 1.15;
           const od2 = ox * ox + oy * oy;
-          if (od2 >= rr * rr || od2 < 1e-9) continue;
-          const od = Math.sqrt(od2);
-          const w = COMBAT.separationSpeed * Math.min(1, (rr - od) / rr);
-          sx += (ox / od) * w;
-          sy += (oy / od) * w;
+          if (od2 >= rr * rr) continue;
+          let ux: number;
+          let uy: number;
+          let od: number;
+          if (od2 < 1e-9) {
+            const a = ((e.id - o.id) % 8) * (Math.PI / 4);
+            ux = Math.cos(a);
+            uy = Math.sin(a);
+            od = 0;
+          } else {
+            od = Math.sqrt(od2);
+            ux = ox / od;
+            uy = oy / od;
+          }
+          const w =
+            COMBAT.separationSpeed *
+            Math.min(1, (rr - od) / (rr * 0.5)) *
+            (bigSelf ? 0.25 : 1);
+          sx += ux * w;
+          sy += uy * w;
         }
         const sLen = Math.hypot(sx, sy);
         if (sLen > COMBAT.separationSpeed) {
@@ -964,6 +984,17 @@ export function createSim(seed: number, meta?: MetaOptions): Sim {
         kbx = e.kbx * f;
         kby = e.kby * f;
         e.kbTime = Math.max(0, e.kbTime - dt);
+      }
+      // 分离只改方向不加速：追击+分离的合成速度不超过自身移速（冲锋/击退除外）
+      if (e.mode === 'chase') {
+        const cLen = Math.hypot(vx + sx, vy + sy);
+        if (cLen > e.speed) {
+          const f = e.speed / cLen;
+          vx = (vx + sx) * f;
+          vy = (vy + sy) * f;
+          sx = 0;
+          sy = 0;
+        }
       }
       e.vel.x = vx + sx + kbx;
       e.vel.y = vy + sy + kby;

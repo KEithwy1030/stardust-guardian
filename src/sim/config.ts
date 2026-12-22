@@ -43,7 +43,7 @@ export interface EnemyDef {
 }
 
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
-  chaser:   { radius: 14, hp: 24,  speed: 135, damage: 12, attackCooldown: 0.7, xp: 1, knockbackResist: 1 },
+  chaser:   { radius: 14, hp: 24,  speed: 122, damage: 10, attackCooldown: 0.7, xp: 1, knockbackResist: 1 },
   brute:    { radius: 30, hp: 160, speed: 75,  damage: 20, attackCooldown: 0.9, xp: 8, knockbackResist: 0.15 },
   charger:  { radius: 15, hp: 30,  speed: 80,  damage: 16, attackCooldown: 0.8, xp: 3, knockbackResist: 0.6 },
   splitter: { radius: 18, hp: 40,  speed: 70,  damage: 10, attackCooldown: 0.8, xp: 4, knockbackResist: 0.7 },
@@ -78,6 +78,10 @@ export const ELITE = {
 };
 
 // 敌人随时间变强（t = 已存活秒数），伤害不变
+// 追击者移速单独曲线：前期 122，随时间涨到 150，120 秒后封顶
+//（不吃下面的通用移速倍率）
+export const CHASER_SPEED = { base: 122, max: 150, rampTime: 120 };
+
 export const SCALING = {
   hpPerMinute: 0.18,        // 血量倍率 = 1 + (t/60) × 0.18
   speedPerMinute: 0.02,     // 移速倍率 = min(1.30, 1 + (t/60) × 0.02)
@@ -85,11 +89,11 @@ export const SCALING = {
 };
 
 export const SPAWN = {
-  openingCount: 10,         // 开局预置 10 只 chaser
-  openingRingMin: 340,      // 预置环带 340–460px
-  openingRingMax: 460,
-  intervalBase: 0.8,        // 间隔 = max(0.35, 0.8 − t × 0.003)，150 秒触底
-  intervalSlope: 0.003,
+  openingCount: 8,          // 开局预置 8 只 chaser
+  openingRingMin: 380,      // 预置环带 380–500px
+  openingRingMax: 500,
+  intervalBase: 0.95,       // 间隔 = max(0.35, 0.95 − t × 0.004)，150 秒触底（后段曲线不变）
+  intervalSlope: 0.004,
   intervalMin: 0.35,
   batchBase: 2,             // 每批 = min(5, 2 + floor(t/75))
   batchPeriod: 75,
@@ -137,7 +141,7 @@ export const SWARM = {
 export const COMBAT = {
   knockbackSpeed: 90,       // px/s，0.15s 内衰减到零（按抗性比例）
   knockbackTime: 0.15,
-  separationSpeed: 60,      // 敌人软分离推力速度 px/s
+  separationSpeed: 100,     // 敌人分离推力上限 px/s（合成速度不超过自身追击速度）
   flashTime: 0.06,          // 受击白闪 60ms（DESIGN 第 9 节）
   fanAngleDeg: 10,          // 多弹道目标不够时 ±10° 扇形散射
 };

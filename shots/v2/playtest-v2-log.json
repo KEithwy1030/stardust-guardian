@@ -1,0 +1,800 @@
+{
+  "url": "http://127.0.0.1:8765/?renderer=canvas&seed=20261222",
+  "console": [],
+  "pageerrors": [],
+  "requestfailed": [],
+  "choices": [
+    {
+      "reason": "free-start",
+      "timer": "00:00",
+      "level": "Lv.1",
+      "hp": "100/100",
+      "cards": [
+        "✦ 强化\n恒星呼吸\n每秒回复 +0.6 血\n已叠 0/5\n\n1",
+        "✦ 强化\n引力场\n磁吸半径 +45%\n已叠 0/4\n\n2",
+        "✦ 强化\n致命星辉\n暴击率 +10%\n已叠 0/5\n\n3"
+      ],
+      "picked": "✦ 强化\n引力场\n磁吸半径 +45%\n已叠 0/4\n\n2"
+    },
+    {
+      "reason": "level-2",
+      "timer": "00:05",
+      "level": "Lv.2",
+      "hp": "84/100",
+      "cards": [
+        "✦ 强化\n急速星核\n攻速 +15%\n已叠 0/6\n\n1",
+        "✦ 强化\n分裂星光\n弹道 +1\n已叠 0/3\n\n2",
+        "✦ 强化\n穿透星芒\n弹道穿透 +1\n已叠 0/3\n\n3"
+      ],
+      "picked": "✦ 强化\n分裂星光\n弹道 +1\n已叠 0/3\n\n2"
+    },
+    {
+      "reason": "level-3",
+      "timer": "00:10",
+      "level": "Lv.3",
+      "hp": "33/100",
+      "cards": [
+        "⚔ 武器\n环绕星刃\n2 把星刃绕身旋转，接触伤害 18\n已叠 0/1\n\n1",
+        "⚔ 武器\n新星脉冲\n每 2 秒爆发脉冲，半径 170 伤害 26\n已叠 0/1\n\n2",
+        "⚔ 武器\n连锁闪电\n每 1.6 秒闪电链，伤害 30 跳 3 个目标\n已叠 0/1\n\n3"
+      ],
+      "picked": "⚔ 武器\n环绕星刃\n2 把星刃绕身旋转，接触伤害 18\n已叠 0/1\n\n1"
+    },
+    {
+      "reason": "level-4",
+      "timer": "00:12",
+      "level": "Lv.4",
+      "hp": "25/100",
+      "cards": [
+        "✦ 强化\n引力场\n磁吸半径 +45%\n已叠 1/4\n\n1",
+        "✦ 强化\n恒星呼吸\n每秒回复 +0.6 血\n已叠 0/5\n\n2",
+        "✦ 强化\n急速星核\n攻速 +15%\n已叠 0/6\n\n3"
+      ],
+      "picked": "✦ 强化\n急速星核\n攻速 +15%\n已叠 0/6\n\n3"
+    },
+    {
+      "reason": "level-5",
+      "timer": "00:16",
+      "level": "Lv.5",
+      "hp": "25/100",
+      "cards": [
+        "✦ 强化\n疾风轨迹\n移速 +8%\n已叠 0/5\n\n1",
+        "✦ 强化\n星壳装甲\n血量上限 +25，立即回复 25\n已叠 0/6\n\n2",
+        "✦ 强化\n恒星呼吸\n每秒回复 +0.6 血\n已叠 0/5\n\n3"
+      ],
+      "picked": "✦ 强化\n星壳装甲\n血量上限 +25，立即回复 25\n已叠 0/6\n\n2"
+    },
+    {
+      "reason": "level-6",
+      "timer": "00:24",
+      "level": "Lv.6",
+      "hp": "50/125",
+      "cards": [
+        "⚔ 武器\n新星脉冲\n每 2 秒爆发脉冲，半径 170 伤害 26\n已叠 0/1\n\n1",
+        "⚔ 武器\n连锁闪电\n每 1.6 秒闪电链，伤害 30 跳 3 个目标\n已叠 0/1\n\n2",
+        "✦ 强化\n星尘火力\n攻击力 +20%\n已叠 0/8\n\n3"
+      ],
+      "picked": "⚔ 武器\n连锁闪电\n每 1.6 秒闪电链，伤害 30 跳 3 个目标\n已叠 0/1\n\n2"
+    },
+    {
+      "reason": "level-7",
+      "timer": "00:28",
+      "level": "Lv.7",
+      "hp": "25/125",
+      "cards": [
+        "✦ 强化\n引力场\n磁吸半径 +45%\n已叠 1/4\n\n1",
+        "✦ 强化\n穿透星芒\n弹道穿透 +1\n已叠 0/3\n\n2",
+        "✦ 强化\n疾风轨迹\n移速 +8%\n已叠 0/5\n\n3"
+      ],
+      "picked": "✦ 强化\n引力场\n磁吸半径 +45%\n已叠 1/4\n\n1"
+    },
+    {
+      "reason": "level-8",
+      "timer": "00:37",
+      "level": "Lv.8",
+      "hp": "25/125",
+      "cards": [
+        "✦ 强化\n疾风轨迹\n移速 +8%\n已叠 0/5\n\n1",
+        "✦ 强化\n引力场\n磁吸半径 +45%\n已叠 2/4\n\n2",
+        "✦ 强化\n恒星呼吸\n每秒回复 +0.6 血\n已叠 0/5\n\n3"
+      ],
+      "picked": "✦ 强化\n恒星呼吸\n每秒回复 +0.6 血\n已叠 0/5\n\n3"
+    },
+    {
+      "reason": "level-9",
+      "timer": "00:47",
+      "level": "Lv.9",
+      "hp": "30/125",
+      "cards": [
+        "✦ 强化\n星尘火力\n攻击力 +20%\n已叠 0/8\n\n1",
+        "✦ 强化\n引力场\n磁吸半径 +45%\n已叠 2/4\n\n2",
+        "✦ 强化\n星壳装甲\n血量上限 +25，立即回复 25\n已叠 1/6\n\n3"
+      ],
+      "picked": "✦ 强化\n星壳装甲\n血量上限 +25，立即回复 25\n已叠 1/6\n\n3"
+    },
+    {
+      "reason": "level-10",
+      "timer": "00:58",
+      "level": "Lv.10",
+      "hp": "20/150",
+      "cards": [
+        "✦ 强化\n星壳装甲\n血量上限 +25，立即回复 25\n已叠 2/6\n\n1",
+        "✦ 强化\n穿透星芒\n弹道穿透 +1\n已叠 0/3\n\n2",
+        "✦ 强化\n星尘火力\n攻击力 +20%\n已叠 0/8\n\n3"
+      ],
+      "picked": "✦ 强化\n星壳装甲\n血量上限 +25，立即回复 25\n已叠 2/6\n\n1"
+    },
+    {
+      "reason": "mobile-free",
+      "timer": "00:00",
+      "level": "Lv.1",
+      "hp": "100/100",
+      "cards": [
+        "✦ 强化\n恒星呼吸\n每秒回复 +0.6 血\n已叠 0/5\n\n1",
+        "✦ 强化\n引力场\n磁吸半径 +45%\n已叠 0/4\n\n2",
+        "✦ 强化\n致命星辉\n暴击率 +10%\n已叠 0/5\n\n3"
+      ],
+      "picked": "✦ 强化\n引力场\n磁吸半径 +45%\n已叠 0/4\n\n2"
+    },
+    {
+      "reason": "mobile-level",
+      "timer": "00:08",
+      "level": "Lv.3",
+      "hp": "33/100",
+      "cards": [
+        "⚔ 武器\n环绕星刃\n2 把星刃绕身旋转，接触伤害 18\n已叠 0/1\n\n1",
+        "⚔ 武器\n新星脉冲\n每 2 秒爆发脉冲，半径 170 伤害 26\n已叠 0/1\n\n2",
+        "⚔ 武器\n连锁闪电\n每 1.6 秒闪电链，伤害 30 跳 3 个目标\n已叠 0/1\n\n3"
+      ],
+      "picked": "⚔ 武器\n环绕星刃\n2 把星刃绕身旋转，接触伤害 18\n已叠 0/1\n\n1"
+    }
+  ],
+  "events": [
+    {
+      "game_sec": 5,
+      "dash": true,
+      "hp": 84
+    },
+    {
+      "game_sec": 6,
+      "dash": true,
+      "hp": 67
+    },
+    {
+      "game_sec": 6,
+      "dash": true,
+      "hp": 42
+    },
+    {
+      "game_sec": 11,
+      "dash": true,
+      "hp": 25
+    },
+    {
+      "game_sec": 17,
+      "dash": true,
+      "hp": 50
+    },
+    {
+      "game_sec": 23,
+      "dash": true,
+      "hp": 50
+    },
+    {
+      "game_sec": 27,
+      "dash": true,
+      "hp": 25
+    },
+    {
+      "game_sec": 33,
+      "dash": true,
+      "hp": 25
+    },
+    {
+      "game_sec": 39,
+      "dash": true,
+      "hp": 25
+    },
+    {
+      "game_sec": 45,
+      "banner": "⚠ 怪潮来袭！"
+    },
+    {
+      "game_sec": 45,
+      "dash": true,
+      "hp": 29
+    },
+    {
+      "game_sec": 51,
+      "dash": true,
+      "hp": 58
+    },
+    {
+      "game_sec": 57,
+      "dash": true,
+      "hp": 53
+    },
+    {
+      "game_sec": 58,
+      "dash": true,
+      "hp": 37
+    },
+    {
+      "game_sec": 58,
+      "dash": true,
+      "hp": 20
+    },
+    {
+      "game_sec": 60,
+      "banner": "★ 精英出现！"
+    },
+    {
+      "game_sec": 64,
+      "dash": true,
+      "hp": 12
+    }
+  ],
+  "snapshots": [
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2/desktop-01-title.png",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2/desktop-02-free-upgrade.png",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2/desktop-04-first-levelup.png",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2/desktop-03-10sec.png",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2/desktop-05-lv3-weapon.png",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2/desktop-06-star-tide.png",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2/desktop-07-elite.png",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2/desktop-09-settlement.png",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2/desktop-10-title-shop.png",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2/desktop-11-after-purchase.png",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2/mobile-01-title.png",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2/mobile-02-free-upgrade.png",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2/mobile-03-joystick-drag.png",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2/mobile-04-double-tap-dash.png",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2/mobile-05-after-play.png"
+  ],
+  "initial": {
+    "timer": "00:00",
+    "level": "Lv.1",
+    "hp": "100/100",
+    "kills": "0",
+    "stardust": "0",
+    "combo": "2 连杀",
+    "banner": "",
+    "big": "",
+    "toast": "",
+    "start": true,
+    "levelup": false,
+    "death": false,
+    "pause": false,
+    "cards": [],
+    "balance": "✦ 星尘 0",
+    "nextUnlock": "下一解锁：引力核心 Lv.1，还差 20 星尘",
+    "startBest": "还没有纪录，这一局创造它",
+    "shop": [
+      {
+        "text": "星尘火力\n攻击 +5%/级\n✦ 30",
+        "disabled": true,
+        "cls": "node"
+      },
+      {
+        "text": "星壳体魄\n血量 +10/级\n✦ 25",
+        "disabled": true,
+        "cls": "node"
+      },
+      {
+        "text": "引力核心\n磁吸 +20%/级\n✦ 20",
+        "disabled": true,
+        "cls": "node"
+      },
+      {
+        "text": "开局星辉\n开局经验 +2/级\n✦ 40",
+        "disabled": true,
+        "cls": "node"
+      },
+      {
+        "text": "星尘复活\n每局复活一次\n✦ 150",
+        "disabled": true,
+        "cls": "node"
+      }
+    ],
+    "deathTime": "00:00",
+    "deathKills": "0",
+    "deathLevel": "1",
+    "deathExtra": "",
+    "deathBest": "",
+    "nextGoal": "",
+    "record": false,
+    "flee": {
+      "angle": 2.589207234482985,
+      "close": 0,
+      "total": 0.033827074427246945
+    }
+  },
+  "at10": {
+    "timer": "00:10",
+    "level": "Lv.2",
+    "hp": "33/100",
+    "kills": "10",
+    "stardust": "15",
+    "combo": "10 连杀",
+    "banner": "",
+    "big": "10 连杀！",
+    "toast": "",
+    "start": false,
+    "levelup": false,
+    "death": false,
+    "pause": false,
+    "cards": [
+      "✦ 强化急速星核攻速 +15%已叠 0/61",
+      "✦ 强化分裂星光弹道 +1已叠 0/32",
+      "✦ 强化穿透星芒弹道穿透 +1已叠 0/33"
+    ],
+    "balance": "✦ 星尘 0",
+    "nextUnlock": "下一解锁：引力核心 Lv.1，还差 20 星尘",
+    "startBest": "还没有纪录，这一局创造它",
+    "shop": [
+      {
+        "text": "星尘火力攻击 +5%/级✦ 30",
+        "disabled": true,
+        "cls": "node"
+      },
+      {
+        "text": "星壳体魄血量 +10/级✦ 25",
+        "disabled": true,
+        "cls": "node"
+      },
+      {
+        "text": "引力核心磁吸 +20%/级✦ 20",
+        "disabled": true,
+        "cls": "node"
+      },
+      {
+        "text": "开局星辉开局经验 +2/级✦ 40",
+        "disabled": true,
+        "cls": "node"
+      },
+      {
+        "text": "星尘复活每局复活一次✦ 150",
+        "disabled": true,
+        "cls": "node"
+      }
+    ],
+    "deathTime": "00:00",
+    "deathKills": "0",
+    "deathLevel": "1",
+    "deathExtra": "",
+    "deathBest": "",
+    "nextGoal": "",
+    "record": false,
+    "flee": {
+      "angle": -0.05523155542046666,
+      "close": 21,
+      "total": 0.20138396797122288
+    }
+  },
+  "desktop": {
+    "first_kill": {
+      "game_sec": 0,
+      "wall_sec": 2.4,
+      "kills": 1
+    },
+    "first_level": {
+      "game_sec": 5,
+      "wall_sec": 10.5,
+      "level": 2,
+      "kills": 5
+    },
+    "hit_events_observed": 17,
+    "damage_taken_observed": 176,
+    "max_combo_seen": 199,
+    "final": {
+      "timer": "01:07",
+      "level": "Lv.10",
+      "hp": "0/175",
+      "kills": "199",
+      "stardust": "232",
+      "combo": "199 连杀",
+      "banner": "★ 精英出现！",
+      "big": "50 连杀！",
+      "toast": "🏆 里程碑达成：存活 60 秒",
+      "start": false,
+      "levelup": false,
+      "death": true,
+      "pause": false,
+      "cards": [
+        "✦ 强化星壳装甲血量上限 +25，立即回复 25已叠 2/61",
+        "✦ 强化穿透星芒弹道穿透 +1已叠 0/32",
+        "✦ 强化星尘火力攻击力 +20%已叠 0/83"
+      ],
+      "balance": "✦ 星尘 0",
+      "nextUnlock": "下一解锁：引力核心 Lv.1，还差 20 星尘",
+      "startBest": "还没有纪录，这一局创造它",
+      "shop": [
+        {
+          "text": "星尘火力攻击 +5%/级✦ 30",
+          "disabled": true,
+          "cls": "node"
+        },
+        {
+          "text": "星壳体魄血量 +10/级✦ 25",
+          "disabled": true,
+          "cls": "node"
+        },
+        {
+          "text": "引力核心磁吸 +20%/级✦ 20",
+          "disabled": true,
+          "cls": "node"
+        },
+        {
+          "text": "开局星辉开局经验 +2/级✦ 40",
+          "disabled": true,
+          "cls": "node"
+        },
+        {
+          "text": "星尘复活每局复活一次✦ 150",
+          "disabled": true,
+          "cls": "node"
+        }
+      ],
+      "deathTime": "01:07",
+      "deathKills": "199",
+      "deathLevel": "10",
+      "deathExtra": "本局星尘 +232 · 余额 ✦ 232星尘够买「引力核心 Lv.1」了，回标题购买武器：旋转星刃 Lv.1 / 连锁星电 Lv.1",
+      "deathBest": "最佳纪录 01:07 · 击杀 199 · Lv.10",
+      "nextGoal": "下一个目标：存活 120 秒（已达成 6/10）",
+      "record": true,
+      "flee": {
+        "angle": 0,
+        "close": 0,
+        "total": 0
+      }
+    },
+    "wall_sec": 115.5,
+    "shot_flags": {
+      "10": true,
+      "first_level": true,
+      "lv3": true,
+      "tide": true,
+      "elite": true,
+      "90": false,
+      "150": false
+    }
+  },
+  "title_after": {
+    "timer": "01:07",
+    "level": "Lv.10",
+    "hp": "0/175",
+    "kills": "199",
+    "stardust": "232",
+    "combo": "199 连杀",
+    "banner": "★ 精英出现！",
+    "big": "50 连杀！",
+    "toast": "🏆 里程碑达成：存活 60 秒",
+    "start": true,
+    "levelup": false,
+    "death": false,
+    "pause": false,
+    "cards": [
+      "✦ 强化星壳装甲血量上限 +25，立即回复 25已叠 2/61",
+      "✦ 强化穿透星芒弹道穿透 +1已叠 0/32",
+      "✦ 强化星尘火力攻击力 +20%已叠 0/83"
+    ],
+    "balance": "✦ 星尘 232",
+    "nextUnlock": "下一解锁：引力核心 Lv.1，星尘够了，可以买！",
+    "startBest": "最佳纪录 01:07 · 击杀 199 · Lv.10",
+    "shop": [
+      {
+        "text": "星尘火力\n攻击 +5%/级\n✦ 30",
+        "disabled": false,
+        "cls": "node afford"
+      },
+      {
+        "text": "星壳体魄\n血量 +10/级\n✦ 25",
+        "disabled": false,
+        "cls": "node afford"
+      },
+      {
+        "text": "引力核心\n磁吸 +20%/级\n✦ 20",
+        "disabled": false,
+        "cls": "node afford"
+      },
+      {
+        "text": "开局星辉\n开局经验 +2/级\n✦ 40",
+        "disabled": false,
+        "cls": "node afford"
+      },
+      {
+        "text": "星尘复活\n每局复活一次\n✦ 150",
+        "disabled": false,
+        "cls": "node afford"
+      }
+    ],
+    "deathTime": "01:07",
+    "deathKills": "199",
+    "deathLevel": "10",
+    "deathExtra": "本局星尘 +232 · 余额 ✦ 232星尘够买「引力核心 Lv.1」了，回标题购买武器：旋转星刃 Lv.1 / 连锁星电 Lv.1",
+    "deathBest": "最佳纪录 01:07 · 击杀 199 · Lv.10",
+    "nextGoal": "下一个目标：存活 120 秒（已达成 6/10）",
+    "record": true,
+    "flee": {
+      "angle": -0.7909765355527187,
+      "close": 0.5,
+      "total": 0.040382529136282146
+    }
+  },
+  "affordable_count": 5,
+  "purchased": "星尘火力\n攻击 +5%/级\n✦ 30",
+  "title_after_purchase": {
+    "timer": "01:07",
+    "level": "Lv.10",
+    "hp": "0/175",
+    "kills": "199",
+    "stardust": "232",
+    "combo": "199 连杀",
+    "banner": "★ 精英出现！",
+    "big": "50 连杀！",
+    "toast": "🏆 里程碑达成：存活 60 秒",
+    "start": true,
+    "levelup": false,
+    "death": false,
+    "pause": false,
+    "cards": [
+      "✦ 强化星壳装甲血量上限 +25，立即回复 25已叠 2/61",
+      "✦ 强化穿透星芒弹道穿透 +1已叠 0/32",
+      "✦ 强化星尘火力攻击力 +20%已叠 0/83"
+    ],
+    "balance": "✦ 星尘 202",
+    "nextUnlock": "下一解锁：引力核心 Lv.1，星尘够了，可以买！",
+    "startBest": "最佳纪录 01:07 · 击杀 199 · Lv.10",
+    "shop": [
+      {
+        "text": "星尘火力\n攻击 +5%/级\n✦ 60",
+        "disabled": false,
+        "cls": "node afford"
+      },
+      {
+        "text": "星壳体魄\n血量 +10/级\n✦ 25",
+        "disabled": false,
+        "cls": "node afford"
+      },
+      {
+        "text": "引力核心\n磁吸 +20%/级\n✦ 20",
+        "disabled": false,
+        "cls": "node afford"
+      },
+      {
+        "text": "开局星辉\n开局经验 +2/级\n✦ 40",
+        "disabled": false,
+        "cls": "node afford"
+      },
+      {
+        "text": "星尘复活\n每局复活一次\n✦ 150",
+        "disabled": false,
+        "cls": "node afford"
+      }
+    ],
+    "deathTime": "01:07",
+    "deathKills": "199",
+    "deathLevel": "10",
+    "deathExtra": "本局星尘 +232 · 余额 ✦ 232星尘够买「引力核心 Lv.1」了，回标题购买武器：旋转星刃 Lv.1 / 连锁星电 Lv.1",
+    "deathBest": "最佳纪录 01:07 · 击杀 199 · Lv.10",
+    "nextGoal": "下一个目标：存活 120 秒（已达成 6/10）",
+    "record": true,
+    "flee": {
+      "angle": -1.9435862629424188,
+      "close": 0,
+      "total": 0.04804485516243946
+    }
+  },
+  "mobile_initial": {
+    "timer": "00:00",
+    "level": "Lv.1",
+    "hp": "100/100",
+    "kills": "0",
+    "stardust": "0",
+    "combo": "2 连杀",
+    "banner": "",
+    "big": "",
+    "toast": "",
+    "start": true,
+    "levelup": false,
+    "death": false,
+    "pause": false,
+    "cards": [],
+    "balance": "✦ 星尘 0",
+    "nextUnlock": "下一解锁：引力核心 Lv.1，还差 20 星尘",
+    "startBest": "还没有纪录，这一局创造它",
+    "shop": [
+      {
+        "text": "星尘火力\n攻击 +5%/级\n✦ 30",
+        "disabled": true,
+        "cls": "node"
+      },
+      {
+        "text": "星壳体魄\n血量 +10/级\n✦ 25",
+        "disabled": true,
+        "cls": "node"
+      },
+      {
+        "text": "引力核心\n磁吸 +20%/级\n✦ 20",
+        "disabled": true,
+        "cls": "node"
+      },
+      {
+        "text": "开局星辉\n开局经验 +2/级\n✦ 40",
+        "disabled": true,
+        "cls": "node"
+      },
+      {
+        "text": "星尘复活\n每局复活一次\n✦ 150",
+        "disabled": true,
+        "cls": "node"
+      }
+    ],
+    "deathTime": "00:00",
+    "deathKills": "0",
+    "deathLevel": "1",
+    "deathExtra": "",
+    "deathBest": "",
+    "nextGoal": "",
+    "record": false,
+    "flee": {
+      "angle": 1.4120656898494865,
+      "close": 5.5,
+      "total": 0.0782797222416731
+    }
+  },
+  "mobile_final": {
+    "timer": "00:09",
+    "level": "Lv.3",
+    "hp": "0/100",
+    "kills": "16",
+    "stardust": "20",
+    "combo": "16 连杀",
+    "banner": "",
+    "big": "10 连杀！",
+    "toast": "",
+    "start": false,
+    "levelup": false,
+    "death": false,
+    "pause": false,
+    "cards": [
+      "⚔ 武器环绕星刃2 把星刃绕身旋转，接触伤害 18已叠 0/11",
+      "⚔ 武器新星脉冲每 2 秒爆发脉冲，半径 170 伤害 26已叠 0/12",
+      "⚔ 武器连锁闪电每 1.6 秒闪电链，伤害 30 跳 3 个目标已叠 0/13"
+    ],
+    "balance": "✦ 星尘 0",
+    "nextUnlock": "下一解锁：引力核心 Lv.1，还差 20 星尘",
+    "startBest": "还没有纪录，这一局创造它",
+    "shop": [
+      {
+        "text": "星尘火力攻击 +5%/级✦ 30",
+        "disabled": true,
+        "cls": "node"
+      },
+      {
+        "text": "星壳体魄血量 +10/级✦ 25",
+        "disabled": true,
+        "cls": "node"
+      },
+      {
+        "text": "引力核心磁吸 +20%/级✦ 20",
+        "disabled": true,
+        "cls": "node"
+      },
+      {
+        "text": "开局星辉开局经验 +2/级✦ 40",
+        "disabled": true,
+        "cls": "node"
+      },
+      {
+        "text": "星尘复活每局复活一次✦ 150",
+        "disabled": true,
+        "cls": "node"
+      }
+    ],
+    "deathTime": "00:00",
+    "deathKills": "0",
+    "deathLevel": "1",
+    "deathExtra": "",
+    "deathBest": "",
+    "nextGoal": "",
+    "record": false,
+    "flee": {
+      "angle": 0,
+      "close": 0,
+      "total": 0
+    }
+  },
+  "mobile_hud_boxes": {
+    "level-badge": {
+      "x": 12,
+      "y": 10,
+      "w": 43.828125,
+      "h": 22,
+      "display": "block",
+      "visibility": "visible",
+      "text": "Lv.3"
+    },
+    "hp-wrap": {
+      "x": 63.828125,
+      "y": 13,
+      "w": 132.59375,
+      "h": 16,
+      "display": "block",
+      "visibility": "visible",
+      "text": "0/100"
+    },
+    "timer": {
+      "x": 160.2109375,
+      "y": 36,
+      "w": 69.578125,
+      "h": 24,
+      "display": "block",
+      "visibility": "visible",
+      "text": "00:09"
+    },
+    "kills": {
+      "x": 324.828125,
+      "y": 10,
+      "w": 53.171875,
+      "h": 22,
+      "display": "block",
+      "visibility": "visible",
+      "text": "击杀16"
+    },
+    "best-hud": {
+      "x": 324.828125,
+      "y": 34,
+      "w": 53.171875,
+      "h": 17,
+      "display": "block",
+      "visibility": "visible",
+      "text": "最佳 00:09"
+    },
+    "stardust-hud": {
+      "x": 324.828125,
+      "y": 53,
+      "w": 53.171875,
+      "h": 18,
+      "display": "block",
+      "visibility": "visible",
+      "text": "✦ 20"
+    },
+    "combo-wrap": {
+      "x": 288,
+      "y": 104,
+      "w": 88,
+      "h": 40,
+      "display": "block",
+      "visibility": "visible",
+      "text": "16 连杀"
+    },
+    "dash-wrap": {
+      "x": 14,
+      "y": 802,
+      "w": 120.40625,
+      "h": 18,
+      "display": "flex",
+      "visibility": "visible",
+      "text": "冲刺"
+    },
+    "xp-wrap": {
+      "x": 0,
+      "y": 834,
+      "w": 390,
+      "h": 10,
+      "display": "block",
+      "visibility": "visible",
+      "text": ""
+    },
+    "mute-btn": {
+      "x": 334,
+      "y": 786,
+      "w": 42,
+      "h": 42,
+      "display": "block",
+      "visibility": "visible",
+      "text": "🔊"
+    }
+  }
+}

@@ -145,17 +145,17 @@ check('经验曲线（照公式）4,7,11,17,23,30,38,47,56,67',
   JSON.stringify(curve) === JSON.stringify([4, 7, 11, 17, 23, 30, 38, 47, 56, 67]),
   curve.join(','));
 
-// ---------- 1. 开局预置 10 只 + 追击者移速 135 ----------
+// ---------- 1. 开局预置 8 只 + 追击者前期移速 122 ----------
 {
   const sim = createSim(42);
   const opening = sim.state.enemies.length;
   const dists = sim.state.enemies.map((e) => Math.hypot(e.pos.x, e.pos.y));
-  const inRing = dists.every((d) => d >= 335 && d <= 465);
+  const inRing = dists.every((d) => d >= 375 && d <= 505);
   sim.step(DT, stationary());
   const maxVel = Math.max(...sim.state.enemies.map((e) => Math.hypot(e.vel.x, e.vel.y)));
-  check('开局预置10只怪在340-460环带', opening === 10 && inRing,
+  check('开局预置8只怪在380-500环带', opening === 8 && inRing,
     `数量=${opening}, 距离 ${Math.min(...dists).toFixed(0)}-${Math.max(...dists).toFixed(0)}`);
-  check('追击者移速≈135', maxVel > 125 && maxVel < 150, `最大速度=${maxVel.toFixed(0)}`);
+  check('追击者前期移速≈122', maxVel > 115 && maxVel < 130, `最大速度=${maxVel.toFixed(0)}`);
 }
 
 // ---------- 2. 冲刺位移、冷却、无敌 ----------
@@ -371,10 +371,10 @@ function weaponRun(weaponId, seconds) {
     }
   });
   check('连杀累计+10连里程碑事件', maxCombo >= 10 && comboMs, `最高连杀=${maxCombo}`);
-  check('星尘=击杀+存活、里程碑达成',
-    sim.state.stardust >= sim.state.kills + 20 && milestoneEv &&
-    sim.state.milestones.includes('survive60'),
-    `星尘=${sim.state.stardust} 击杀=${sim.state.kills} 里程碑=${sim.state.milestones.join('/')}`);
+  check('星尘=floor(击杀/2+存活秒/2)、里程碑达成',
+    sim.state.stardust === Math.floor(sim.state.kills / 2 + sim.state.time / 2) &&
+    milestoneEv && sim.state.milestones.includes('survive60'),
+    `星尘=${sim.state.stardust} 击杀=${sim.state.kills} t=${sim.state.time.toFixed(0)} 里程碑=${sim.state.milestones.join('/')}`);
 }
 
 // ---------- 11. 复活一次 + dying慢动作 + 站着不动240秒内死 ----------
@@ -397,18 +397,32 @@ function weaponRun(weaponId, seconds) {
     `死亡 t=${deathTime.toFixed(1)}s 击杀=${sim.state.kills} 等级=${sim.state.player.level}`);
 }
 
-// ---------- 12. 认真走位机器人活过120秒 ----------
+// ---------- 12. 新难度：认真走位机器人存活（无meta中位≥90、首局承伤0.7） ----------
 {
   const results = [];
   for (const seed of [42, 7, 1234]) {
     const sim = createSim(seed);
-    run(sim, 120, seriousBot, chooseStrong);
+    run(sim, 150, seriousBot, chooseStrong);
     const alive = sim.state.phase === 'playing' || sim.state.phase === 'levelup';
     results.push({ seed, alive, hp: sim.state.player.hp, level: sim.state.player.level, kills: sim.state.kills, time: sim.state.time });
   }
   const aliveCount = results.filter((r) => r.alive).length;
-  check('认真走位活过120秒（3种子至少2个）', aliveCount >= 2,
-    results.map((r) => `#${r.seed} ${r.alive ? '活' : '死'} hp=${r.hp.toFixed(0)} Lv${r.level} 杀${r.kills}`).join(' | '));
+  const medianTime = results.map((r) => r.time).sort((a, b) => a - b)[1];
+  check('无meta认真机器人3种子中位存活≥90秒（跑满150秒）',
+    aliveCount >= 2 && medianTime >= 90,
+    results.map((r) => `#${r.seed} ${r.alive ? '活' : '死'} t=${r.time.toFixed(0)} hp=${r.hp.toFixed(0)} Lv${r.level} 杀${r.kills}`).join(' | '));
+  const first = createSim(42, { damageTakenMul: 0.7 });
+  run(first, 150, seriousBot, chooseStrong);
+  check('首局（承伤0.7）认真机器人活过90秒下限（机器人强于真人，上限150靠真人校准）',
+    first.state.phase !== 'dead' && first.state.time >= 150,
+    `t=${first.state.time.toFixed(0)} hp=${first.state.player.hp.toFixed(0)} 杀=${first.state.kills}`);
+  const still = createSim(42);
+  let stillDeath = -1;
+  run(still, 70, stationary, chooseStrong, (evs) => {
+    for (const ev of evs) if (ev.type === 'death') stillDeath = ev.survivalTime;
+  });
+  check('站着不动60秒内死', stillDeath > 0 && stillDeath < 60,
+    `死亡 t=${stillDeath.toFixed(1)}s`);
 }
 
 // ---------- 13. 同 seed 确定性 ----------
@@ -423,6 +437,61 @@ function weaponRun(weaponId, seconds) {
   const c = snapshot(5678);
   check('同 seed 两次运行结果一致', a === b, `快照长度 ${a.length}`);
   check('不同 seed 结果不同', a !== c);
+}
+
+// ---------- 14. 精英宝箱 / splitter分裂 / 150秒怪潮 / 分离不叠团 / 星尘区间 ----------
+{
+  const sim = createSim(42, { damageMul: 3 });
+  let eliteAt = -1, chestAt = -1, splitterFirstAt = -1, splitterKillAt = -1;
+  let smallAfterSplitterKill = false;
+  let countBefore150 = -1, countAfter150 = -1;
+  let stepCount = 0, maxOverlapPairs = 0;
+  run(sim, 155, seriousBot, chooseStrong, (evs, s) => {
+    for (const ev of evs) {
+      if (ev.type === 'eliteSpawn' && eliteAt < 0) eliteAt = s.state.time;
+      if (ev.type === 'chest' && chestAt < 0) chestAt = s.state.time;
+      if (ev.type === 'kill' && ev.kind === 'splitter' && splitterKillAt < 0) {
+        splitterKillAt = s.state.time;
+      }
+    }
+    if (splitterFirstAt < 0 && s.state.enemies.some((e) => e.kind === 'splitter')) {
+      splitterFirstAt = s.state.time;
+    }
+    if (splitterKillAt > 0 && s.state.enemies.some((e) => e.kind === 'small')) {
+      smallAfterSplitterKill = true;
+    }
+    if (s.state.time < 150) countBefore150 = s.state.enemies.length;
+    else if (countAfter150 < 0) countAfter150 = s.state.enemies.length;
+    if (++stepCount % 60 === 0) {
+      const es = s.state.enemies;
+      let pairs = 0;
+      for (let i = 0; i < es.length; i++) {
+        for (let j = i + 1; j < es.length; j++) {
+          const dx = es[i].pos.x - es[j].pos.x;
+          const dy = es[i].pos.y - es[j].pos.y;
+          const rr = (es[i].radius + es[j].radius) * 0.6;
+          if (dx * dx + dy * dy < rr * rr) pairs++;
+        }
+      }
+      maxOverlapPairs = Math.max(maxOverlapPairs, pairs);
+    }
+  });
+  check('强构筑击杀60秒精英并触发宝箱事件',
+    eliteAt > 59.9 && eliteAt < 60.2 && chestAt > eliteAt,
+    `精英 t=${eliteAt.toFixed(1)} 宝箱 t=${chestAt.toFixed(1)}`);
+  check('splitter 90秒后出现且死亡分裂出small',
+    splitterFirstAt >= 90 && splitterKillAt > 0 && smallAfterSplitterKill,
+    `首见 t=${splitterFirstAt.toFixed(1)} 击杀 t=${splitterKillAt.toFixed(1)}`);
+  check('150秒怪潮40只刷出（场上数量跳升）',
+    countAfter150 - countBefore150 >= 25,
+    `刷前=${countBefore150} 刷后=${countAfter150} 跳升=${countAfter150 - countBefore150}`);
+  check('分离力：怪群不叠成一团（深度重叠对数受控）',
+    maxOverlapPairs <= 12, `采样最大深度重叠对=${maxOverlapPairs}`);
+  const scenario = Math.floor(110 / 2 + 90 / 2);
+  check('星尘结算区间（90秒110杀估算落进60-110）',
+    scenario >= 60 && scenario <= 110 &&
+    sim.state.stardust === Math.floor(sim.state.kills / 2 + sim.state.time / 2),
+    `估算=${scenario} 本局星尘=${sim.state.stardust} 击杀=${sim.state.kills}`);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
