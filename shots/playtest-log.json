@@ -1,0 +1,84 @@
+{
+ "url": "https://keithwy1030.github.io/stardust-guardian/",
+ "desktop": {
+  "load_to_title_sec": 10.21,
+  "title_text": "🔊\n星尘守卫\nSTARDUST GUARDIAN\n\n移动走位，自动开火，活下去\n\nWASD / 方向键移动，手机拖动摇杆\n捡经验宝石升级，三选一拼出你的构筑\n\n开始守卫\n回车 / 空格开始 · Esc 暂停 · M 静音",
+  "title_buttons": [
+   "🔊",
+   "开始守卫"
+  ],
+  "after_start_text": "Lv.1\n100/100\n00:01\n击杀0\n🔊",
+  "text_at_8s": "Lv.1\n100/100\n00:08\n击杀1\n🔊",
+  "upgrade_texts": [
+   "Lv.2\n76/100\n00:25\n击杀12\n🔊\n✦ 升级 ✦\n星尘火力\n攻击力 +20%\n已叠 0/8\n\n1\n疾风轨迹\n移速 +8%\n已叠 0/5\n\n2\n穿透星芒\n弹道穿透 +1\n已叠 0/3\n\n3",
+   "Lv.3\n76/100\n00:42\n击杀23\n🔊\n✦ 升级 ✦\n分裂星光\n弹道 +1\n已叠 0/3\n\n1\n致命星辉\n暴击率 +10%\n已叠 0/5\n\n2\n穿透星芒\n弹道穿透 +1\n已叠 0/3\n\n3"
+  ],
+  "text_at_35s": "Lv.2\n76/100\n00:28\n击杀14\n🔊",
+  "text_at_65s": "Lv.3\n76/100\n00:49\n击杀29\n🔊",
+  "active_play_sec": 70.4,
+  "upgrades_chosen": 2,
+  "death_during_main": false,
+  "text_after_main": "Lv.3\n76/100\n00:50\n击杀30\n🔊",
+  "pause_text": "Lv.3\n76/100\n00:51\n击杀30\n🔊\n已暂停\nEsc / P 继续",
+  "resume_text": "Lv.3\n76/100\n00:51\n击杀30\n🔊",
+  "resized_canvas": [
+   [
+    900,
+    650
+   ]
+  ],
+  "died_standing_still": true,
+  "seconds_to_die_standing": 74.5,
+  "settlement_text": "Lv.4\n0/100\n01:27\n击杀63\n最佳 01:27\n🔊\n星尘熄灭\n★ 新纪录！★\n01:27\n存活\n63\n击杀\n4\n等级\n最佳纪录 01:27 · 击杀 63 · Lv.4\n再来一局\n回车 / 空格重开",
+  "after_restart_text": "Lv.1\n100/100\n00:01\n击杀0\n最佳 01:27\n🔊"
+ },
+ "mobile": {
+  "load_to_title_sec": 3.73,
+  "title_text": "🔊\n星尘守卫\nSTARDUST GUARDIAN\n\n移动走位，自动开火，活下去\n\nWASD / 方向键移动，手机拖动摇杆\n捡经验宝石升级，三选一拼出你的构筑\n\n开始守卫\n回车 / 空格开始 · Esc 暂停 · M 静音",
+  "after_start_text": "Lv.1\n100/100\n00:00\n击杀0\n🔊",
+  "text_during_drag": "Lv.1\n100/100\n00:05\n击杀1\n🔊",
+  "upgrades_chosen": 0,
+  "final_text": "Lv.1\n92/100\n00:13\n击杀5\n🔊"
+ },
+ "console": [],
+ "page_errors": [],
+ "failed_requests": [],
+ "bad_responses": [],
+ "fetched_online_files": [
+  {
+   "url": "https://keithwy1030.github.io/stardust-guardian/",
+   "status": 200,
+   "bytes": 10967
+  },
+  {
+   "url": "https://keithwy1030.github.io/stardust-guardian/assets/index-CwqKdzaL.js",
+   "status": 200,
+   "bytes": 1522853
+  },
+  {
+   "url": "https://keithwy1030.github.io/stardust-guardian/assets/player.png",
+   "status": 200,
+   "bytes": 21294
+  },
+  {
+   "url": "https://keithwy1030.github.io/stardust-guardian/assets/enemy-chaser.png",
+   "status": 200,
+   "bytes": 26652
+  },
+  {
+   "url": "https://keithwy1030.github.io/stardust-guardian/assets/enemy-brute.png",
+   "status": 200,
+   "bytes": 58541
+  },
+  {
+   "url": "https://keithwy1030.github.io/stardust-guardian/assets/gem.png",
+   "status": 200,
+   "bytes": 5628
+  },
+  {
+   "url": "https://keithwy1030.github.io/stardust-guardian/assets/projectile.png",
+   "status": 200,
+   "bytes": 1223
+  }
+ ]
+}

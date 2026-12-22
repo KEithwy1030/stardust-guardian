@@ -126,13 +126,14 @@ export class GameScene extends Phaser.Scene {
       speed: [number, number],
       lifespan: [number, number],
       scale: number,
+      alphaStart = 1,
     ): Phaser.GameObjects.Particles.ParticleEmitter =>
       this.add
         .particles(0, 0, 'fx-dot', {
           speed: { min: speed[0], max: speed[1] },
           lifespan: { min: lifespan[0], max: lifespan[1] },
           scale: { start: scale, end: 0 },
-          alpha: { start: 1, end: 0 },
+          alpha: { start: alphaStart, end: 0 },
           tint,
           blendMode: 'ADD',
           emitting: false,
@@ -140,8 +141,8 @@ export class GameScene extends Phaser.Scene {
         .setDepth(30);
 
     this.emitters = {
-      sparks: make(COLORS.white, [60, 220], [160, 300], 0.5),
-      sparksGold: make(COLORS.gold, [90, 320], [220, 420], 0.85),
+      sparks: make(COLORS.white, [60, 220], [160, 300], 0.3, 0.75),
+      sparksGold: make(COLORS.gold, [90, 320], [220, 420], 0.6, 0.9),
       burstChaser: make(COLORS.chaser, [40, 270], [300, 560], 0.95),
       burstBrute: make(COLORS.brute, [60, 400], [420, 850], 1.35),
       burstGold: make(COLORS.gold, [80, 430], [520, 1050], 1.1),
@@ -337,7 +338,7 @@ export class GameScene extends Phaser.Scene {
         case 'hit': {
           if (ev.crit) this.emitters.sparksGold.explode(8, ev.pos.x, ev.pos.y);
           else this.emitters.sparks.explode(3, ev.pos.x, ev.pos.y);
-          this.damageNumber(ev.pos.x, ev.pos.y - 18, ev.damage, ev.crit);
+          this.damageNumber(ev.pos.x, ev.pos.y - 26, ev.damage, ev.crit);
           break;
         }
         case 'kill': {
@@ -483,7 +484,7 @@ export class GameScene extends Phaser.Scene {
             fontStyle: 'bold',
             color: '#ffffff',
             stroke: 'rgba(0,0,0,0.75)',
-            strokeThickness: 3,
+            strokeThickness: 4,
           })
           .setOrigin(0.5)
           .setDepth(40)
@@ -500,7 +501,7 @@ export class GameScene extends Phaser.Scene {
     this.tweens.killTweensOf(text);
     text
       .setText(String(Math.round(amount)))
-      .setFontSize(crit ? 18 : 12)
+      .setFontSize(crit ? 22 : 16)
       .setColor(crit ? '#ffd76e' : '#ffffff')
       .setPosition(x + (Math.random() * 16 - 8), y)
       .setAlpha(1)

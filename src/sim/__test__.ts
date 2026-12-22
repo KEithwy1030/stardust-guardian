@@ -103,7 +103,8 @@ check('经验曲线（照公式）4,7,11,17,23,30,38,47,56,67',
   const d2 = same ? Math.hypot(same.pos.x, same.pos.y) : -1;
   check('第1秒前无怪、第1秒刷第一批', beforeFirst === 0 && !!first,
     `t=0.9 敌人=${beforeFirst}, t=1.2 敌人=${sim.state.enemies.length}`);
-  check('敌人朝玩家追（1秒距离缩短≈95）', d1 > 560 && d2 > 0 && d1 - d2 > 70,
+  // 刷怪环 520±40（距玩家最少 480），t≈1.2 时已追 0.2s，距离应在 440 以上
+  check('敌人朝玩家追（1秒距离缩短≈95）', d1 > 440 && d2 > 0 && d1 - d2 > 70,
     `距离 ${d1.toFixed(0)} -> ${d2.toFixed(0)}`);
 }
 

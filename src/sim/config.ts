@@ -16,7 +16,7 @@ export const PLAYER = {
   projectileRangeMul: 1.15, // 弹道最大飞行距离 = 射程 × 1.15
   critDamageMul: 2,         // 暴伤 200%
   invulnTime: 0.25,         // 受伤后无敌秒数
-  magnetRadius: 90,
+  magnetRadius: 160,
   pickupRadius: 26,
   magnetSpeed: 420,         // px/s，朝玩家直线飞
 };
@@ -45,8 +45,8 @@ export const SCALING = {
 
 export const SPAWN = {
   firstDelay: 1,            // 开局第 1 秒刷第一批
-  intervalBase: 1.6,        // 间隔 = max(0.35, 1.6 − t × 0.006)
-  intervalSlope: 0.006,
+  intervalBase: 1.4,        // 间隔 = max(0.35, 1.4 − t × 0.0055)
+  intervalSlope: 0.0055,
   intervalMin: 0.35,
   batchPeriod: 75,          // 每批 = min(5, 1 + floor(t/75))
   batchMax: 5,
@@ -56,8 +56,8 @@ export const SPAWN = {
   bruteChancePerMinute: 0.01,
   bruteChanceMax: 0.14,
   forcedBruteTime: 75,      // 第 75 秒整强制刷 1 只重锤者，只刷这一次
-  ringRadius: 680,          // 以玩家为圆心 680±60 圆环随机角度
-  ringJitter: 60,
+  ringRadius: 520,          // 以玩家为圆心 520±40 圆环随机角度（距玩家最少 480）
+  ringJitter: 40,
   arenaInset: 40,           // 落点距边界 < 40 视为场外，重抽角度
   maxRedraws: 8,            // 最多重抽 8 次，第 8 次结果钳制进场内
 };
