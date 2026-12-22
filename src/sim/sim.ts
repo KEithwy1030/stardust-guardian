@@ -62,7 +62,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   const wells: IWell[] = [];
   const meteors: IMeteor[] = [];
   const hazards: IHazard[] = [];
-  const hash = new SpatialHash<IEnemy>(64);
+  const hash = new SpatialHash<IEnemy>(80);
   const queryBuf: IEnemy[] = [];
 
   const maxHp = char.hp + (shop.hpBonus ?? 0) + (meta.hpBonus ?? 0);
@@ -89,7 +89,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       damageTaken: 0, gemsPicked: 0, evolutions: 0, evolvedWeapons: [],
       elitesKilled: 0, chestsOpened: 0, maxCombo: 0, lowHpKills: 0,
       lowHpTime: 0, lowHpStreak: 0, bossKillTime: -1, revived: false,
-      weaponsUsed: [], passivesTaken: 0, deathCause: '',
+      weaponsUsed: [], passivesTaken: 0, deathCause: '', spawnedTotal: 0, shockwaveKills: 0,
     },
     newUnlocks: [], newAchievements: [],
   };
@@ -98,8 +98,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   state.wells = wells; state.meteors = meteors; state.hazards = hazards;
 
   // ---- 内部计时器 ----
-  let spawnT = 0.4;
-  let minAliveT = 0;
+  let spawnBudget = 6;
   let eliteNextAt = 60;
   let bigEventIdx = 0;
   let bigWarnedIdx = -1;
@@ -130,6 +129,8 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   let progressT = 0;
   let milestoneT = 0;
   let inShockwave = false;
+  let sepParity = 0;
+  let stepCount = 0;
   const banished = new Set<string>();
   const choiceQueue: QueueItem[] = [];
   let currentQueueItem: QueueItem | null = null;
@@ -144,8 +145,20 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
 
   // ---- 倍率 ----
   const passiveLevel = (id: PassiveId) => state.passives.find((p) => p.id === id)?.level ?? 0;
+  // 被动倍率缓存（applyOption 时刷新；hurtEnemy 每击调用，不能每次 pow）
+  const mulCache = { amp: 1, haste: 1, range: 1, crit: PLAYER.critChance, critDmg: PLAYER.critDamage, magnet: PLAYER.magnet };
+  function refreshMulCache(): void {
+    mulCache.amp = Math.pow(1.14, passiveLevel('amp')) * shopDamage;
+    mulCache.haste = Math.pow(0.93, passiveLevel('haste')) * (shop.cooldownMul ?? 1);
+    mulCache.range = Math.pow(1.12, passiveLevel('spread'));
+    mulCache.crit = clamp(PLAYER.critChance + 0.07 * passiveLevel('crit') + (shop.critBonus ?? 0), 0, 1);
+    mulCache.critDmg = PLAYER.critDamage + 0.35 * passiveLevel('crit');
+    let r = PLAYER.magnet * Math.pow(1.30, passiveLevel('field')) * shopMagnet;
+    if (characterId === 'gravityPriest') r *= 1.6;
+    mulCache.magnet = r;
+  }
   function damageMul(): number {
-    let m = Math.pow(1.10, passiveLevel('amp')) * shopDamage;
+    let m = mulCache.amp;
     if (state.player.hp < state.player.maxHp * PLAYER.lowHpThreshold) m *= PLAYER.lowHpDamageMul;
     if (characterId === 'berserker') {
       const missing = 1 - state.player.hp / state.player.maxHp;
@@ -153,24 +166,16 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     }
     return m;
   }
-  function cooldownMul(): number {
-    return Math.pow(0.94, passiveLevel('haste')) * (shop.cooldownMul ?? 1);
-  }
-  function rangeMul(): number { return Math.pow(1.12, passiveLevel('spread')); }
-  function critChance(): number {
-    return clamp(PLAYER.critChance + 0.06 * passiveLevel('crit') + (shop.critBonus ?? 0), 0, 1);
-  }
-  function critDamageMul(): number { return PLAYER.critDamage + 0.2 * passiveLevel('crit'); }
+  function cooldownMul(): number { return mulCache.haste; }
+  function rangeMul(): number { return mulCache.range; }
+  function critChance(): number { return mulCache.crit; }
+  function critDamageMul(): number { return mulCache.critDmg; }
   function moveSpeed(): number {
     let s = char.speed * (shop.moveSpeedMul ?? 1);
     if (characterId === 'berserker' && state.player.hp < state.player.maxHp * 0.3) s *= 1.15;
     return s;
   }
-  function magnetRadius(): number {
-    let r = PLAYER.magnet * Math.pow(1.35, passiveLevel('field')) * shopMagnet;
-    if (characterId === 'gravityPriest') r *= 1.6;
-    return r;
-  }
+  function magnetRadius(): number { return mulCache.magnet; }
   function weaponCooldown(w: WeaponState): number {
     const def = WEAPONS[w.id];
     let base = weaponStat(def.cooldown, w.level);
@@ -191,7 +196,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       if (w.id === 'comets') return EVOLVED.comets.damage;
       if (w.id === 'gravity') return EVOLVED.gravity.dps;
     }
-    return weaponStat(WEAPONS[w.id].damage, w.level);
+    const d = WEAPONS[w.id].damage; return lerp(d[0], d[1], Math.pow((Math.min(5, Math.max(1, w.level)) - 1) / 4, 1.25));
   }
   function weaponCount(w: WeaponState): number {
     let n: number;
@@ -239,12 +244,13 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       hp, maxHp: hp, radius: def.radius * (elite ? 1.7 : 1),
       flashUntil: 0, elite, charging: false, shieldAngle: 0, facing: 0, slowUntil: 0,
       damage: def.damage + (elite ? 8 : 0), speed,
-      gemValue: elite ? 30 : def.gem,
+      gemValue: elite ? 15 : def.gem,
       kx: 0, ky: 0, contactCd: 0, bladeHitAt: -9,
       aiT: 0, aiPhase: 0, dirX: 0, dirY: 0, seedPhase: rng() * Math.PI * 2,
       eliteSpawnAt: elite ? state.time : 0, dead: false,
     };
     enemies.push(e);
+    state.runStats.spawnedTotal++;
     return e;
   }
   function pickKind(): EnemyKind {
@@ -264,7 +270,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     for (const [k, w] of weights) { if ((r -= w) < 0) return k; }
     return 'chaser';
   }
-  function spawnBatch(n: number, minR = 460, maxR = 540, angle?: number, kind?: EnemyKind): void {
+  function spawnBatch(n: number, minR = 350, maxR = 430, angle?: number, kind?: EnemyKind): void {
     for (let i = 0; i < n; i++) {
       if (enemies.length >= enemyCap()) return;
       spawnEnemy(kind ?? pickKind(), spawnPos(minR, maxR, angle));
@@ -273,21 +279,24 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
 
   function nearestEnemies(x: number, y: number, n: number, maxDist: number): IEnemy[] {
     const out: IEnemy[] = [];
+    const scores: number[] = [];
     const maxD2 = maxDist * maxDist;
     for (const e of enemies) {
       if (e.dead) continue;
       const d2 = dist2(e.pos.x, e.pos.y, x, y);
       if (d2 > maxD2) continue;
+      // 集火优先：精英/Boss 按折算距离排序，缩短 TTK 方差
+      const sc = d2 * (e.kind === 'boss' ? 0.08 : e.elite ? 0.18 : 1);
       let i = out.length;
-      while (i > 0 && dist2(out[i - 1].pos.x, out[i - 1].pos.y, x, y) > d2) i--;
-      if (i < n) { out.splice(i, 0, e); if (out.length > n) out.pop(); }
+      while (i > 0 && scores[i - 1] > sc) i--;
+      if (i < n) { out.splice(i, 0, e); scores.splice(i, 0, sc); if (out.length > n) { out.pop(); scores.pop(); } }
     }
     return out;
   }
   function densestPoint(radius: number): Vec {
     if (enemies.length === 0) return { ...state.player.pos };
     let best = enemies[0].pos; let bestCount = -1;
-    const step = Math.max(1, Math.floor(enemies.length / 40));
+    const step = Math.max(1, Math.floor(enemies.length / 24));
     for (let i = 0; i < enemies.length; i += step) {
       const c = enemies[i].pos;
       queryBuf.length = 0;
@@ -341,12 +350,19 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     });
   }
 
-  function killEnemy(e: IEnemy, events: SimEvent[]): void {
+  function killEnemy(e: IEnemy, events: SimEvent[], fromShockwave = false): void {
     if (e.dead) return;
     e.dead = true;
+    // 死亡/胜利后冻结计数：结算数字与局内显示一致，不再被残余弹道改写
+    if (state.phase === 'dying' || state.phase === 'dead' || state.phase === 'victory') return;
     state.kills++;
-    state.combo++;
-    state.comboTimer = 5;
+    if (fromShockwave) {
+      // 冲击波击杀不喂连杀：否则冲击波杀得越多、下一发来得越快，击杀速率自爆
+      state.runStats.shockwaveKills++;
+    } else {
+      state.combo++;
+      state.comboTimer = 2;
+    }
     state.runStats.maxCombo = Math.max(state.runStats.maxCombo, state.combo);
     if (state.player.hp < state.player.maxHp * 0.2) state.runStats.lowHpKills++;
     if (state.combo === 10 || state.combo === 25 || state.combo === 50) {
@@ -394,7 +410,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     for (const e of [...enemies]) {
       if (!e.dead && !e.elite && e.kind !== 'boss' &&
         dist2(e.pos.x, e.pos.y, p.x, p.y) <= radius * radius) {
-        killEnemy(e, events);
+        killEnemy(e, events, true);
       }
     }
     inShockwave = false;
@@ -531,6 +547,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
         state.passives.push({ id, level: 1 });
         state.runStats.passivesTaken++;
       }
+      refreshMulCache();
     } else if (opt.kind === 'evolution') {
       const id = opt.id as WeaponId;
       const w = state.weapons.find((x) => x.id === id);
@@ -541,8 +558,8 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
         state.runStats.evolvedWeapons.push(id);
         events.push({ type: 'evolution', weapon: id });
       }
-    } else if (opt.id === 'heal') heal(40);
-    else if (opt.id === 'stardust') bonusStardust += 20;
+    } else if (opt.id === 'heal') heal(32);
+    else if (opt.id === 'stardust') bonusStardust += 12;
     else if (opt.id === 'xpBoost') gainXp(state.player.xpNext * 0.3);
     events.push({ type: 'choiceMade', option: opt });
   }
@@ -565,7 +582,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       events.push({ type: 'chestOpen', pos: { ...chestPos }, reward: 'evolution', weapon: w });
       choiceQueue.unshift({ context: 'chest', rare: false, evolutionWeapon: w });
     } else {
-      heal(30);
+      heal(24);
       events.push({ type: 'chestOpen', pos: { ...chestPos }, reward: 'rare', weapon: '' });
       choiceQueue.unshift({ context: 'chest', rare: true, evolutionWeapon: null });
     }
@@ -597,7 +614,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       const d = Math.hypot(e.pos.x - pos.x, e.pos.y - pos.y);
       if (d <= radius + e.radius) {
         const a = Math.atan2(e.pos.y - pos.y, e.pos.x - pos.x);
-        hurtEnemy(e, baseDamage, source, events, Math.cos(a), Math.sin(a), 120, true, pos);
+        hurtEnemy(e, baseDamage, source, events, Math.cos(a), Math.sin(a), 80, true, pos);
       }
     }
   }
@@ -635,7 +652,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
         break;
       }
       case 'comets': {
-        const targets = nearestEnemies(p.x, p.y, Math.max(count, 3), 640);
+        const targets = nearestEnemies(p.x, p.y, Math.max(count, 3), 470);
         if (targets.length === 0) return false;
         for (let i = 0; i < count; i++) {
           const t = targets[i % targets.length];
@@ -654,13 +671,13 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
           const d = Math.hypot(e.pos.x - p.x, e.pos.y - p.y);
           if (d <= radius + e.radius) {
             const a = Math.atan2(e.pos.y - p.y, e.pos.x - p.x);
-            hurtEnemy(e, dmg, 'nova', events, Math.cos(a), Math.sin(a), 260);
+            hurtEnemy(e, dmg, 'nova', events, Math.cos(a), Math.sin(a), 175);
           }
         }
         break;
       }
       case 'chain': {
-        const first = nearestEnemies(p.x, p.y, 1, 460)[0];
+        const first = nearestEnemies(p.x, p.y, 1, 370)[0];
         if (!first) return false;
         const jumps = count;
         const jumpRange = WEAPONS.chain.range[0];
@@ -760,7 +777,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
         bladePositions.push({ x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r });
       }
     }
-    const knock = w.evolved ? 520 : 300;
+    const knock = w.evolved ? 300 : 170;
     for (const bp of bladePositions) {
       queryBuf.length = 0;
       hash.queryCircle(bp.x, bp.y, 60, queryBuf);
@@ -818,22 +835,29 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   // ---- 敌人 AI ----
   function updateEnemies(dt: number, events: SimEvent[], dying: boolean): void {
     const p = state.player.pos;
-    // 分离力
-    for (const e of enemies) {
-      if (e.dead || e.kind === 'boss') continue;
-      queryBuf.length = 0;
-      hash.queryCircle(e.pos.x, e.pos.y, 72, queryBuf);
-      for (const o of queryBuf) {
-        if (o === e || o.dead) continue;
-        const dx = e.pos.x - o.pos.x; const dy = e.pos.y - o.pos.y;
-        const rr = (e.radius + o.radius) * 1.15;
-        const d2 = dx * dx + dy * dy;
-        if (d2 > rr * rr || d2 === 0) continue;
-        const d = Math.sqrt(d2);
-        const heavy = o.elite || o.kind === 'brute' || o.kind === 'boss';
-        const selfHeavy = e.elite || e.kind === 'brute';
-        const f = (heavy && !selfHeavy ? 1 : selfHeavy && !heavy ? 0.25 : 0.6) * 90 * dt;
-        e.kx += (dx / d) * f * 3; e.ky += (dy / d) * f * 3;
+    // 分离力（成对只算一次、只算玩家附近、隔步执行：性能与观感平衡）
+    sepParity ^= 1;
+    if (sepParity === 0) {
+      const sepDt = dt * 2;
+      for (const e of enemies) {
+        if (e.dead || e.kind === 'boss') continue;
+        if (dist2(e.pos.x, e.pos.y, p.x, p.y) > 750 * 750) continue;
+        queryBuf.length = 0;
+        hash.queryCircle(e.pos.x, e.pos.y, 60, queryBuf);
+        for (const o of queryBuf) {
+          if (o.id <= e.id || o.dead) continue;
+          const dx = e.pos.x - o.pos.x; const dy = e.pos.y - o.pos.y;
+          const rr = (e.radius + o.radius) * 1.15;
+          const d2 = dx * dx + dy * dy;
+          if (d2 > rr * rr || d2 === 0) continue;
+          const d = Math.sqrt(d2);
+          const eHeavy = e.elite || e.kind === 'brute';
+          const oHeavy = o.elite || o.kind === 'brute' || o.kind === 'boss';
+          const fe = (oHeavy && !eHeavy ? 1 : eHeavy && !oHeavy ? 0.25 : 0.6) * 55 * sepDt * 3;
+          const fo = (eHeavy && !oHeavy ? 1 : oHeavy && !eHeavy ? 0.25 : 0.6) * 55 * sepDt * 3;
+          e.kx += (dx / d) * fe; e.ky += (dy / d) * fe;
+          o.kx -= (dx / d) * fo; o.ky -= (dy / d) * fo;
+        }
       }
     }
 
@@ -842,13 +866,15 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       const dx = p.x - e.pos.x; const dy = p.y - e.pos.y;
       const d = Math.max(1, Math.hypot(dx, dy));
       const ux = dx / d; const uy = dy / d;
-      e.facing = Math.atan2(dy, dx);
+      if (((stepCount + e.id) & 3) === 0 || e.kind === 'aegis') e.facing = Math.atan2(dy, dx);
       if (e.kind === 'aegis') e.shieldAngle = e.facing;
-      const slow = state.time < e.slowUntil ? 0.75 : 1;
+      const slow = (state.time < e.slowUntil ? 0.75 : 1) * (0.92 + 0.08 * Math.min(state.time / 240, 1));
       let vx = 0; let vy = 0;
       e.contactCd -= dt;
 
-      switch (e.kind) {
+      if (e.elite && e.kind !== 'charger') {
+        vx = ux * e.speed * slow; vy = uy * e.speed * slow;
+      } else switch (e.kind) {
         case 'skitter': {
           const s = Math.sin(state.time * (Math.PI * 2 / 0.9) + e.seedPhase);
           vx = (ux + -uy * s * 0.85) * e.speed * slow;
@@ -864,7 +890,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
             e.dirX = ux; e.dirY = uy;
             if (e.aiT <= 0) { e.aiPhase = 2; e.aiT = 0.55; e.charging = false; }
           } else { // 冲刺
-            vx = e.dirX * 400; vy = e.dirY * 400;
+            vx = e.dirX * 430; vy = e.dirY * 430;
             if (e.aiT <= 0) { e.aiPhase = 0; e.aiT = 2.2; }
           }
           break;
@@ -878,7 +904,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
             hazards.push({
               id: nextId++, kind: 'acid',
               pos: { x: clamp(p.x, -ARENA, ARENA), y: clamp(p.y, -ARENA, ARENA) },
-              radius: 64, explodeAt: state.time + 0.8, damage: 18,
+              radius: 72, explodeAt: state.time + 0.8, damage: 22,
             });
           }
           break;
@@ -888,8 +914,9 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
           else if (d > 430) { vx = ux * e.speed * slow; vy = uy * e.speed * slow; }
           e.aiT -= dt;
           if (!dying && e.aiT <= 0) {
-            e.aiT = 4;
-            for (let i = 0; i < 4 && enemies.length < enemyCap(); i++) {
+            e.aiT = 5;
+            const summoners = enemies.reduce((n, x) => n + (x.kind === 'summoner' && !x.dead ? 1 : 0), 0);
+            for (let i = 0; i < 3 && summoners <= 3 && enemies.length < enemyCap(); i++) {
               const a = rng() * Math.PI * 2;
               spawnEnemy('small', { x: e.pos.x + Math.cos(a) * 36, y: e.pos.y + Math.sin(a) * 36 });
             }
@@ -897,7 +924,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
           break;
         }
         case 'boss': {
-          const enrage = e.hp < e.maxHp * 0.25 ? 1.3 : 1;
+          const enrage = (e.hp < e.maxHp * 0.25 ? 1.3 : 1) * Math.pow(1.14, bossEnrageStacks());
           if (state.time < bossStunUntil) { vx = 0; vy = 0; }
           else if (bossChargeT > 0) {
             bossChargeT -= dt;
@@ -947,14 +974,21 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       if (!dying && e.contactCd <= 0 &&
         dist2(e.pos.x, e.pos.y, p.x, p.y) <= (e.radius + state.player.radius) ** 2) {
         const cause = (e.kind === 'charger' && e.aiPhase === 2) || e.kind === 'boss' ? 'charge' : 'contact';
-        hurtPlayer(e.damage * contactMulAt(state.time), Math.atan2(-dy, -dx), cause, events);
-        e.contactCd = 0.5;
+        hurtPlayer(e.damage * contactMulAt(state.time) * (e.kind === 'boss' ? Math.pow(1.22, bossEnrageStacks()) : 1), Math.atan2(-dy, -dx), cause, events);
+        e.contactCd = 0.35;
       }
     }
     // 清理死亡
     for (let i = enemies.length - 1; i >= 0; i--) {
       if (enemies[i].dead) enemies.splice(i, 1);
     }
+  }
+
+  // Boss 狂暴计时（调优轮）：降临 50 秒后每 10 秒一层，移速/伤害/技能频率全面上涨，
+  // 放风筝磨不死、贴脸站桩必死，约 11:00 前数学上必分胜负。
+  function bossEnrageStacks(): number {
+    if (!bossSpawned) return 0;
+    return Math.max(0, Math.floor((state.time - bossSpawnTime - 50) / 10));
   }
 
   // ---- Boss 技能 ----
@@ -980,7 +1014,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
           eprojs.push({
             id: nextId++, pos: { x: boss.pos.x, y: boss.pos.y },
             vel: { x: Math.cos(a) * 190, y: Math.sin(a) * 190 },
-            radius: 11, damage: 16, life: 4, dead: false,
+            radius: 11, damage: 16 * Math.pow(1.15, bossEnrageStacks()), life: 4, dead: false,
           });
         }
       }
@@ -995,7 +1029,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
 
     bossSkillT -= dt;
     if (bossSkillT > 0 || bossChargeT > 0) return;
-    bossSkillT = phase === 3 ? 4 : 6;
+    bossSkillT = Math.max(2.2, (phase === 3 ? 4 : 6) - 0.35 * bossEnrageStacks());
     const skills = phase >= 2
       ? ['summon', 'charge', 'barrage', 'collapse']
       : ['summon', 'charge', 'barrage'];
@@ -1005,8 +1039,8 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     events.push({ type: 'bossSkill', skill, pos: { x: boss.pos.x, y: boss.pos.y } });
     const p = state.player.pos;
     if (skill === 'summon') {
-      for (let i = 0; i < 16 && enemies.length < enemyCap(); i++) {
-        const a = (i / 16) * Math.PI * 2;
+      for (let i = 0; i < 12 && enemies.length < enemyCap(); i++) {
+        const a = (i / 12) * Math.PI * 2;
         spawnEnemy(i % 2 === 0 ? 'skitter' : 'charger',
           { x: boss.pos.x + Math.cos(a) * 120, y: boss.pos.y + Math.sin(a) * 120 });
       }
@@ -1036,36 +1070,28 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     const spawnPaused = t >= bossNextAt - 3 && t < bossNextAt && !bossSpawned;
 
     if (!spawnPaused) {
-      spawnT -= dt;
-      if (spawnT <= 0) {
-        const { interval, batch } = spawnRateAt(t);
-        spawnT = interval / diff.spawnMul;
-        spawnBatch(batch);
-      }
-      minAliveT -= dt;
-      if (minAliveT <= 0) {
-        minAliveT = 0.5;
-        state.minAlive = minAliveAt(t);
-        const alive = enemies.filter((e) => !e.dead && e.kind !== 'boss').length;
-        if (alive < state.minAlive) {
-          // 补刷限速：每 0.5 秒最多补半秒的常规刷怪量，防止击杀速率被补刷
-          // 无限喂高（规格击杀速率表的前提是供给有上限）；密度仍向保底线收敛。
-          const { interval, batch } = spawnRateAt(t);
-          const cap = Math.max(8, Math.ceil((batch / interval) * 1.5));
-          spawnBatch(Math.min(state.minAlive - alive, cap, enemyCap() - enemies.length));
-        }
+      // 供给预算制（调优轮）：刷怪速率即击杀速率上限。预算按速率累积，
+      // 只补到保底存活量，预算封顶防囤积爆发；旧版补刷限速公式写错导致供给 3 倍。
+      const rate = spawnRateAt(t) * diff.spawnMul * (bossAlive ? 0.55 : 1);
+      spawnBudget = Math.min(spawnBudget + rate * dt, rate * 2 + 4);
+      state.minAlive = minAliveAt(t);
+      const alive = enemies.length - (bossAlive ? 1 : 0);
+      const deficit = state.minAlive - alive;
+      if (deficit > 0 && spawnBudget >= 1) {
+        const n = Math.min(Math.floor(spawnBudget), deficit, enemyCap() - enemies.length);
+        if (n > 0) { spawnBatch(n); spawnBudget -= n; }
       }
     }
 
     if (!bruteForced && t >= 75) {
       bruteForced = true;
-      spawnEnemy('brute', spawnPos(460, 540));
+      spawnEnemy('brute', spawnPos(400, 470));
     }
 
     // 精英（Boss 战停刷）
     if (!bossAlive && t >= eliteNextAt && t < BOSS_TIME + (meta.endless ? Infinity : 0)) {
       eliteNextAt += diff.eliteInterval;
-      const kinds: EnemyKind[] = (['chaser', 'skitter', 'brute', 'charger', 'splitter', 'spitter', 'aegis', 'summoner'] as EnemyKind[])
+      const kinds: EnemyKind[] = (['chaser', 'skitter', 'brute', 'charger', 'splitter'] as EnemyKind[])
         .filter((k) => t >= ENEMIES[k].mixStart);
       const kind = kinds[Math.floor(rng() * kinds.length)] ?? 'chaser';
       const e = spawnEnemy(kind, spawnPos(320, 380), true);
@@ -1086,26 +1112,26 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       if (kind === 'ring') {
         for (let i = 0; i < param && enemies.length < enemyCap(); i++) {
           const a = (i / param) * Math.PI * 2;
-          spawnEnemy(pickKind(), spawnPos(420, 480, a));
+          spawnEnemy(pickKind(), spawnPos(360, 430, a));
         }
       } else if (kind === 'vacuumOrTide' && gems.length > 120) {
         for (const g of gems) g.vacuum = true;
         events.push({ type: 'vacuumStart', gemCount: gems.length });
       } else {
         // 星潮：param 侧，每侧 24（5:00 后 36）只成排 + 2 冲锋者（3:00 后 +1 召唤者）
-        const perSide = t >= 300 ? 36 : 24;
+        const perSide = t >= 300 ? 20 : 14;
         const baseDir = tideDirection();
         for (let s = 0; s < param; s++) {
           const dir = baseDir + (s * Math.PI * 2) / param;
           for (let i = 0; i < perSide && enemies.length < enemyCap(); i++) {
             const spread = (i / perSide - 0.5) * 1.1;
-            spawnEnemy(pickKind(), spawnPos(400, 460, dir + spread));
+            spawnEnemy(pickKind(), spawnPos(340, 420, dir + spread));
           }
           for (let i = 0; i < 2 && enemies.length < enemyCap(); i++) {
-            spawnEnemy('charger', spawnPos(400, 440, dir + (rng() - 0.5) * 0.6));
+            spawnEnemy('charger', spawnPos(340, 400, dir + (rng() - 0.5) * 0.6));
           }
           if (t >= 180 && enemies.length < enemyCap()) {
-            spawnEnemy('summoner', spawnPos(430, 470, dir));
+            spawnEnemy('summoner', spawnPos(380, 430, dir));
           }
         }
       }
@@ -1185,7 +1211,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
           pr.dead = true;
           break;
         }
-        hurtEnemy(e, pr.damage, pr.weapon, events, Math.cos(a), Math.sin(a), 90, true, pr.pos);
+        hurtEnemy(e, pr.damage, pr.weapon, events, Math.cos(a), Math.sin(a), 55, true, pr.pos);
         if (pr.pierceLeft > 0) pr.pierceLeft--;
         else { pr.dead = true; break; }
       }
@@ -1231,23 +1257,27 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   function updateGems(dt: number, events: SimEvent[]): void {
     const p = state.player;
     const magnet = magnetRadius();
+    const magnet2 = magnet * magnet;
+    const pickupR = PLAYER.pickup + 14;
     for (const g of gems) {
       if (g.dead) continue;
       const dx = p.pos.x - g.pos.x; const dy = p.pos.y - g.pos.y;
-      const d = Math.hypot(dx, dy);
-      if (g.vacuum || d < magnet) {
+      const d2 = dx * dx + dy * dy;
+      if (!g.vacuum && d2 > 1000 * 1000) continue;
+      if (g.vacuum || d2 < magnet2) {
+        const d = Math.sqrt(d2) || 1;
         const speed = g.vacuum ? 980 : 560;
-        if (d > 1) { g.vx = (dx / d) * speed; g.vy = (dy / d) * speed; }
+        g.vx = (dx / d) * speed; g.vy = (dy / d) * speed;
       } else {
         g.vx *= Math.exp(-dt * 6); g.vy *= Math.exp(-dt * 6);
       }
       g.pos.x += g.vx * dt;
       g.pos.y += g.vy * dt;
-      if (d < PLAYER.pickup + 14) {
+      if (d2 < pickupR * pickupR) {
         g.dead = true;
         state.runStats.gemsPicked++;
-        const comboBonus = state.combo >= 150 ? 1.5 : state.combo >= 50 ? 1.25 : 1;
-        const xpGain = g.value * comboBonus * (1 + 0.05 * passiveLevel('field')) * (shop.xpMul ?? 1);
+        const comboBonus = state.combo >= 150 ? 1.2 : state.combo >= 50 ? 1.1 : 1;
+        const xpGain = g.value * comboBonus * (1 + 0.04 * passiveLevel('field')) * (shop.xpMul ?? 1);
         gainXp(xpGain);
         events.push({ type: 'gemPickup', pos: { x: g.pos.x, y: g.pos.y }, value: g.value });
         if (characterId === 'gravityPriest') {
@@ -1289,7 +1319,10 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   function checkProgress(events: SimEvent[], final = false): void {
     const ctx = progressContext();
     const alreadyU = [...(meta.unlockedIds ?? []), ...state.newUnlocks];
+    // 解锁节奏闸（调优轮）：每局最多新解锁 2 条（按链序），其余条件保留到后续局
+    // 重新判定——首局 2–3 条、前 10 局每局至少一条，不再一局解锁半条链。
     for (const id of evaluateUnlocks(meta.lifetime ?? {}, alreadyU, ctx)) {
+      if (state.newUnlocks.length >= 2) break;
       state.newUnlocks.push(id);
       events.push({ type: 'unlockProgress', unlockId: id });
     }
@@ -1304,23 +1337,31 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
 
   function updateStardust(): void {
     const d = state.stardustDetail;
-    d.kills = state.kills / 8;
-    d.survival = state.time / 3;
-    d.elites = state.runStats.elitesKilled * 5;
-    d.boss = bossKills * 150;
-    d.skips = skips * 15;
+    d.kills = state.kills / 24;
+    d.survival = state.time / 6;
+    d.elites = state.runStats.elitesKilled * 6;
+    d.boss = bossKills * 80;
+    d.skips = skips * 10;
     d.bonus = bonusStardust;
     d.total = Math.floor((d.kills + d.survival + d.elites + d.boss + d.skips) * diff.stardustMul) + d.bonus;
     state.stardust = d.total;
   }
 
   function syncViews(): void {
-    state.projectiles = projectiles.map((pr) => ({
-      id: pr.id, kind: pr.kind, pos: pr.pos, vel: pr.vel, radius: pr.radius, angle: pr.angle,
-    }));
-    state.enemyProjectiles = eprojs.map((ep) => ({
-      id: ep.id, pos: ep.pos, vel: ep.vel, radius: ep.radius, damage: ep.damage,
-    }));
+    const pv = state.projectiles;
+    pv.length = projectiles.length;
+    for (let i = 0; i < projectiles.length; i++) {
+      const pr = projectiles[i];
+      if (pv[i]) { pv[i].id = pr.id; pv[i].kind = pr.kind; pv[i].pos = pr.pos; pv[i].vel = pr.vel; pv[i].radius = pr.radius; pv[i].angle = pr.angle; }
+      else pv[i] = { id: pr.id, kind: pr.kind, pos: pr.pos, vel: pr.vel, radius: pr.radius, angle: pr.angle };
+    }
+    const ev = state.enemyProjectiles;
+    ev.length = eprojs.length;
+    for (let i = 0; i < eprojs.length; i++) {
+      const ep = eprojs[i];
+      if (ev[i]) { ev[i].id = ep.id; ev[i].pos = ep.pos; ev[i].vel = ep.vel; ev[i].radius = ep.radius; ev[i].damage = ep.damage; }
+      else ev[i] = { id: ep.id, pos: ep.pos, vel: ep.vel, radius: ep.radius, damage: ep.damage };
+    }
     const s = state.player.stats;
     s.damageMul = damageMul();
     s.cooldownMul = cooldownMul();
@@ -1350,6 +1391,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       state.passives.push({ id: bp.id, level: bp.level });
     }
   }
+  refreshMulCache();
   if (state.time === 0) {
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2 + rng() * 0.3;
@@ -1399,6 +1441,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     }
 
     state.time += dt;
+    stepCount++;
     const p = state.player;
 
     // 玩家移动与冲刺
@@ -1433,7 +1476,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     // 守卫护盾 / 回复
     if (characterId === 'guardian' && !p.shield) {
       shieldT += dt;
-      if (shieldT >= (meta.guardianAwakened ? 12 : 18)) { p.shield = true; shieldT = 0; }
+      if (shieldT >= (meta.guardianAwakened ? 10 : 15)) { p.shield = true; shieldT = 0; }
     }
     if ((shop.regen ?? 0) > 0) heal((shop.regen ?? 0) * dt);
     if (p.hp < p.maxHp * 0.1) {
@@ -1550,7 +1593,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     const p = state.player.pos;
     for (const e of [...enemies]) {
       if (!e.dead && !e.elite && e.kind !== 'boss' &&
-        dist2(e.pos.x, e.pos.y, p.x, p.y) <= 460 * 460) killEnemy(e, events);
+        dist2(e.pos.x, e.pos.y, p.x, p.y) <= 460 * 460) killEnemy(e, events, true);
     }
     inShockwave = false;
     events.push({ type: 'revive', pos: { ...p } });

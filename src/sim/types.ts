@@ -180,6 +180,8 @@ export interface RunStats {
   weaponsUsed: WeaponId[];
   passivesTaken: number;
   deathCause: string;       // contact|bullet|acid|charge|''
+  spawnedTotal: number;     // 本局总刷怪数（计数对账：kills <= spawnedTotal）
+  shockwaveKills: number;   // 冲击波击杀（不计入连杀，防自喂循环）
 }
 
 export interface GameState {

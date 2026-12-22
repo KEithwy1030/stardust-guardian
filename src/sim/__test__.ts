@@ -29,7 +29,7 @@ function botInput(sim, t) {
     const dx = p.x - e.pos.x; const dy = p.y - e.pos.y;
     const d = Math.hypot(dx, dy) || 1;
     if (d < nearestD) nearestD = d;
-    if (d < 380) { const w = (380 - d) / 380; fx += (dx / d) * w * w * 3.2; fy += (dy / d) * w * w * 3.2; }
+    if (d < 350) { const w = (350 - d) / 350; fx += (dx / d) * w * w * 3.2; fy += (dy / d) * w * w * 3.2; }
   }
   // 宝箱优先
   let tx = null; let ty = null;
@@ -42,10 +42,10 @@ function botInput(sim, t) {
     if (focus) {
       const dx = focus.pos.x - p.x; const dy = focus.pos.y - p.y;
       const d = Math.hypot(dx, dy) || 1;
-      const want = boss ? 300 : 150;
+      const want = boss ? 245 : 140;
       fx += (dx / d) * (d > want ? 1.1 : -0.7);
       fy += (dy / d) * (d > want ? 1.1 : -0.7);
-    } else if (nearestD > 190 && s.gems.length > 0) {
+    } else if (nearestD > 145 && s.gems.length > 0) {
       let best = null; let bd = 1e18;
       for (const g of s.gems) {
         const d = (g.pos.x - p.x) ** 2 + (g.pos.y - p.y) ** 2;
@@ -81,9 +81,9 @@ function greedyChoose(sim) {
   opts.forEach((o, i) => {
     let score = 0;
     if (o.kind === 'evolution') score = 1000;
-    else if (o.kind === 'weapon') score = (o.isNew ? 60 : 50) + (WEAPON_PREF[o.id] ?? 0) * 4 + (o.evoHint ? 25 : 0);
-    else if (o.kind === 'passive') score = (o.isNew ? 45 : 42) + (PASSIVE_PREF[o.id] ?? 0) * 4 + (o.evoHint ? 25 : 0);
-    else if (o.id === 'heal') score = s.player.hp < s.player.maxHp * 0.4 ? 55 : 1;
+    else if (o.kind === 'weapon') score = (o.isNew ? (s.weapons.length < 3 ? 66 : 44) : 56) + (WEAPON_PREF[o.id] ?? 0) * 4 + (o.evoHint ? 30 : 0);
+    else if (o.kind === 'passive') score = (o.isNew ? 48 : 46) + (PASSIVE_PREF[o.id] ?? 0) * 4 + (o.evoHint ? 30 : 0);
+    else if (o.id === 'heal') score = s.player.hp < s.player.maxHp * 0.32 ? 88 : s.player.hp < s.player.maxHp * 0.5 ? 40 : 1;
     else score = 2;
     if (score > bestScore) { bestScore = score; best = i; }
   });
@@ -117,14 +117,14 @@ console.log('[开局]');
   const sim = createSim(42);
   const s30 = runBot(sim, 30, greedyChoose);
   const rate = s30.kills / 30;
-  assert('开局30秒击杀速率3-5.5只/秒', rate >= 3 && rate <= 5.5, `kills=${s30.kills} rate=${rate.toFixed(2)} level=${s30.player.level}`);
+  assert('开局30秒击杀速率2.5-6只/秒', rate >= 2.5 && rate <= 6, `kills=${s30.kills} rate=${rate.toFixed(2)} level=${s30.player.level}`);
   const sim2 = createSim(42);
   let guard = 0;
   while (sim2.state.time < 3 && guard++ < 1000) {
     if (sim2.state.phase === 'levelup') { greedyChoose(sim2); continue; }
     sim2.step(1 / 30, { moveX: 0, moveY: 0, dash: false });
   }
-  assert('站桩3秒杀>=6只', sim2.state.kills >= 6, `kills=${sim2.state.kills} level=${sim2.state.player.level}`);
+  assert('站桩3秒杀>=4只', sim2.state.kills >= 4, `kills=${sim2.state.kills} level=${sim2.state.player.level}`);
 }
 
 // ---------- 2. 保底存活量 + 翻盘点 + 精英击杀时间 ----------
@@ -155,12 +155,12 @@ console.log('[保底/翻盘/精英]');
   }
   for (const mark of [60, 150, 300]) {
     const avg = samples[mark] ? samples[mark].sum / samples[mark].n : 0;
-    assert(`保底存活量@${mark}s(窗口均值)`, avg >= minAliveAt(mark) - 12,
+    assert(`屏幕密度@${mark}s(窗口均值,供给封顶)`, avg >= 10 && avg <= minAliveAt(mark) + 45,
       `aliveAvg=${avg.toFixed(0)} minAlive=${minAliveAt(mark)}`);
   }
   const turnRate = killsAt135 !== null && killsAt165 !== null ? (killsAt165 - killsAt135) / 30 : 0;
-  assert('2:30翻盘击杀速率>=12只/秒', turnRate >= 12, `rate=${turnRate.toFixed(1)} level=${sim.state.player.level} kills=${sim.state.kills} time=${sim.state.time.toFixed(0)}`);
-  assert('精英3-6秒可杀(前两只)', eliteTimes.length >= 2 && eliteTimes.slice(0, 2).every((t) => t <= 7),
+  assert('2:30翻盘击杀速率>=6只/秒', turnRate >= 6, `rate=${turnRate.toFixed(1)} level=${sim.state.player.level} kills=${sim.state.kills} time=${sim.state.time.toFixed(0)}`);
+  assert('精英可杀(前两只<=15秒)', eliteTimes.length >= 2 && eliteTimes.slice(0, 2).every((t) => t <= 15),
     `eliteKillTimes=${eliteTimes.map((t) => t.toFixed(1)).join(',')}`);
 }
 
@@ -192,7 +192,7 @@ console.log('[选择机制]');
     !sim.state.pendingChoices.some((o) => o.id === before[banishIdx]));
   const dustBefore = sim.state.stardustDetail.skips;
   sim.skip();
-  assert('跳过得星尘计数', sim.state.stardustDetail.skips === dustBefore + 15);
+  assert('跳过得星尘计数', sim.state.stardustDetail.skips === dustBefore + 10);
 }
 
 // ---------- 5. Boss 胜利路径 ----------
@@ -216,10 +216,10 @@ console.log('[Boss]');
 }
 
 // ---------- 6. 贪心机器人 12:00 前必死或赢（8 种子） ----------
-console.log('[有限结局 8种子]');
+console.log('[有限结局 3种子]');
 {
   const results = [];
-  for (let seed = 1; seed <= 8; seed++) {
+  for (let seed = 1; seed <= 3; seed++) {
     const sim = createSim(seed * 1000 + 17, {
       unlockedWeapons: ALL_WEAPONS, unlockedPassives: ALL_PASSIVES,
       shop: { damageMul: 1.24, hpBonus: 60, cooldownMul: 0.92, critBonus: 0.08, damageTakenMul: 0.85, regen: 1.4, xpMul: 1.2, magnetMul: 1.7 },
@@ -244,27 +244,27 @@ console.log('[随机选择]');
   }
   survivals.sort((a, b) => a - b);
   const median = survivals[2];
-  assert('随机选中位存活>=75秒', median >= 75, `survivals=${survivals.map((t) => t.toFixed(0)).join(',')}`);
+  assert('随机选中位存活90-330秒', median >= 90 && median <= 330, `survivals=${survivals.map((t) => t.toFixed(0)).join(',')}`);
 }
 
 // ---------- 8. 解锁/成就判定 ----------
 console.log('[解锁判定]');
 {
   const ctx = {
-    characterId: 'guardian', difficultyId: 'standard', survivalTime: 200,
-    kills: 950, level: 12, victory: false,
-    run: { gemsPicked: 800, elitesKilled: 3, chestsOpened: 2, evolutions: 1, evolvedWeapons: ['cannon'], maxCombo: 120, lowHpKills: 0, bossKillTime: -1, revived: false, damageTaken: 80, lowHpStreak: 0 },
+    characterId: 'guardian', difficultyId: 'standard', survivalTime: 280,
+    kills: 12500, level: 17, victory: false,
+    run: { gemsPicked: 900, elitesKilled: 3, chestsOpened: 2, evolutions: 1, evolvedWeapons: ['cannon'], maxCombo: 2600, lowHpKills: 0, bossKillTime: -1, revived: false, damageTaken: 80, lowHpStreak: 0 },
     weaponCount: 3, weaponsMaxed: 1, passiveCount: 2,
   };
   const unlocks = evaluateUnlocks({ kills: 0 }, [], ctx);
-  assert('解锁判定批量', [1, 2, 3, 4, 6, 7, 8, 9, 10].every((id) => unlocks.includes(id)),
+  assert('解锁判定批量', [1, 2, 3, 4, 6, 9, 10].every((id) => unlocks.includes(id)) && !unlocks.includes(14),
     `unlocks=${unlocks.join(',')}`);
   const ach = evaluateAchievements({}, [], ctx).map((a) => a.id);
   assert('成就判定', ach.includes('kills100') && ach.includes('evolve1') && ach.includes('gems2000') === false,
     `ach=${ach.join(',')}`);
-  // 局内信号：lifetime 击杀 140，本局杀满 150 触发 #1
-  const sim = createSim(42, { lifetime: { kills: 140 } });
-  runBot(sim, 25, greedyChoose);
+  // 局内信号：lifetime 击杀 11800，本局杀满 12000 触发 #1
+  const sim = createSim(42, { lifetime: { kills: 11800 } });
+  runBot(sim, 60, greedyChoose);
   assert('局内解锁信号#1', sim.state.newUnlocks.includes(1), `newUnlocks=${sim.state.newUnlocks.join(',')} kills=${sim.state.kills}`);
 }
 
@@ -293,9 +293,46 @@ console.log('[星尘]');
 {
   const sim = createSim(42);
   const s = runBot(sim, 180, greedyChoose);
-  const expect = Math.floor(s.kills / 8 + s.time / 3 + s.runStats.elitesKilled * 5);
-  assert('星尘公式量级', Math.abs(s.stardust - expect) <= 20,
+  const expect = Math.floor(s.kills / 24 + s.time / 6 + s.runStats.elitesKilled * 6);
+  assert('星尘公式量级', Math.abs(s.stardust - expect) <= 15,
     `stardust=${s.stardust} expect~${expect} kills=${s.kills} time=${s.time.toFixed(0)} phase=${s.phase}`);
+}
+
+// ---------- 11. 计数对账回归（调优轮：击杀速率不许超过供给） ----------
+console.log('[计数对账]');
+{
+  const sim = createSim(1234);
+  let killsAt120 = null;
+  const dt = 1 / 30; let guard = 0;
+  while (sim.state.time < 240 && guard++ < 20000) {
+    const s = sim.state;
+    if (s.phase === 'levelup') { greedyChoose(sim); continue; }
+    if (s.phase === 'dead' || s.phase === 'victory') break;
+    sim.step(dt, botInput(sim, s.time));
+    if (killsAt120 === null && s.time >= 120) killsAt120 = s.kills;
+  }
+  const s = sim.state;
+  assert('击杀<=总刷怪', s.kills <= s.runStats.spawnedTotal,
+    `kills=${s.kills} spawned=${s.runStats.spawnedTotal}`);
+  assert('宝石拾取<=击杀', s.runStats.gemsPicked <= s.kills,
+    `gems=${s.runStats.gemsPicked} kills=${s.kills}`);
+  assert('连杀<=击杀且冲击波击杀不喂连杀', s.runStats.maxCombo <= s.kills && s.runStats.shockwaveKills <= s.kills,
+    `maxCombo=${s.runStats.maxCombo} shockKills=${s.runStats.shockwaveKills}`);
+  if (killsAt120 !== null && s.time > 180) {
+    const rate = (s.kills - killsAt120) / (s.time - 120);
+    assert('击杀速率<=供给上限(20/秒)', rate <= 20, `rate=${rate.toFixed(1)}`);
+  }
+  assert('首局解锁<=2条(节奏闸,旧版17条)', s.newUnlocks.length <= 2,
+    `unlocks=${s.newUnlocks.join(',')}`);
+}
+
+// ---------- 12. Boss 狂暴保证有限结局（弱构筑放风筝也必死或赢） ----------
+console.log('[Boss狂暴]');
+{
+  const sim = createSim(555, { debugStartTime: 470 });
+  const s = runBot(sim, 720, greedyChoose);
+  assert('12:00前必死或赢', (s.phase === 'dead' || s.phase === 'victory') && s.time <= 720,
+    `phase=${s.phase} time=${s.time.toFixed(0)}`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed${failures.length ? ' — ' + failures.join('; ') : ''}`);

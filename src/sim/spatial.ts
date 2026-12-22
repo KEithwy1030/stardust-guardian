@@ -5,6 +5,7 @@ import type { Vec } from './types';
 export class SpatialHash<T extends { pos: Vec }> {
   private cellSize: number;
   private cells: Map<number, T[]>;
+  private usedKeys: number[] = [];
 
   constructor(cellSize: number) {
     this.cellSize = cellSize;
@@ -12,7 +13,12 @@ export class SpatialHash<T extends { pos: Vec }> {
   }
 
   clear(): void {
-    for (const arr of this.cells.values()) arr.length = 0;
+    // 只清本轮用过的格子（全图 Map 遍历是模拟层最大热点）
+    for (const k of this.usedKeys) {
+      const arr = this.cells.get(k);
+      if (arr) arr.length = 0;
+    }
+    this.usedKeys.length = 0;
   }
 
   insert(item: T): void {
@@ -24,6 +30,7 @@ export class SpatialHash<T extends { pos: Vec }> {
       arr = [];
       this.cells.set(k, arr);
     }
+    if (arr.length === 0) this.usedKeys.push(k);
     arr.push(item);
   }
 

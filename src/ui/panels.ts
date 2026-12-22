@@ -200,7 +200,8 @@ export class Panels {
       return `<button class="char-card${selected ? ' selected' : ''}${unlocked ? '' : ' locked'}"
         data-char="${c.id}" ${unlocked ? '' : 'disabled'} style="--slot:${c.color}">
         <div class="char-art">
-          <img src="assets/${c.sprite}.png" alt="" onerror="this.remove()">
+          <img src="assets/${c.sprite}.png" alt="" onerror="this.remove()"
+            style="height:100%;aspect-ratio:1/1;object-fit:cover;object-position:0% 50%${unlocked ? '' : ';filter:brightness(0.14) saturate(0.35)'}">
           <span class="char-fallback">${unlocked ? c.name.slice(0, 1) : '?'}</span>
         </div>
         <div class="char-name">${unlocked ? c.name : '？？？'}</div>
@@ -346,7 +347,7 @@ export class Panels {
     const weaknessUnlocked = hasUnlock(profile, 25);
     const enemyPages = ENEMY_CODEX.map(
       (e) => `<div class="codex-card small" style="--slot:${e.color}">
-        <div class="codex-icon"><img src="assets/${e.sprite}.png" alt="" onerror="this.remove()"><span>${e.name.slice(0, 1)}</span></div>
+        <div class="codex-icon"><img src="assets/${e.sprite}.png" alt="" onerror="this.remove()" style="object-fit:cover;object-position:0% 50%"><span>${e.name.slice(0, 1)}</span></div>
         <div class="codex-name">${e.name}</div>
         <div class="codex-desc">${e.desc}</div>
         ${weaknessUnlocked ? `<div class="codex-clue">弱点：${e.weakness}</div>` : ''}

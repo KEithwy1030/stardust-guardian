@@ -60,8 +60,8 @@ function passiveOption(ctx: ChoiceContext, id: PassiveId, owned: PassiveState | 
 }
 
 const FILLERS: ChoiceOption[] = [
-  { kind: 'filler', id: 'heal', title: '星尘补给', desc: '回复 40 血', level: 0, nextLevel: 0, isNew: false, rarity: 'common', evoHint: false },
-  { kind: 'filler', id: 'stardust', title: '星尘袋', desc: '+20 星尘', level: 0, nextLevel: 0, isNew: false, rarity: 'common', evoHint: false },
+  { kind: 'filler', id: 'heal', title: '星尘补给', desc: '回复 32 血', level: 0, nextLevel: 0, isNew: false, rarity: 'common', evoHint: false },
+  { kind: 'filler', id: 'stardust', title: '星尘袋', desc: '+12 星尘', level: 0, nextLevel: 0, isNew: false, rarity: 'common', evoHint: false },
   { kind: 'filler', id: 'xpBoost', title: '顿悟', desc: '经验 +30% 本级', level: 0, nextLevel: 0, isNew: false, rarity: 'common', evoHint: false },
 ];
 

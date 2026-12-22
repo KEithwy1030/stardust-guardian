@@ -20,24 +20,40 @@ REPO = "stardust-guardian"
 
 
 def call(method, path, payload=None, ok_codes=()):
+    import http.client
+    import time
+
     url = BASE + path
     data = json.dumps(payload).encode() if payload is not None else None
-    req = urllib.request.Request(url, data=data, method=method.upper())
-    req.add_header("Accept", "application/vnd.github+json")
-    req.add_header("X-GitHub-Api-Version", "2022-11-28")
-    if data:
-        req.add_header("Content-Type", "application/json")
-    add_surrogate_to_request(req, CRED, allowed_hosts=HOSTS)
-    try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            if resp.status == 204:
-                return {"ok": True, "status": 204}
-            return read_json_response(resp)
-    except urllib.error.HTTPError as e:
-        if e.code in ok_codes:
-            return {"ok": False, "status": e.code}
-        body = e.read().decode("utf-8", "replace")[:500]
-        raise SystemExit(f"error: {method} {path} HTTP {e.code}: {body}")
+    last_err = None
+    for attempt in range(4):
+        req = urllib.request.Request(url, data=data, method=method.upper())
+        req.add_header("Accept", "application/vnd.github+json")
+        req.add_header("X-GitHub-Api-Version", "2022-11-28")
+        if data:
+            req.add_header("Content-Type", "application/json")
+        add_surrogate_to_request(req, CRED, allowed_hosts=HOSTS)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                if resp.status == 204:
+                    return {"ok": True, "status": 204}
+                return read_json_response(resp)
+        except urllib.error.HTTPError as e:
+            if e.code in ok_codes:
+                return {"ok": False, "status": e.code}
+            if e.code >= 500 and attempt < 3:
+                last_err = e
+                time.sleep(2 * (attempt + 1))
+                continue
+            body = e.read().decode("utf-8", "replace")[:500]
+            raise SystemExit(f"error: {method} {path} HTTP {e.code}: {body}")
+        except (http.client.RemoteDisconnected, urllib.error.URLError, TimeoutError) as e:
+            last_err = e
+            if attempt < 3:
+                time.sleep(2 * (attempt + 1))
+                continue
+            raise SystemExit(f"error: {method} {path} network: {e}")
+    raise SystemExit(f"error: {method} {path} retries exhausted: {last_err}")
 
 
 def collect(base, skip_dirs=(), skip_files=()):

@@ -1,0 +1,6524 @@
+{
+ "errors": [],
+ "failed": [],
+ "runs": [
+  {
+   "run": 2,
+   "samples": [
+    {
+     "t": 35.1,
+     "kills": 219,
+     "kill_rate": null,
+     "hp": 72,
+     "lv": 6,
+     "enemies": 25,
+     "combo": 219,
+     "weapons": [
+      "comets:1",
+      "gravity:1",
+      "nova:1",
+      "meteor:2"
+     ],
+     "passives": [
+      "spread:1"
+     ],
+     "hit": {
+      "n": 244,
+      "median": 4,
+      "p90": 26,
+      "max": 110
+     },
+     "crits": 3,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 50,
+     "kills": 453,
+     "kill_rate": 15.7,
+     "hp": 72,
+     "lv": 8,
+     "enemies": 28,
+     "combo": 453,
+     "weapons": [
+      "comets:1",
+      "gravity:3",
+      "nova:1",
+      "meteor:2"
+     ],
+     "passives": [
+      "spread:1"
+     ],
+     "hit": {
+      "n": 364,
+      "median": 9,
+      "p90": 110,
+      "max": 220
+     },
+     "crits": 8,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 65,
+     "kills": 728,
+     "kill_rate": 18.3,
+     "hp": 72,
+     "lv": 11,
+     "enemies": 30,
+     "combo": 728,
+     "weapons": [
+      "comets:2",
+      "gravity:4",
+      "nova:1",
+      "meteor:3"
+     ],
+     "passives": [
+      "spread:1"
+     ],
+     "hit": {
+      "n": 363,
+      "median": 11,
+      "p90": 110,
+      "max": 220
+     },
+     "crits": 8,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 79.9,
+     "kills": 1082,
+     "kill_rate": 23.8,
+     "hp": 82,
+     "lv": 13,
+     "enemies": 40,
+     "combo": 1082,
+     "weapons": [
+      "comets:2",
+      "gravity:5",
+      "nova:1",
+      "meteor:3"
+     ],
+     "passives": [
+      "spread:1",
+      "haste:1",
+      "field:1"
+     ],
+     "hit": {
+      "n": 486,
+      "median": 13,
+      "p90": 150,
+      "max": 300
+     },
+     "crits": 11,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 94.8,
+     "kills": 1485,
+     "kill_rate": 27.0,
+     "hp": 82,
+     "lv": 18,
+     "enemies": 41,
+     "combo": 1485,
+     "weapons": [
+      "comets:4",
+      "gravity:5",
+      "nova:1",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:1",
+      "haste:1",
+      "field:2"
+     ],
+     "hit": {
+      "n": 595,
+      "median": 13,
+      "p90": 150,
+      "max": 380
+     },
+     "crits": 10,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 109.8,
+     "kills": 2043,
+     "kill_rate": 37.2,
+     "hp": 82,
+     "lv": 19,
+     "enemies": 26,
+     "combo": 2043,
+     "weapons": [
+      "comets:4",
+      "gravity:5",
+      "nova:1",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:2",
+      "haste:1",
+      "field:2"
+     ],
+     "hit": {
+      "n": 690,
+      "median": 61,
+      "p90": 230,
+      "max": 460
+     },
+     "crits": 17,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 124.8,
+     "kills": 2641,
+     "kill_rate": 39.9,
+     "hp": 82,
+     "lv": 21,
+     "enemies": 47,
+     "combo": 2641,
+     "weapons": [
+      "comets:5",
+      "gravity:5*",
+      "nova:1",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:3",
+      "haste:1",
+      "field:2"
+     ],
+     "hit": {
+      "n": 931,
+      "median": 26,
+      "p90": 230,
+      "max": 460
+     },
+     "crits": 35,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 139.7,
+     "kills": 3454,
+     "kill_rate": 54.6,
+     "hp": 82,
+     "lv": 24,
+     "enemies": 26,
+     "combo": 3454,
+     "weapons": [
+      "comets:5",
+      "gravity:5*",
+      "nova:1",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:4",
+      "haste:1",
+      "field:4"
+     ],
+     "hit": {
+      "n": 996,
+      "median": 74,
+      "p90": 230,
+      "max": 460
+     },
+     "crits": 33,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 154.7,
+     "kills": 4415,
+     "kill_rate": 64.1,
+     "hp": 82,
+     "lv": 29,
+     "enemies": 36,
+     "combo": 4415,
+     "weapons": [
+      "comets:5",
+      "gravity:5*",
+      "nova:1",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:1",
+      "field:5",
+      "amp:3"
+     ],
+     "hit": {
+      "n": 1208,
+      "median": 26,
+      "p90": 253,
+      "max": 557
+     },
+     "crits": 21,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 169.6,
+     "kills": 5544,
+     "kill_rate": 75.8,
+     "hp": 82,
+     "lv": 34,
+     "enemies": 13,
+     "combo": 5544,
+     "weapons": [
+      "comets:5",
+      "gravity:5*",
+      "nova:1",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:4",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 1308,
+      "median": 34,
+      "p90": 337,
+      "max": 741
+     },
+     "crits": 16,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 184.5,
+     "kills": 6802,
+     "kill_rate": 84.4,
+     "hp": 82,
+     "lv": 37,
+     "enemies": 35,
+     "combo": 6802,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:3",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 1510,
+      "median": 34,
+      "p90": 370,
+      "max": 741
+     },
+     "crits": 32,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 199.4,
+     "kills": 8370,
+     "kill_rate": 105.2,
+     "hp": 82,
+     "lv": 41,
+     "enemies": 22,
+     "combo": 8370,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 1916,
+      "median": 72,
+      "p90": 177,
+      "max": 741
+     },
+     "crits": 44,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 214.4,
+     "kills": 10159,
+     "kill_rate": 119.3,
+     "hp": 82,
+     "lv": 44,
+     "enemies": 15,
+     "combo": 10159,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 2050,
+      "median": 72,
+      "p90": 177,
+      "max": 741
+     },
+     "crits": 59,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 229.3,
+     "kills": 12081,
+     "kill_rate": 129.0,
+     "hp": 82,
+     "lv": 48,
+     "enemies": 34,
+     "combo": 12081,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 2168,
+      "median": 72,
+      "p90": 370,
+      "max": 741
+     },
+     "crits": 66,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 244.3,
+     "kills": 14292,
+     "kill_rate": 147.4,
+     "hp": 82,
+     "lv": 51,
+     "enemies": 12,
+     "combo": 14292,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 2488,
+      "median": 142,
+      "p90": 354,
+      "max": 741
+     },
+     "crits": 65,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 259.2,
+     "kills": 16570,
+     "kill_rate": 152.9,
+     "hp": 82,
+     "lv": 55,
+     "enemies": 7,
+     "combo": 16570,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 2542,
+      "median": 177,
+      "p90": 193,
+      "max": 741
+     },
+     "crits": 80,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 274.1,
+     "kills": 19111,
+     "kill_rate": 170.5,
+     "hp": 82,
+     "lv": 58,
+     "enemies": 11,
+     "combo": 19111,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 2834,
+      "median": 177,
+      "p90": 370,
+      "max": 741
+     },
+     "crits": 105,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 289.1,
+     "kills": 21927,
+     "kill_rate": 187.7,
+     "hp": 82,
+     "lv": 62,
+     "enemies": 33,
+     "combo": 21927,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 3228,
+      "median": 177,
+      "p90": 354,
+      "max": 741
+     },
+     "crits": 115,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 304,
+     "kills": 24875,
+     "kill_rate": 197.9,
+     "hp": 82,
+     "lv": 65,
+     "enemies": 64,
+     "combo": 24875,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 3443,
+      "median": 177,
+      "p90": 370,
+      "max": 741
+     },
+     "crits": 118,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 318.9,
+     "kills": 28122,
+     "kill_rate": 217.9,
+     "hp": 82,
+     "lv": 69,
+     "enemies": 57,
+     "combo": 28122,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 3457,
+      "median": 177,
+      "p90": 354,
+      "max": 741
+     },
+     "crits": 112,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 333.9,
+     "kills": 31581,
+     "kill_rate": 230.6,
+     "hp": 82,
+     "lv": 72,
+     "enemies": 61,
+     "combo": 31581,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 3668,
+      "median": 177,
+      "p90": 370,
+      "max": 741
+     },
+     "crits": 128,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 348.8,
+     "kills": 35447,
+     "kill_rate": 259.5,
+     "hp": 82,
+     "lv": 75,
+     "enemies": 77,
+     "combo": 35447,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 4086,
+      "median": 177,
+      "p90": 354,
+      "max": 741
+     },
+     "crits": 154,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 363.8,
+     "kills": 39489,
+     "kill_rate": 269.5,
+     "hp": 82,
+     "lv": 78,
+     "enemies": 158,
+     "combo": 39489,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 4297,
+      "median": 177,
+      "p90": 193,
+      "max": 741
+     },
+     "crits": 127,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 378.7,
+     "kills": 44040,
+     "kill_rate": 305.4,
+     "hp": 82,
+     "lv": 82,
+     "enemies": 13,
+     "combo": 44040,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 4281,
+      "median": 177,
+      "p90": 370,
+      "max": 741
+     },
+     "crits": 145,
+     "hurts": 1,
+     "hurtDmg": 18,
+     "boss": null
+    },
+    {
+     "t": 393.6,
+     "kills": 48453,
+     "kill_rate": 296.2,
+     "hp": 82,
+     "lv": 85,
+     "enemies": 15,
+     "combo": 48453,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 4733,
+      "median": 177,
+      "p90": 193,
+      "max": 741
+     },
+     "crits": 176,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 408.6,
+     "kills": 53171,
+     "kill_rate": 314.5,
+     "hp": 82,
+     "lv": 88,
+     "enemies": 88,
+     "combo": 53171,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 4767,
+      "median": 177,
+      "p90": 354,
+      "max": 741
+     },
+     "crits": 150,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 423.5,
+     "kills": 58145,
+     "kill_rate": 333.8,
+     "hp": 82,
+     "lv": 91,
+     "enemies": 117,
+     "combo": 58145,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 5218,
+      "median": 177,
+      "p90": 354,
+      "max": 741
+     },
+     "crits": 187,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 438.5,
+     "kills": 63353,
+     "kill_rate": 347.2,
+     "hp": 82,
+     "lv": 94,
+     "enemies": 37,
+     "combo": 63353,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 5590,
+      "median": 177,
+      "p90": 370,
+      "max": 741
+     },
+     "crits": 170,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 453.4,
+     "kills": 68485,
+     "kill_rate": 344.4,
+     "hp": 82,
+     "lv": 97,
+     "enemies": 101,
+     "combo": 68485,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 5862,
+      "median": 177,
+      "p90": 193,
+      "max": 741
+     },
+     "crits": 174,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 468.4,
+     "kills": 73988,
+     "kill_rate": 366.9,
+     "hp": 82,
+     "lv": 100,
+     "enemies": 123,
+     "combo": 73988,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 6528,
+      "median": 177,
+      "p90": 370,
+      "max": 741
+     },
+     "crits": 199,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 483.3,
+     "kills": 78230,
+     "kill_rate": 284.7,
+     "hp": 64,
+     "lv": 102,
+     "enemies": 126,
+     "combo": 78230,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 5119,
+      "median": 177,
+      "p90": 370,
+      "max": 741
+     },
+     "crits": 159,
+     "hurts": 1,
+     "hurtDmg": 18,
+     "boss": {
+      "hp": 47131,
+      "max": 62000,
+      "phase": 1
+     }
+    },
+    {
+     "t": 485.1,
+     "kills": 78949,
+     "kill_rate": 399.4,
+     "hp": 0,
+     "lv": 102,
+     "enemies": 183,
+     "combo": 78949,
+     "weapons": [
+      "comets:5*",
+      "gravity:5*",
+      "nova:5*",
+      "meteor:5"
+     ],
+     "passives": [
+      "spread:5",
+      "haste:5",
+      "field:5",
+      "amp:5"
+     ],
+     "hit": {
+      "n": 573,
+      "median": 177,
+      "p90": 370,
+      "max": 741
+     },
+     "crits": 15,
+     "hurts": 7,
+     "hurtDmg": 126,
+     "boss": {
+      "hp": 39051,
+      "max": 62000,
+      "phase": 1
+     }
+    }
+   ],
+   "choices_made": [
+    {
+     "t": 3.7,
+     "ctx": "levelup",
+     "real": true,
+     "opts": [
+      "新星脉冲",
+      "引力井",
+      "环绕星刃"
+     ],
+     "picked": "引力井"
+    },
+    {
+     "t": 12.7,
+     "ctx": "levelup",
+     "real": true,
+     "opts": [
+      "环绕星刃",
+      "连锁闪电",
+      "新星脉冲"
+     ],
+     "picked": "新星脉冲"
+    },
+    {
+     "t": 21.2,
+     "ctx": "levelup",
+     "opts": [
+      "分裂棱镜",
+      "引力井",
+      "陨星雨"
+     ],
+     "picked": "陨星雨"
+    },
+    {
+     "t": 29.7,
+     "ctx": "levelup",
+     "opts": [
+      "陨星雨",
+      "增幅镜片",
+      "急速星核"
+     ],
+     "picked": "陨星雨"
+    },
+    {
+     "t": 33.1,
+     "ctx": "levelup",
+     "opts": [
+      "致命星辉",
+      "增幅镜片",
+      "扩散透镜"
+     ],
+     "picked": "扩散透镜"
+    },
+    {
+     "t": 38.2,
+     "ctx": "levelup",
+     "opts": [
+      "扩散透镜",
+      "追踪彗星",
+      "引力井"
+     ],
+     "picked": "引力井"
+    },
+    {
+     "t": 42.6,
+     "ctx": "levelup",
+     "opts": [
+      "增幅镜片",
+      "引力场",
+      "引力井"
+     ],
+     "picked": "引力井"
+    },
+    {
+     "t": 52.5,
+     "ctx": "levelup",
+     "opts": [
+      "追踪彗星",
+      "新星脉冲",
+      "扩散透镜"
+     ],
+     "picked": "追踪彗星"
+    },
+    {
+     "t": 59.7,
+     "ctx": "levelup",
+     "opts": [
+      "引力场",
+      "引力井",
+      "致命星辉"
+     ],
+     "picked": "引力井"
+    },
+    {
+     "t": 64.4,
+     "ctx": "levelup",
+     "opts": [
+      "陨星雨",
+      "追踪彗星",
+      "引力场"
+     ],
+     "picked": "陨星雨"
+    },
+    {
+     "t": 66.2,
+     "ctx": "chest",
+     "opts": [
+      "引力井",
+      "致命星辉",
+      "扩散透镜"
+     ],
+     "picked": "引力井"
+    },
+    {
+     "t": 67.7,
+     "ctx": "levelup",
+     "opts": [
+      "急速星核",
+      "新星脉冲",
+      "增幅镜片"
+     ],
+     "picked": "急速星核"
+    },
+    {
+     "t": 74.6,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "引力场",
+      "急速星核"
+     ],
+     "picked": "引力场"
+    },
+    {
+     "t": 86.1,
+     "ctx": "levelup",
+     "opts": [
+      "增幅镜片",
+      "引力场",
+      "追踪彗星"
+     ],
+     "picked": "追踪彗星"
+    },
+    {
+     "t": 90.3,
+     "ctx": "levelup",
+     "opts": [
+      "陨星雨",
+      "急速星核",
+      "新星脉冲"
+     ],
+     "picked": "陨星雨"
+    },
+    {
+     "t": 90.5,
+     "ctx": "levelup",
+     "opts": [
+      "追踪彗星",
+      "扩散透镜",
+      "致命星辉"
+     ],
+     "picked": "追踪彗星"
+    },
+    {
+     "t": 90.7,
+     "ctx": "levelup",
+     "opts": [
+      "引力场",
+      "扩散透镜",
+      "增幅镜片"
+     ],
+     "picked": "引力场"
+    },
+    {
+     "t": 91.1,
+     "ctx": "levelup",
+     "opts": [
+      "增幅镜片",
+      "陨星雨",
+      "新星脉冲"
+     ],
+     "picked": "陨星雨"
+    },
+    {
+     "t": 100.6,
+     "ctx": "levelup",
+     "opts": [
+      "致命星辉",
+      "扩散透镜",
+      "急速星核"
+     ],
+     "picked": "扩散透镜"
+    },
+    {
+     "t": 115.4,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "扩散透镜",
+      "增幅镜片"
+     ],
+     "picked": "扩散透镜"
+    },
+    {
+     "t": 124.2,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "急速星核",
+      "追踪彗星"
+     ],
+     "picked": "追踪彗星"
+    },
+    {
+     "t": 124.5,
+     "ctx": "chest",
+     "opts": [
+      "事件视界"
+     ],
+     "picked": "事件视界"
+    },
+    {
+     "t": 130.4,
+     "ctx": "levelup",
+     "opts": [
+      "致命星辉",
+      "扩散透镜",
+      "急速星核"
+     ],
+     "picked": "扩散透镜"
+    },
+    {
+     "t": 136.4,
+     "ctx": "levelup",
+     "opts": [
+      "引力场",
+      "致命星辉",
+      "新星脉冲"
+     ],
+     "picked": "引力场"
+    },
+    {
+     "t": 139.7,
+     "ctx": "levelup",
+     "opts": [
+      "致命星辉",
+      "引力场",
+      "新星脉冲"
+     ],
+     "picked": "引力场"
+    },
+    {
+     "t": 143.4,
+     "ctx": "levelup",
+     "opts": [
+      "急速星核",
+      "扩散透镜",
+      "引力场"
+     ],
+     "picked": "引力场"
+    },
+    {
+     "t": 145.7,
+     "ctx": "levelup",
+     "opts": [
+      "急速星核",
+      "致命星辉",
+      "增幅镜片"
+     ],
+     "picked": "增幅镜片"
+    },
+    {
+     "t": 148.7,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "增幅镜片",
+      "急速星核"
+     ],
+     "picked": "增幅镜片"
+    },
+    {
+     "t": 151.5,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "扩散透镜",
+      "急速星核"
+     ],
+     "picked": "扩散透镜"
+    },
+    {
+     "t": 154,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "增幅镜片",
+      "急速星核"
+     ],
+     "picked": "增幅镜片"
+    },
+    {
+     "t": 156.6,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "急速星核",
+      "增幅镜片"
+     ],
+     "picked": "增幅镜片"
+    },
+    {
+     "t": 159.5,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "增幅镜片",
+      "急速星核"
+     ],
+     "picked": "增幅镜片"
+    },
+    {
+     "t": 161.7,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "星尘补给",
+      "急速星核"
+     ],
+     "picked": "急速星核"
+    },
+    {
+     "t": 164.3,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "星尘补给",
+      "急速星核"
+     ],
+     "picked": "急速星核"
+    },
+    {
+     "t": 168.6,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "急速星核",
+      "星尘补给"
+     ],
+     "picked": "急速星核"
+    },
+    {
+     "t": 173.3,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "新星脉冲",
+      "急速星核"
+     ],
+     "picked": "急速星核"
+    },
+    {
+     "t": 177.5,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "新星脉冲",
+      "星尘袋"
+     ],
+     "picked": "新星脉冲"
+    },
+    {
+     "t": 181.7,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "星尘袋",
+      "星尘补给"
+     ],
+     "picked": "新星脉冲"
+    },
+    {
+     "t": 182.1,
+     "ctx": "chest",
+     "opts": [
+      "彗星风暴"
+     ],
+     "picked": "彗星风暴"
+    },
+    {
+     "t": 185.9,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "新星脉冲",
+      "星尘袋"
+     ],
+     "picked": "新星脉冲"
+    },
+    {
+     "t": 189.9,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "星尘袋",
+      "星尘补给"
+     ],
+     "picked": "新星脉冲"
+    },
+    {
+     "t": 194.5,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "顿悟",
+      "星尘袋"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 198.2,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 202.1,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "顿悟",
+      "星尘袋"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 206.4,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "星尘袋",
+      "顿悟"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 210.9,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "星尘袋",
+      "顿悟"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 215.2,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 219.6,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 224.3,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "顿悟",
+      "星尘袋"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 228.6,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "顿悟",
+      "星尘袋"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 233,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 237.6,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "星尘补给",
+      "顿悟"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 241.4,
+     "ctx": "chest",
+     "opts": [
+      "恒星心跳"
+     ],
+     "picked": "恒星心跳"
+    },
+    {
+     "t": 242,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘补给",
+      "星尘袋"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 245.1,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘补给",
+      "星尘袋"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 248.8,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "顿悟",
+      "星尘袋"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 253.6,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "星尘补给",
+      "顿悟"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 258.4,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "星尘袋",
+      "顿悟"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 263.2,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "星尘补给",
+      "顿悟"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 268,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 272.8,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘补给",
+      "星尘袋"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 276.1,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 280.6,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘补给",
+      "星尘袋"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 284.1,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "星尘补给",
+      "顿悟"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 289.1,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘补给",
+      "星尘袋"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 292.5,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "星尘袋",
+      "顿悟"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 297.1,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "星尘袋",
+      "顿悟"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 301.8,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "顿悟",
+      "星尘袋"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 303.1,
+     "ctx": "chest",
+     "opts": [
+      "星尘袋",
+      "星尘补给",
+      "顿悟"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 306.7,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘袋",
+      "星尘补给"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 310.3,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘袋",
+      "星尘补给"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 313.9,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 318.4,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "星尘补给",
+      "顿悟"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 323.5,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 328.6,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "星尘袋",
+      "顿悟"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 333.5,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "星尘袋",
+      "顿悟"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 338.5,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 343.4,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "顿悟",
+      "星尘袋"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 348.3,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘补给",
+      "星尘袋"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 351.4,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘袋",
+      "星尘补给"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 355,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 359.9,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "顿悟",
+      "星尘袋"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 365.2,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘补给",
+      "星尘袋"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 367.5,
+     "ctx": "chest",
+     "opts": [
+      "星尘袋",
+      "星尘补给",
+      "顿悟"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 368.6,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "星尘补给",
+      "顿悟"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 374.1,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "星尘补给",
+      "顿悟"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 378.3,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘袋",
+      "星尘补给"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 382.3,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "顿悟",
+      "星尘袋"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 387.9,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘袋",
+      "星尘补给"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 391.8,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "星尘补给",
+      "顿悟"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 397,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 402.3,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 408.3,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "星尘袋",
+      "顿悟"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 413.5,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘补给",
+      "星尘袋"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 417.1,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘袋",
+      "星尘补给"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 421.5,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘袋",
+      "星尘补给"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 425.4,
+     "ctx": "chest",
+     "opts": [
+      "星尘补给",
+      "顿悟",
+      "星尘袋"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 425.4,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 431.2,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "顿悟",
+      "星尘袋"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 436.8,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘补给",
+      "星尘袋"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 441,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "星尘袋",
+      "顿悟"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 447.5,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘袋",
+      "星尘补给"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 451.8,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "星尘袋",
+      "顿悟"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 457.5,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘补给",
+      "星尘袋"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 461.7,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "星尘袋",
+      "顿悟"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 468.1,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "星尘袋",
+      "顿悟"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 474.7,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘补给",
+      "星尘袋"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 482.4,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "顿悟",
+      "星尘袋"
+     ],
+     "picked": "星尘补给"
+    }
+   ],
+   "shots": [
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2-qa/run2-10s.jpg",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2-qa/run2-150s.jpg",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2-qa/run2-300s.jpg",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2-qa/run2-boss.jpg",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2-qa/run2-settlement.jpg"
+   ],
+   "events": [
+    {
+     "t": 37.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 53,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 60,
+     "type": "eliteSpawn",
+     "kind": "chaser"
+    },
+    {
+     "t": 64.5,
+     "type": "eliteKill",
+     "kind": "chaser"
+    },
+    {
+     "t": 64.5,
+     "type": "chest",
+     "kind": ""
+    },
+    {
+     "t": 65.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 66.2,
+     "type": "chestOpen",
+     "kind": "rare"
+    },
+    {
+     "t": 76.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 87.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 90,
+     "type": "vacuumStart",
+     "kind": ""
+    },
+    {
+     "t": 95.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 102.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 109.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 115.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 120,
+     "type": "eliteSpawn",
+     "kind": "brute"
+    },
+    {
+     "t": 121.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 122.8,
+     "type": "eliteKill",
+     "kind": "brute"
+    },
+    {
+     "t": 122.8,
+     "type": "chest",
+     "kind": ""
+    },
+    {
+     "t": 124.5,
+     "type": "chestOpen",
+     "kind": "gravity"
+    },
+    {
+     "t": 127.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 132.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 136.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 140.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 144.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 148.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 152.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 156,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 159.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 162.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 166.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 169.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 172.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 175.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 178.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 180,
+     "type": "eliteSpawn",
+     "kind": "charger"
+    },
+    {
+     "t": 181.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 181.7,
+     "type": "eliteKill",
+     "kind": "charger"
+    },
+    {
+     "t": 181.7,
+     "type": "chest",
+     "kind": ""
+    },
+    {
+     "t": 182.1,
+     "type": "chestOpen",
+     "kind": "comets"
+    },
+    {
+     "t": 184.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 186.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 189.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 191.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 194,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 196,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 198.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 200.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 202.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 205,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 206.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 209,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 210.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 213,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 215.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 217.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 219.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 221.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 223.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 225.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 226.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 228.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 230.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 232.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 233.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 235.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 237.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 239.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 240,
+     "type": "eliteSpawn",
+     "kind": "splitter"
+    },
+    {
+     "t": 240.7,
+     "type": "eliteKill",
+     "kind": "splitter"
+    },
+    {
+     "t": 240.7,
+     "type": "chest",
+     "kind": ""
+    },
+    {
+     "t": 241,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 241.4,
+     "type": "chestOpen",
+     "kind": "nova"
+    },
+    {
+     "t": 242.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 244.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 245.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 247.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 249.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 250.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 252.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 254.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 255.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 257.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 258.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 260.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 261.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 263.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 265.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 266.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 268.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 269.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 270.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 272.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 273.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 274.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 276.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 277.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 279.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 280.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 281.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 283.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 284.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 286.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 287.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 288.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 289.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 290.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 292.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 293.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 294.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 295.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 297.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 298.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 299.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 300,
+     "type": "eliteSpawn",
+     "kind": "chaser"
+    },
+    {
+     "t": 301.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 301.6,
+     "type": "eliteKill",
+     "kind": "chaser"
+    },
+    {
+     "t": 301.6,
+     "type": "chest",
+     "kind": ""
+    },
+    {
+     "t": 302.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 303.1,
+     "type": "chestOpen",
+     "kind": "rare"
+    },
+    {
+     "t": 303.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 304.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 305.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 307.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 308.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 309.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 310.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 312.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 313.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 314.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 315.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 316.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 317.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 318.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 319.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 320.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 321.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 323.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 324.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 325,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 326.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 327.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 328.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 329.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 330.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 331.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 332.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 333.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 334.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 335.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 336.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 337.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 338.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 339.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 340.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 341.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 342.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 343.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 344.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 345.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 346.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 347.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 348.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 349.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 350.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 350.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 351.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 352.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 353.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 354.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 355.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 356.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 357.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 358.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 359.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 360,
+     "type": "eliteSpawn",
+     "kind": "summoner"
+    },
+    {
+     "t": 360.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 361.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 362,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 363,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 363.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 364.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 365,
+     "type": "eliteKill",
+     "kind": "summoner"
+    },
+    {
+     "t": 365,
+     "type": "chest",
+     "kind": ""
+    },
+    {
+     "t": 365.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 366.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 367.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 367.5,
+     "type": "chestOpen",
+     "kind": "rare"
+    },
+    {
+     "t": 368,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 369,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 369.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 370.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 371.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 372.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 373.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 374.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 375,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 375.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 376.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 377.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 377.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 378.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 379.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 380.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 381.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 382.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 382.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 383.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 384.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 385.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 386.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 387.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 388.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 389,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 389.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 390.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 391.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 392.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 393.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 393.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 394.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 395.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 396.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 397.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 398.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 398.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 399.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 400.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 401,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 401.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 402.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 403.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 404.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 405,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 405.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 406.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 407.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 408.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 408.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 409.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 410.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 411,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 411.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 412.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 413.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 413.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 414.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 415.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 416.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 416.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 417.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 418.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 419.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 420,
+     "type": "eliteSpawn",
+     "kind": "splitter"
+    },
+    {
+     "t": 420.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 420.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 421.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 422.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 423.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 423.6,
+     "type": "eliteKill",
+     "kind": "splitter"
+    },
+    {
+     "t": 423.6,
+     "type": "chest",
+     "kind": ""
+    },
+    {
+     "t": 423.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 424.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 425.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 425.4,
+     "type": "chestOpen",
+     "kind": "rare"
+    },
+    {
+     "t": 426.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 426.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 427.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 428.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 429,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 429.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 430.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 431.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 431.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 432.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 433.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 434,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 434.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 435.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 436.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 436.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 437.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 438.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 439.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 439.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 440.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 441.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 442.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 442.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 443.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 444.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 444.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 445.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 446.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 447.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 447.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 448.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 449.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 450.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 450.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 451.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 452.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 453.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 453.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 454.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 454.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 455.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 456.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 456.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 457.3,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 458.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 458.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 459.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 460,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 460.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 461.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 462.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 462.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 463.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 464.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 464.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 465.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 466.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 466.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 467.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 468.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 469.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 469.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 470.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 471.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 471.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 472.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 473.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 474,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 474.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 475.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 476.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 476.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 477,
+     "type": "bossWarning",
+     "kind": ""
+    },
+    {
+     "t": 480,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 480,
+     "type": "bossSpawn",
+     "kind": ""
+    },
+    {
+     "t": 481.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 482.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 482.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 483.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 484,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 484.6,
+     "type": "comboShockwave",
+     "kind": ""
+    }
+   ],
+   "real_until": 20.06666666666681,
+   "final": {
+    "phase": "dying",
+    "t": 485.1,
+    "kills": 78949,
+    "hp": 0,
+    "maxHp": 82,
+    "lv": 102,
+    "enemies": 183,
+    "combo": 78949,
+    "weapons": [
+     "comets:5*",
+     "gravity:5*",
+     "nova:5*",
+     "meteor:5"
+    ],
+    "passives": [
+     "spread:5",
+     "haste:5",
+     "field:5",
+     "amp:5"
+    ],
+    "boss": {
+     "hp": 39051,
+     "max": 62000,
+     "phase": 1
+    },
+    "stardust": 10525,
+    "unlocks": [
+     15,
+     13,
+     29
+    ],
+    "ach": [
+     "chests10",
+     "ironWall"
+    ],
+    "result": "defeat",
+    "stats": {
+     "damageTaken": 172,
+     "gemsPicked": 77522,
+     "evolutions": 3,
+     "evolvedWeapons": [
+      "gravity",
+      "comets",
+      "nova"
+     ],
+     "elitesKilled": 7,
+     "chestsOpened": 7,
+     "maxCombo": 78949,
+     "lowHpKills": 30,
+     "lowHpTime": 0,
+     "lowHpStreak": 0,
+     "bossKillTime": -1,
+     "revived": false,
+     "weaponsUsed": [
+      "comets",
+      "gravity",
+      "nova",
+      "meteor"
+     ],
+     "passivesTaken": 4,
+     "deathCause": "acid"
+    },
+    "dmgMul": 2.09
+   },
+   "settlement_text": "\n  \n    星尘熄灭\n    ★ 新纪录！★\n    \n      00:00存活\n      0击杀\n      1等级\n    \n    \n    \n    \n    \n    \n      再来一局\n      ▶ 看广告星尘 ×2\n      分享战绩\n      回标题\n    \n    回车 / 空格重开\n  \n",
+   "profile": "{\"version\":2,\"stardust\":3296,\"shop\":{},\"unlocks\":[6,1,19,2,4,3,5,9,10,12,8,7,17,14,23,11,16],\"achievements\":[\"kills100\",\"combo150\",\"combo500\",\"kills1000\",\"evolve1\",\"gems2000\",\"kills5000\",\"fullBuild\"],\"records\":{},\"best\":null,\"codexWeapons\":[\"cannon\",\"nova\",\"chain\",\"blades\"],\"characterId\":\"cometHunter\",\"difficultyId\":\"standard\",\"startWeaponId\":null,\"presets\":[],\"counters\":{\"totalKills\":22418,\"totalGems\":17040,\"totalChests\":6,\"totalElites\":6,\"totalEvolutions\":2,\"totalWins\":0,\"lowHpKills\":102,\"evolvedWeapons\":[\"blades\",\"nova\"],\"winsByCharacter\":{}},\"runs\":2,\"deviceId\":\"qa-seeded\",\"firstDate\":\"2026-12-22\",\"lastDoubleDate\":\"\",\"muted\":false,\"fxQuality\":\"auto\"}"
+  },
+  {
+   "run": "novice",
+   "samples": [
+    {
+     "t": 15.2,
+     "kills": 51,
+     "kill_rate": null,
+     "hp": 100,
+     "lv": 2,
+     "enemies": 20,
+     "combo": 51,
+     "weapons": [
+      "cannon:1",
+      "blades:1"
+     ],
+     "passives": [],
+     "hit": {
+      "n": 51,
+      "median": 14,
+      "p90": 14,
+      "max": 28
+     },
+     "crits": 2,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 30.2,
+     "kills": 127,
+     "kill_rate": 5.1,
+     "hp": 100,
+     "lv": 4,
+     "enemies": 28,
+     "combo": 127,
+     "weapons": [
+      "cannon:1",
+      "blades:1",
+      "nova:1",
+      "chain:1"
+     ],
+     "passives": [],
+     "hit": {
+      "n": 53,
+      "median": 14,
+      "p90": 26,
+      "max": 36
+     },
+     "crits": 2,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 45.2,
+     "kills": 195,
+     "kill_rate": 4.5,
+     "hp": 100,
+     "lv": 5,
+     "enemies": 65,
+     "combo": 195,
+     "weapons": [
+      "cannon:1",
+      "blades:1",
+      "nova:1",
+      "chain:2"
+     ],
+     "passives": [],
+     "hit": {
+      "n": 68,
+      "median": 23,
+      "p90": 37,
+      "max": 53
+     },
+     "crits": 10,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 60.1,
+     "kills": 278,
+     "kill_rate": 5.6,
+     "hp": 100,
+     "lv": 7,
+     "enemies": 88,
+     "combo": 278,
+     "weapons": [
+      "cannon:1",
+      "blades:1",
+      "nova:2",
+      "chain:2"
+     ],
+     "passives": [
+      "amp:1"
+     ],
+     "hit": {
+      "n": 92,
+      "median": 26,
+      "p90": 47,
+      "max": 93
+     },
+     "crits": 5,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 75.1,
+     "kills": 372,
+     "kill_rate": 6.3,
+     "hp": 100,
+     "lv": 8,
+     "enemies": 106,
+     "combo": 372,
+     "weapons": [
+      "cannon:1",
+      "blades:1",
+      "nova:3",
+      "chain:2"
+     ],
+     "passives": [
+      "amp:1"
+     ],
+     "hit": {
+      "n": 109,
+      "median": 37,
+      "p90": 63,
+      "max": 92
+     },
+     "crits": 4,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 90.1,
+     "kills": 613,
+     "kill_rate": 16.1,
+     "hp": 100,
+     "lv": 9,
+     "enemies": 40,
+     "combo": 613,
+     "weapons": [
+      "cannon:2",
+      "blades:1",
+      "nova:3",
+      "chain:3"
+     ],
+     "passives": [
+      "amp:1"
+     ],
+     "hit": {
+      "n": 198,
+      "median": 24,
+      "p90": 63,
+      "max": 126
+     },
+     "crits": 13,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 105,
+     "kills": 839,
+     "kill_rate": 15.2,
+     "hp": 100,
+     "lv": 14,
+     "enemies": 50,
+     "combo": 839,
+     "weapons": [
+      "cannon:2",
+      "blades:2",
+      "nova:4",
+      "chain:4"
+     ],
+     "passives": [
+      "amp:1",
+      "field:1",
+      "spread:1"
+     ],
+     "hit": {
+      "n": 275,
+      "median": 29,
+      "p90": 80,
+      "max": 160
+     },
+     "crits": 14,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 120,
+     "kills": 1017,
+     "kill_rate": 11.9,
+     "hp": 100,
+     "lv": 15,
+     "enemies": 59,
+     "combo": 1017,
+     "weapons": [
+      "cannon:2",
+      "blades:2",
+      "nova:4",
+      "chain:4"
+     ],
+     "passives": [
+      "amp:1",
+      "field:1",
+      "spread:1",
+      "haste:1"
+     ],
+     "hit": {
+      "n": 212,
+      "median": 48,
+      "p90": 81,
+      "max": 162
+     },
+     "crits": 12,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 135,
+     "kills": 1168,
+     "kill_rate": 10.1,
+     "hp": 100,
+     "lv": 16,
+     "enemies": 101,
+     "combo": 1168,
+     "weapons": [
+      "cannon:2",
+      "blades:3",
+      "nova:4",
+      "chain:4"
+     ],
+     "passives": [
+      "amp:1",
+      "field:1",
+      "spread:1",
+      "haste:1"
+     ],
+     "hit": {
+      "n": 204,
+      "median": 29,
+      "p90": 81,
+      "max": 175
+     },
+     "crits": 7,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 150,
+     "kills": 1394,
+     "kill_rate": 15.1,
+     "hp": 100,
+     "lv": 17,
+     "enemies": 140,
+     "combo": 1394,
+     "weapons": [
+      "cannon:2",
+      "blades:3",
+      "nova:4",
+      "chain:4"
+     ],
+     "passives": [
+      "amp:1",
+      "field:2",
+      "spread:1",
+      "haste:1"
+     ],
+     "hit": {
+      "n": 302,
+      "median": 39,
+      "p90": 80,
+      "max": 175
+     },
+     "crits": 13,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 165.1,
+     "kills": 1615,
+     "kill_rate": 14.6,
+     "hp": 100,
+     "lv": 19,
+     "enemies": 167,
+     "combo": 1615,
+     "weapons": [
+      "cannon:2",
+      "blades:3",
+      "nova:5",
+      "chain:4"
+     ],
+     "passives": [
+      "amp:1",
+      "field:2",
+      "spread:1",
+      "haste:2"
+     ],
+     "hit": {
+      "n": 275,
+      "median": 39,
+      "p90": 97,
+      "max": 194
+     },
+     "crits": 18,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 180.1,
+     "kills": 1883,
+     "kill_rate": 17.9,
+     "hp": 100,
+     "lv": 20,
+     "enemies": 176,
+     "combo": 1883,
+     "weapons": [
+      "cannon:2",
+      "blades:3",
+      "nova:5",
+      "chain:4"
+     ],
+     "passives": [
+      "amp:1",
+      "field:2",
+      "spread:2",
+      "haste:2"
+     ],
+     "hit": {
+      "n": 334,
+      "median": 64,
+      "p90": 97,
+      "max": 194
+     },
+     "crits": 16,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 195.1,
+     "kills": 2137,
+     "kill_rate": 16.9,
+     "hp": 100,
+     "lv": 21,
+     "enemies": 299,
+     "combo": 2137,
+     "weapons": [
+      "cannon:2",
+      "blades:3",
+      "nova:5",
+      "chain:4"
+     ],
+     "passives": [
+      "amp:1",
+      "field:2",
+      "spread:2",
+      "haste:3"
+     ],
+     "hit": {
+      "n": 339,
+      "median": 39,
+      "p90": 97,
+      "max": 194
+     },
+     "crits": 22,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 210.1,
+     "kills": 2454,
+     "kill_rate": 21.1,
+     "hp": 100,
+     "lv": 22,
+     "enemies": 298,
+     "combo": 2454,
+     "weapons": [
+      "cannon:2",
+      "blades:3",
+      "nova:5",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:1",
+      "field:2",
+      "spread:2",
+      "haste:3"
+     ],
+     "hit": {
+      "n": 434,
+      "median": 78,
+      "p90": 97,
+      "max": 211
+     },
+     "crits": 23,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 225.1,
+     "kills": 2743,
+     "kill_rate": 19.3,
+     "hp": 100,
+     "lv": 24,
+     "enemies": 300,
+     "combo": 2743,
+     "weapons": [
+      "cannon:2",
+      "blades:4",
+      "nova:5",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:1",
+      "field:2",
+      "spread:2",
+      "haste:4"
+     ],
+     "hit": {
+      "n": 354,
+      "median": 48,
+      "p90": 99,
+      "max": 211
+     },
+     "crits": 17,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 240.1,
+     "kills": 2901,
+     "kill_rate": 10.5,
+     "hp": 100,
+     "lv": 24,
+     "enemies": 296,
+     "combo": 2901,
+     "weapons": [
+      "cannon:2",
+      "blades:4",
+      "nova:5",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:1",
+      "field:2",
+      "spread:2",
+      "haste:4"
+     ],
+     "hit": {
+      "n": 304,
+      "median": 24,
+      "p90": 99,
+      "max": 211
+     },
+     "crits": 11,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 255,
+     "kills": 3141,
+     "kill_rate": 16.1,
+     "hp": 100,
+     "lv": 25,
+     "enemies": 300,
+     "combo": 3141,
+     "weapons": [
+      "cannon:2",
+      "blades:5",
+      "nova:5",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:1",
+      "field:2",
+      "spread:2",
+      "haste:4"
+     ],
+     "hit": {
+      "n": 371,
+      "median": 73,
+      "p90": 99,
+      "max": 194
+     },
+     "crits": 15,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 270,
+     "kills": 3259,
+     "kill_rate": 7.9,
+     "hp": 100,
+     "lv": 26,
+     "enemies": 300,
+     "combo": 3259,
+     "weapons": [
+      "cannon:2",
+      "blades:5",
+      "nova:5",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:1",
+      "field:2",
+      "spread:3",
+      "haste:4"
+     ],
+     "hit": {
+      "n": 187,
+      "median": 73,
+      "p90": 106,
+      "max": 211
+     },
+     "crits": 6,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 285,
+     "kills": 3503,
+     "kill_rate": 16.3,
+     "hp": 100,
+     "lv": 27,
+     "enemies": 300,
+     "combo": 3503,
+     "weapons": [
+      "cannon:3",
+      "blades:5",
+      "nova:5",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:1",
+      "field:2",
+      "spread:3",
+      "haste:4"
+     ],
+     "hit": {
+      "n": 467,
+      "median": 78,
+      "p90": 99,
+      "max": 211
+     },
+     "crits": 35,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 300,
+     "kills": 3683,
+     "kill_rate": 12.0,
+     "hp": 100,
+     "lv": 27,
+     "enemies": 300,
+     "combo": 3683,
+     "weapons": [
+      "cannon:3",
+      "blades:5",
+      "nova:5",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:1",
+      "field:2",
+      "spread:3",
+      "haste:4"
+     ],
+     "hit": {
+      "n": 307,
+      "median": 57,
+      "p90": 99,
+      "max": 211
+     },
+     "crits": 14,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 315.1,
+     "kills": 3948,
+     "kill_rate": 17.5,
+     "hp": 100,
+     "lv": 28,
+     "enemies": 300,
+     "combo": 3948,
+     "weapons": [
+      "cannon:3",
+      "blades:5",
+      "nova:5",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:1",
+      "field:2",
+      "spread:4",
+      "haste:4"
+     ],
+     "hit": {
+      "n": 497,
+      "median": 82,
+      "p90": 97,
+      "max": 211
+     },
+     "crits": 26,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 330,
+     "kills": 5035,
+     "kill_rate": 73.0,
+     "hp": 100,
+     "lv": 31,
+     "enemies": 195,
+     "combo": 5035,
+     "weapons": [
+      "cannon:4",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:2",
+      "field:3",
+      "spread:5",
+      "haste:4"
+     ],
+     "hit": {
+      "n": 1449,
+      "median": 97,
+      "p90": 145,
+      "max": 290
+     },
+     "crits": 83,
+     "hurts": 2,
+     "hurtDmg": 36,
+     "boss": null
+    },
+    {
+     "t": 345,
+     "kills": 6222,
+     "kill_rate": 79.1,
+     "hp": 100,
+     "lv": 34,
+     "enemies": 247,
+     "combo": 6222,
+     "weapons": [
+      "cannon:4",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:3",
+      "field:3",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 1505,
+      "median": 145,
+      "p90": 160,
+      "max": 319
+     },
+     "crits": 73,
+     "hurts": 2,
+     "hurtDmg": 36,
+     "boss": null
+    },
+    {
+     "t": 359.9,
+     "kills": 6785,
+     "kill_rate": 37.8,
+     "hp": 100,
+     "lv": 37,
+     "enemies": 292,
+     "combo": 6785,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:4",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 729,
+      "median": 160,
+      "p90": 176,
+      "max": 387
+     },
+     "crits": 32,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 374.8,
+     "kills": 7382,
+     "kill_rate": 40.1,
+     "hp": 100,
+     "lv": 39,
+     "enemies": 299,
+     "combo": 7382,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 789,
+      "median": 155,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 47,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 389.8,
+     "kills": 7844,
+     "kill_rate": 30.8,
+     "hp": 100,
+     "lv": 41,
+     "enemies": 306,
+     "combo": 7844,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 606,
+      "median": 137,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 30,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 404.8,
+     "kills": 8307,
+     "kill_rate": 30.9,
+     "hp": 100,
+     "lv": 42,
+     "enemies": 300,
+     "combo": 8307,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 647,
+      "median": 155,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 34,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 419.8,
+     "kills": 8834,
+     "kill_rate": 35.1,
+     "hp": 100,
+     "lv": 43,
+     "enemies": 300,
+     "combo": 8834,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 734,
+      "median": 155,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 34,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 434.7,
+     "kills": 9340,
+     "kill_rate": 34.0,
+     "hp": 100,
+     "lv": 45,
+     "enemies": 297,
+     "combo": 9340,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 741,
+      "median": 155,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 34,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 449.7,
+     "kills": 9905,
+     "kill_rate": 37.7,
+     "hp": 100,
+     "lv": 46,
+     "enemies": 300,
+     "combo": 9905,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 812,
+      "median": 145,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 31,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 464.7,
+     "kills": 10340,
+     "kill_rate": 29.0,
+     "hp": 100,
+     "lv": 47,
+     "enemies": 300,
+     "combo": 10340,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 693,
+      "median": 155,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 32,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 479.7,
+     "kills": 10794,
+     "kill_rate": 30.3,
+     "hp": 100,
+     "lv": 47,
+     "enemies": 297,
+     "combo": 10794,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 797,
+      "median": 126,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 36,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": null
+    },
+    {
+     "t": 494.7,
+     "kills": 11269,
+     "kill_rate": 31.7,
+     "hp": 100,
+     "lv": 48,
+     "enemies": 300,
+     "combo": 11269,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 769,
+      "median": 148,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 32,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": {
+      "hp": 62000,
+      "max": 62000,
+      "phase": 1
+     }
+    },
+    {
+     "t": 509.8,
+     "kills": 11663,
+     "kill_rate": 26.1,
+     "hp": 100,
+     "lv": 49,
+     "enemies": 297,
+     "combo": 11663,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 694,
+      "median": 145,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 43,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": {
+      "hp": 61852,
+      "max": 62000,
+      "phase": 1
+     }
+    },
+    {
+     "t": 524.8,
+     "kills": 12116,
+     "kill_rate": 30.2,
+     "hp": 100,
+     "lv": 50,
+     "enemies": 300,
+     "combo": 12116,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 839,
+      "median": 193,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 45,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": {
+      "hp": 61852,
+      "max": 62000,
+      "phase": 1
+     }
+    },
+    {
+     "t": 539.7,
+     "kills": 12541,
+     "kill_rate": 28.5,
+     "hp": 100,
+     "lv": 51,
+     "enemies": 294,
+     "combo": 12541,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 835,
+      "median": 145,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 32,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": {
+      "hp": 61852,
+      "max": 62000,
+      "phase": 1
+     }
+    },
+    {
+     "t": 554.7,
+     "kills": 13123,
+     "kill_rate": 38.8,
+     "hp": 100,
+     "lv": 51,
+     "enemies": 420,
+     "combo": 13123,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 1136,
+      "median": 193,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 56,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": {
+      "hp": 61852,
+      "max": 62000,
+      "phase": 1
+     }
+    },
+    {
+     "t": 569.7,
+     "kills": 13650,
+     "kill_rate": 35.1,
+     "hp": 100,
+     "lv": 52,
+     "enemies": 420,
+     "combo": 13650,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 1070,
+      "median": 193,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 53,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": {
+      "hp": 61852,
+      "max": 62000,
+      "phase": 1
+     }
+    },
+    {
+     "t": 584.7,
+     "kills": 14313,
+     "kill_rate": 44.2,
+     "hp": 100,
+     "lv": 53,
+     "enemies": 402,
+     "combo": 14313,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 1174,
+      "median": 193,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 50,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": {
+      "hp": 61852,
+      "max": 62000,
+      "phase": 1
+     }
+    },
+    {
+     "t": 599.7,
+     "kills": 15712,
+     "kill_rate": 93.3,
+     "hp": 100,
+     "lv": 55,
+     "enemies": 245,
+     "combo": 15712,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 2367,
+      "median": 193,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 108,
+     "hurts": 0,
+     "hurtDmg": 0,
+     "boss": {
+      "hp": 58949,
+      "max": 62000,
+      "phase": 1
+     }
+    },
+    {
+     "t": 614.6,
+     "kills": 17681,
+     "kill_rate": 132.1,
+     "hp": 100,
+     "lv": 58,
+     "enemies": 377,
+     "combo": 17681,
+     "weapons": [
+      "cannon:5",
+      "blades:5*",
+      "nova:5*",
+      "chain:5"
+     ],
+     "passives": [
+      "amp:5",
+      "field:5",
+      "spread:5",
+      "haste:5"
+     ],
+     "hit": {
+      "n": 3462,
+      "median": 193,
+      "p90": 193,
+      "max": 387
+     },
+     "crits": 147,
+     "hurts": 1,
+     "hurtDmg": 18,
+     "boss": {
+      "hp": 53601,
+      "max": 62000,
+      "phase": 1
+     }
+    }
+   ],
+   "choices_made": [
+    {
+     "t": 6,
+     "ctx": "levelup",
+     "opts": [
+      "引力场",
+      "环绕星刃",
+      "急速星核"
+     ],
+     "picked": "环绕星刃"
+    },
+    {
+     "t": 17.2,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "星尘炮",
+      "引力场"
+     ],
+     "picked": "新星脉冲"
+    },
+    {
+     "t": 27.1,
+     "ctx": "levelup",
+     "opts": [
+      "连锁闪电",
+      "环绕星刃",
+      "急速星核"
+     ],
+     "picked": "连锁闪电"
+    },
+    {
+     "t": 40.8,
+     "ctx": "levelup",
+     "opts": [
+      "连锁闪电",
+      "扩散透镜",
+      "急速星核"
+     ],
+     "picked": "连锁闪电"
+    },
+    {
+     "t": 55,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "连锁闪电",
+      "增幅镜片"
+     ],
+     "picked": "新星脉冲"
+    },
+    {
+     "t": 59.1,
+     "ctx": "levelup",
+     "opts": [
+      "增幅镜片",
+      "连锁闪电",
+      "星尘炮"
+     ],
+     "picked": "增幅镜片"
+    },
+    {
+     "t": 70.8,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "环绕星刃",
+      "星尘炮"
+     ],
+     "picked": "新星脉冲"
+    },
+    {
+     "t": 80.7,
+     "ctx": "levelup",
+     "opts": [
+      "星尘炮",
+      "增幅镜片",
+      "扩散透镜"
+     ],
+     "picked": "星尘炮"
+    },
+    {
+     "t": 83.9,
+     "ctx": "chest",
+     "opts": [
+      "连锁闪电",
+      "环绕星刃",
+      "增幅镜片"
+     ],
+     "picked": "连锁闪电"
+    },
+    {
+     "t": 90.3,
+     "ctx": "levelup",
+     "opts": [
+      "引力场",
+      "急速星核",
+      "环绕星刃"
+     ],
+     "picked": "引力场"
+    },
+    {
+     "t": 90.6,
+     "ctx": "levelup",
+     "opts": [
+      "扩散透镜",
+      "环绕星刃",
+      "新星脉冲"
+     ],
+     "picked": "扩散透镜"
+    },
+    {
+     "t": 90.9,
+     "ctx": "levelup",
+     "opts": [
+      "环绕星刃",
+      "增幅镜片",
+      "新星脉冲"
+     ],
+     "picked": "环绕星刃"
+    },
+    {
+     "t": 91.6,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "环绕星刃",
+      "急速星核"
+     ],
+     "picked": "新星脉冲"
+    },
+    {
+     "t": 93.2,
+     "ctx": "levelup",
+     "opts": [
+      "连锁闪电",
+      "扩散透镜",
+      "急速星核"
+     ],
+     "picked": "连锁闪电"
+    },
+    {
+     "t": 112.2,
+     "ctx": "levelup",
+     "opts": [
+      "急速星核",
+      "连锁闪电",
+      "引力场"
+     ],
+     "picked": "急速星核"
+    },
+    {
+     "t": 130.5,
+     "ctx": "levelup",
+     "opts": [
+      "环绕星刃",
+      "引力场",
+      "增幅镜片"
+     ],
+     "picked": "环绕星刃"
+    },
+    {
+     "t": 142.3,
+     "ctx": "levelup",
+     "opts": [
+      "引力场",
+      "增幅镜片",
+      "星尘炮"
+     ],
+     "picked": "引力场"
+    },
+    {
+     "t": 155.4,
+     "ctx": "levelup",
+     "opts": [
+      "新星脉冲",
+      "扩散透镜",
+      "增幅镜片"
+     ],
+     "picked": "新星脉冲"
+    },
+    {
+     "t": 163.7,
+     "ctx": "levelup",
+     "opts": [
+      "引力场",
+      "急速星核",
+      "环绕星刃"
+     ],
+     "picked": "急速星核"
+    },
+    {
+     "t": 175.7,
+     "ctx": "levelup",
+     "opts": [
+      "扩散透镜",
+      "星尘炮",
+      "引力场"
+     ],
+     "picked": "扩散透镜"
+    },
+    {
+     "t": 184.8,
+     "ctx": "levelup",
+     "opts": [
+      "增幅镜片",
+      "环绕星刃",
+      "急速星核"
+     ],
+     "picked": "急速星核"
+    },
+    {
+     "t": 196.5,
+     "ctx": "levelup",
+     "opts": [
+      "连锁闪电",
+      "环绕星刃",
+      "增幅镜片"
+     ],
+     "picked": "连锁闪电"
+    },
+    {
+     "t": 211.9,
+     "ctx": "levelup",
+     "opts": [
+      "环绕星刃",
+      "星尘炮",
+      "增幅镜片"
+     ],
+     "picked": "环绕星刃"
+    },
+    {
+     "t": 220.5,
+     "ctx": "levelup",
+     "opts": [
+      "增幅镜片",
+      "急速星核",
+      "环绕星刃"
+     ],
+     "picked": "急速星核"
+    },
+    {
+     "t": 240.4,
+     "ctx": "levelup",
+     "opts": [
+      "增幅镜片",
+      "环绕星刃",
+      "引力场"
+     ],
+     "picked": "环绕星刃"
+    },
+    {
+     "t": 257.6,
+     "ctx": "levelup",
+     "opts": [
+      "星尘炮",
+      "引力场",
+      "扩散透镜"
+     ],
+     "picked": "扩散透镜"
+    },
+    {
+     "t": 275.2,
+     "ctx": "levelup",
+     "opts": [
+      "星尘炮",
+      "增幅镜片",
+      "引力场"
+     ],
+     "picked": "星尘炮"
+    },
+    {
+     "t": 301.4,
+     "ctx": "levelup",
+     "opts": [
+      "扩散透镜",
+      "增幅镜片",
+      "星尘炮"
+     ],
+     "picked": "扩散透镜"
+    },
+    {
+     "t": 319.1,
+     "ctx": "levelup",
+     "opts": [
+      "引力场",
+      "增幅镜片",
+      "扩散透镜"
+     ],
+     "picked": "扩散透镜"
+    },
+    {
+     "t": 322.3,
+     "ctx": "chest",
+     "opts": [
+      "星环圣域"
+     ],
+     "picked": "星环圣域"
+    },
+    {
+     "t": 323.6,
+     "ctx": "chest",
+     "opts": [
+      "恒星心跳"
+     ],
+     "picked": "恒星心跳"
+    },
+    {
+     "t": 325,
+     "ctx": "levelup",
+     "opts": [
+      "增幅镜片",
+      "急速星核",
+      "引力场"
+     ],
+     "picked": "增幅镜片"
+    },
+    {
+     "t": 325.2,
+     "ctx": "chest",
+     "opts": [
+      "引力场",
+      "星尘炮",
+      "增幅镜片"
+     ],
+     "picked": "引力场"
+    },
+    {
+     "t": 327.1,
+     "ctx": "levelup",
+     "opts": [
+      "星尘炮",
+      "引力场",
+      "增幅镜片"
+     ],
+     "picked": "星尘炮"
+    },
+    {
+     "t": 335.8,
+     "ctx": "levelup",
+     "opts": [
+      "增幅镜片",
+      "急速星核",
+      "引力场"
+     ],
+     "picked": "增幅镜片"
+    },
+    {
+     "t": 339.2,
+     "ctx": "levelup",
+     "opts": [
+      "急速星核",
+      "增幅镜片",
+      "引力场"
+     ],
+     "picked": "急速星核"
+    },
+    {
+     "t": 345,
+     "ctx": "levelup",
+     "opts": [
+      "引力场",
+      "增幅镜片",
+      "星尘炮"
+     ],
+     "picked": "引力场"
+    },
+    {
+     "t": 347.1,
+     "ctx": "levelup",
+     "opts": [
+      "星尘炮",
+      "增幅镜片",
+      "引力场"
+     ],
+     "picked": "星尘炮"
+    },
+    {
+     "t": 352.4,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "增幅镜片",
+      "引力场"
+     ],
+     "picked": "增幅镜片"
+    },
+    {
+     "t": 359.2,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "增幅镜片",
+      "引力场"
+     ],
+     "picked": "增幅镜片"
+    },
+    {
+     "t": 365.4,
+     "ctx": "levelup",
+     "opts": [
+      "引力场",
+      "星尘补给",
+      "星尘袋"
+     ],
+     "picked": "引力场"
+    },
+    {
+     "t": 370.7,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "顿悟",
+      "星尘袋"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 379.1,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘补给",
+      "星尘袋"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 384.4,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "星尘补给",
+      "顿悟"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 394.1,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 407.4,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "顿悟",
+      "星尘袋"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 420.2,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘补给",
+      "星尘袋"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 431.2,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "星尘补给",
+      "顿悟"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 443.8,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "顿悟",
+      "星尘袋"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 462.4,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 481.2,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "顿悟",
+      "星尘袋"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 502.8,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "星尘补给",
+      "顿悟"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 523.2,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘袋",
+      "星尘补给"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 539.4,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "星尘袋",
+      "顿悟"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 559.3,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "星尘袋",
+      "顿悟"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 575.8,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "星尘补给",
+      "顿悟"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 594.2,
+     "ctx": "levelup",
+     "opts": [
+      "星尘补给",
+      "星尘袋",
+      "顿悟"
+     ],
+     "picked": "星尘补给"
+    },
+    {
+     "t": 597.1,
+     "ctx": "chest",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 597.7,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "星尘补给",
+      "顿悟"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 600.6,
+     "ctx": "chest",
+     "opts": [
+      "顿悟",
+      "星尘补给",
+      "星尘袋"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 600.6,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "顿悟",
+      "星尘补给"
+     ],
+     "picked": "星尘袋"
+    },
+    {
+     "t": 601.6,
+     "ctx": "chest",
+     "opts": [
+      "顿悟",
+      "星尘袋",
+      "星尘补给"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 603.3,
+     "ctx": "levelup",
+     "opts": [
+      "顿悟",
+      "星尘补给",
+      "星尘袋"
+     ],
+     "picked": "顿悟"
+    },
+    {
+     "t": 608.7,
+     "ctx": "levelup",
+     "opts": [
+      "星尘袋",
+      "星尘补给",
+      "顿悟"
+     ],
+     "picked": "星尘袋"
+    }
+   ],
+   "shots": [
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2-qa/runnovice-150s.jpg",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2-qa/runnovice-300s.jpg",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2-qa/runnovice-boss.jpg",
+    "/home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/v2-qa/runnovice-settlement.jpg"
+   ],
+   "events": [
+    {
+     "t": 28.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 56.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 60,
+     "type": "eliteSpawn",
+     "kind": "skitter"
+    },
+    {
+     "t": 70.3,
+     "type": "eliteKill",
+     "kind": "skitter"
+    },
+    {
+     "t": 70.3,
+     "type": "chest",
+     "kind": ""
+    },
+    {
+     "t": 83.9,
+     "type": "chestOpen",
+     "kind": "rare"
+    },
+    {
+     "t": 86.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 90,
+     "type": "vacuumStart",
+     "kind": ""
+    },
+    {
+     "t": 97,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 119.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 120,
+     "type": "eliteSpawn",
+     "kind": "splitter"
+    },
+    {
+     "t": 140.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 158,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 174.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 180,
+     "type": "eliteSpawn",
+     "kind": "charger"
+    },
+    {
+     "t": 187.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 198.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 212.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 225.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 240,
+     "type": "eliteSpawn",
+     "kind": "splitter"
+    },
+    {
+     "t": 247.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 268,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 284.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 300,
+     "type": "eliteSpawn",
+     "kind": "summoner"
+    },
+    {
+     "t": 302.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 317.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 321,
+     "type": "eliteKill",
+     "kind": "charger"
+    },
+    {
+     "t": 321,
+     "type": "chest",
+     "kind": ""
+    },
+    {
+     "t": 321,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 322.3,
+     "type": "chestOpen",
+     "kind": "blades"
+    },
+    {
+     "t": 322.8,
+     "type": "eliteKill",
+     "kind": "splitter"
+    },
+    {
+     "t": 322.8,
+     "type": "chest",
+     "kind": ""
+    },
+    {
+     "t": 323,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 323.6,
+     "type": "chestOpen",
+     "kind": "nova"
+    },
+    {
+     "t": 324,
+     "type": "eliteKill",
+     "kind": "splitter"
+    },
+    {
+     "t": 324,
+     "type": "chest",
+     "kind": ""
+    },
+    {
+     "t": 324.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 325.2,
+     "type": "chestOpen",
+     "kind": "rare"
+    },
+    {
+     "t": 329.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 333.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 335.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 337.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 340.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 345.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 354.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 359.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 360,
+     "type": "eliteSpawn",
+     "kind": "chaser"
+    },
+    {
+     "t": 363.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 370.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 378.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 386.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 393.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 401.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 409.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 417.7,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 420,
+     "type": "eliteSpawn",
+     "kind": "charger"
+    },
+    {
+     "t": 424.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 431.9,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 438.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 445.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 452.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 461,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 469.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 477,
+     "type": "bossWarning",
+     "kind": ""
+    },
+    {
+     "t": 478.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 480,
+     "type": "bossSpawn",
+     "kind": ""
+    },
+    {
+     "t": 485.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 494.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 504.2,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 512.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 521,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 528.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 538.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 543.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 551.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 558.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 566.4,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 571.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 577.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 584.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 589.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 594.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 595.1,
+     "type": "eliteKill",
+     "kind": "chaser"
+    },
+    {
+     "t": 595.1,
+     "type": "chest",
+     "kind": ""
+    },
+    {
+     "t": 596.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 597.1,
+     "type": "chestOpen",
+     "kind": "rare"
+    },
+    {
+     "t": 597.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 598.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 598.5,
+     "type": "eliteKill",
+     "kind": "summoner"
+    },
+    {
+     "t": 598.5,
+     "type": "chest",
+     "kind": ""
+    },
+    {
+     "t": 599.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 600.5,
+     "type": "eliteKill",
+     "kind": "charger"
+    },
+    {
+     "t": 600.5,
+     "type": "chest",
+     "kind": ""
+    },
+    {
+     "t": 600.6,
+     "type": "chestOpen",
+     "kind": "rare"
+    },
+    {
+     "t": 601.6,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 601.6,
+     "type": "chestOpen",
+     "kind": "rare"
+    },
+    {
+     "t": 603.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 605.1,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 607.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 610.5,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 611.8,
+     "type": "comboShockwave",
+     "kind": ""
+    },
+    {
+     "t": 613.1,
+     "type": "comboShockwave",
+     "kind": ""
+    }
+   ],
+   "final": {
+    "phase": "playing",
+    "t": 614.6,
+    "kills": 17681,
+    "hp": 100,
+    "maxHp": 100,
+    "lv": 58,
+    "enemies": 377,
+    "combo": 17681,
+    "weapons": [
+     "cannon:5",
+     "blades:5*",
+     "nova:5*",
+     "chain:5"
+    ],
+    "passives": [
+     "amp:5",
+     "field:5",
+     "spread:5",
+     "haste:5"
+    ],
+    "boss": {
+     "hp": 53601,
+     "max": 62000,
+     "phase": 1
+    },
+    "stardust": 2649,
+    "unlocks": [
+     6,
+     1,
+     19,
+     2,
+     3,
+     5,
+     9,
+     4,
+     12,
+     17,
+     8,
+     14,
+     23,
+     7,
+     10,
+     16,
+     11
+    ],
+    "ach": [
+     "kills100",
+     "combo150",
+     "combo500",
+     "kills1000",
+     "gems2000",
+     "ironWall",
+     "evolve1",
+     "kills5000",
+     "fullBuild"
+    ],
+    "result": null,
+    "stats": {
+     "damageTaken": 90,
+     "gemsPicked": 16113,
+     "evolutions": 2,
+     "evolvedWeapons": [
+      "blades",
+      "nova"
+     ],
+     "elitesKilled": 7,
+     "chestsOpened": 7,
+     "maxCombo": 17681,
+     "lowHpKills": 0,
+     "lowHpTime": 0,
+     "lowHpStreak": 0,
+     "bossKillTime": -1,
+     "revived": false,
+     "weaponsUsed": [
+      "cannon",
+      "blades",
+      "nova",
+      "chain"
+     ],
+     "passivesTaken": 4,
+     "deathCause": ""
+    },
+    "dmgMul": 1.61
+   },
+   "settlement_text": "\n  \n    星尘熄灭\n    ★ 新纪录！★\n    \n      00:00存活\n      0击杀\n      1等级\n    \n    \n    \n    \n    \n    \n      再来一局\n      ▶ 看广告星尘 ×2\n      分享战绩\n      回标题\n    \n    回车 / 空格重开\n  \n",
+   "profile": "{\"version\":2,\"stardust\":0,\"shop\":{},\"unlocks\":[],\"achievements\":[],\"records\":{},\"best\":null,\"codexWeapons\":[],\"characterId\":\"guardian\",\"difficultyId\":\"standard\",\"startWeaponId\":null,\"presets\":[],\"counters\":{\"totalKills\":0,\"totalGems\":0,\"totalChests\":0,\"totalElites\":0,\"totalEvolutions\":0,\"totalWins\":0,\"lowHpKills\":0,\"evolvedWeapons\":[],\"winsByCharacter\":{}},\"runs\":1,\"deviceId\":\"de3a61d2-2367-45c0-a20d-f960e5667952\",\"firstDate\":\"2026-12-22\",\"lastDoubleDate\":\"\",\"muted\":false,\"fxQuality\":\"auto\"}"
+  }
+ ],
+ "title_after1": "星尘守卫\nSTARDUST GUARDIAN\n\n移动走位 · 自动开火 · 拼构筑进化 · 8:00 击杀星蚀巨像\n\n✦ 星尘 3296\n守卫 · 星尘炮 · 标准难度 · 星尘 ×1\n下一解锁 #13「精英猎手标记」— 累计击杀 10 只精英\n守卫与难度\n4 角色 · 3 难度\n星尘商店\n12 节点永久强化\n图鉴\n武器 · 进化线索\n解锁与成就\n解锁 17/30\n撑到 8:00，击杀星蚀巨像\n开始守卫\nWASD/摇杆移动 · 空格/双击冲刺 · 1/2/3 选卡 · Esc 暂停 · M 静音",
+ "sheet_character": "守卫\nGuardian\n星尘护盾：每 18 秒获得一层护盾，抵挡一次任意伤害\n血量 100 · 移速 220 · 起始：星尘炮\n尚未出战\n出战中\n彗星猎手\nComet Hunter\n动能：移动中全部冷却 ×0.75，冲刺冷却减半\n血量 82 · 移速 248 · 起始：追踪彗星\n尚未出战\n引力祭司\nGravity Priest\n宝石即弹药：每拾取 1 颗宝石，对周围敌人造成伤害；磁吸 +60%\n血量 92 · 移速 212 · 起始：引力井\n尚未出战\n？？？\nEmber Berserker\n🔒 血量 <20% 状态下累计击杀 200\n难度\n标准\n刷怪 ×1.0 · 星尘 ×1.0\n狂潮\n刷怪 ×1.35 · 敌血 ×1.25 · 星尘 ×1.6\n星蚀\n🔒 标准难度击杀 Boss\n起始武器自选\n星尘炮\n环绕星刃\n新星脉冲\n连锁闪电\n追踪彗星\n霰射星簇\n引力井\n陨星雨",
+ "sheet_unlocks": "解锁链（每条都改变下一局打法）\n#1\n★ 武器：追踪彗星\n累计击杀 150 · 不用瞄方向的追踪流派出现\n#2\n★ 被动：致命星辉\n单局达到 Lv.8 · 暴击流派开启，数字开始跳\n#3\n★ 图鉴系统\n打开第 1 个宝箱 · 开始追进化配方，选武器有了长线目标\n#4\n★ 武器：霰射星簇\n单局存活 2:00 · 近身糊脸流派，站位完全不同\n#5\n★ 商店：重随节点上架\n累计拾取宝石 600 · 构筑容错出现\n#6\n★ 被动：分裂棱镜\n单局连杀达到 80 · 数量乘法开启，吃数量武器质变\n#7\n★ 武器：引力井\n累计击杀 3 只精英 · 聚怪流派，配合范围武器打组合\n#8\n★ 难度：狂潮（预告）\n单局存活 3:00 · 更高密度换更高收入\n#9\n★ 角色：彗星猎手\n单局击杀 900 · 移动即攻速，走位变成输出\n#10\n★ 武器：陨星雨\n完成第一次进化 · 大范围定点爆发，站桩清场流派\n#11\n★ 商店：放逐节点上架\n累计打开 5 个宝箱 · 池子净化，专精构筑成为可能\n#12\n★ 起始武器自选\n单局达到 Lv.18 · 开局构筑方向由玩家定\n#13\n🔒 精英猎手标记\n累计击杀 10 只精英 · 集火决策有信息支撑\n#14\n★ 难度：狂潮正式开启\n单局存活 5:00 · 刷星尘的去处\n#15\n🔒 图鉴：进化全线索显示\n用 3 把不同武器各完成一次进化 · 定向凑配方，不再靠猜\n#16\n★ 皮肤：守卫·绯红描边\n累计击杀 8000 · 纯外观，身份标记\n#17\n★ 角色：引力祭司\n单局拾取宝石 1500 · 捡宝石从后勤变成武器\n#18\n🔒 商店：开局宝箱节点上架\n狂潮难度存活 4:00 · 开局稀有三选一，节奏前移\n#19\n★ 连杀冲击波强化\n单局连杀达到 300 · 连杀变成核心清场手段\n#20\n🔒 武器槽预设方案\n累计进化 6 次 · 构筑从随机应变变成执行计划\n#21\n🔒 难度：星蚀\n标准难度击杀 Boss · 终极挑战开启\n#22\n🔒 皮肤：全角色·星尘流光\n累计通关 3 次 · 通关者标记\n#23\n★ 商店：双倍首胜节点上架\n单局击杀 4000 · 每日回来的理由\n#24\n🔒 角色：残星狂徒\n血量 <20% 状态下累计击杀 200 · 残血流派，主动压血换伤害\n#25\n🔒 图鉴：敌人弱点页\n星蚀难度存活 5:00 · 针对性构筑\n#26\n🔒 宝箱双选\n累计打开 25 个宝箱 · 进化时机可控\n#27\n🔒 角色：守卫·觉醒\n用 4 个角色各通关一次 · 老角色新打法\n#28\n🔒 称号系统\n单局不选任何被动存活 4:00 · 自设挑战的身份回报\n#29\n🔒 无尽模式\n累计击杀 50000 · 通关后的新目标\n#30\n🔒 守卫金色描边 + 专属结算演出\n星蚀难度击杀 Boss · 毕业标记\n成就（只给星尘与展示）\n🏆\n初露锋芒 +30 星尘\n单局击杀 100\n🏆\n千人斩 +80 星尘\n单局击杀 1000\n🏆\n万军辟易 +300 星尘\n单局击杀 5000\n🏆\n连杀大师 +80 星尘\n连杀 150\n🏆\n不断之链 +250 星尘\n连杀 500\n🏆\n宝箱猎人 +100 星尘\n累计开箱 10\n🏆\n进化者 +100 星尘\n完成任意进化\n🏆\n全进化图鉴 +500 星尘\n6 条进化各完成一次\n🏆\n铜墙铁壁 +150 星尘\n单局受伤总计 <50 且存活 5:00\n🏆\n刀尖起舞 +150 星尘\n血量 <10% 存活 30 秒\n🏆\n速通者 +300 星尘\nBoss 战 45 秒内击杀\n🏆\n屠龙者 +200 星尘\n首次击杀 Boss\n🏆\n狂潮征服者 +400 星尘\n狂潮难度通关\n🏆\n星蚀征服者 +800 星尘\n星蚀难度通关\n🏆\n全角色通关 +600 星尘\n4 角色各通关一次\n🏆\n宝石富翁 +120 星尘\n单局拾取宝石 2000\n🏆\n满级构筑 +200 星尘\n单局 4 武器全满级\n🏆\n极简主义 +200 星尘\n单局只用 1 把武器存活 4:00\n🏆\n不死鸟 +250 星尘\n复活后通关\n🏆\n星尘未熄 +1000 星尘\n累计通关 10 次",
+ "sheet_shop": "✦\n星尘火力\n全部伤害 +4%（乘算）\n✦ 60\n♥\n星壳体魄\n血量上限 +12\n✦ 50\n➤\n疾风轨迹\n移速 +3%\n✦ 70\n◎\n引力亲和\n磁吸半径 +18%\n✦ 45\n◆\n悟性\n宝石经验 +4%\n✦ 80\n◐\n急速星核·外\n全部冷却 ×0.98\n✦ 110\n✧\n致命星辉·外\n暴击率 +2%\n✦ 90\n⬢\n暗物质镀层\n受伤 ×0.96（总减伤上限 40%）\n✦ 100\n✿\n恒星呼吸\n每秒回复 +0.35 血\n✦ 75\n♻\n星尘复活\n每局复活 1 次回 50% 血\n✦ 600\n⚄\n命运重随\n每局重随 +1（基础 1 次）\n✦ 150\n☄\n先行者\n开局免费三选一 +1 次\n✦ 400\n✕\n放逐\n每局放逐 +1（把选项移出本局池）\n✦ 250\n?\n？？？\n🔒 狂潮难度存活 4:00\n×2\n双倍首胜\n每日首局星尘 ×2\n✦ 500\n只给数值的进商店；改变打法的走解锁链。",
+ "select_comet": "clicked",
+ "title_before_run2": "星尘守卫\nSTARDUST GUARDIAN\n\n移动走位 · 自动开火 · 拼构筑进化 · 8:00 击杀星蚀巨像\n\n✦ 星尘 3296\n彗星猎手 · 追踪彗星 · 标准难度 · 星尘 ×1\n下一解锁 #13「精英猎手标记」— 累计击杀 10 只精英\n守卫与难度\n4 角色 · 3 难度\n星尘商店\n12 节点永久强化\n图鉴\n武器 · 进化线索\n解锁与成就\n解锁 17/30\n撑到 8:00，击杀星蚀巨像\n开始守卫\nWASD/摇杆移动 · 空格/双击冲刺 · 1/2/3 选卡 · Esc 暂停 · M 静音",
+ "mobile": {
+  "samples": [
+   {
+    "t": 0,
+    "kills": 0,
+    "hp": 100,
+    "lv": 1,
+    "enemies": 19
+   },
+   {
+    "t": 11,
+    "kills": 49,
+    "hp": 100,
+    "lv": 2,
+    "enemies": 17
+   },
+   {
+    "t": 21,
+    "kills": 98,
+    "hp": 100,
+    "lv": 3,
+    "enemies": 24
+   },
+   {
+    "t": 40,
+    "kills": 227,
+    "hp": 100,
+    "lv": 6,
+    "enemies": 23
+   },
+   {
+    "t": 50,
+    "kills": 308,
+    "hp": 100,
+    "lv": 7,
+    "enemies": 58
+   }
+  ],
+  "choices": [
+   {
+    "t": 3.9,
+    "opts": [
+     "星尘炮",
+     "连锁闪电",
+     "扩散透镜"
+    ],
+    "picked": "连锁闪电"
+   },
+   {
+    "t": 13.9,
+    "opts": [
+     "增幅镜片",
+     "新星脉冲",
+     "环绕星刃"
+    ],
+    "picked": "环绕星刃"
+   },
+   {
+    "t": 25.3,
+    "opts": [
+     "新星脉冲",
+     "引力场",
+     "连锁闪电"
+    ],
+    "picked": "新星脉冲"
+   },
+   {
+    "t": 29.8,
+    "opts": [
+     "星尘炮",
+     "新星脉冲",
+     "急速星核"
+    ],
+    "picked": "新星脉冲"
+   },
+   {
+    "t": 39.0,
+    "opts": [
+     "连锁闪电",
+     "扩散透镜",
+     "环绕星刃"
+    ],
+    "picked": "环绕星刃"
+   },
+   {
+    "t": 44.2,
+    "opts": [
+     "增幅镜片",
+     "引力场",
+     "连锁闪电"
+    ],
+    "picked": "连锁闪电"
+   }
+  ],
+  "reached": {
+   "t": 55.366666666664806,
+   "kills": 339,
+   "hp": 90,
+   "lv": 7,
+   "enemies": 67,
+   "weapons": [
+    "cannon:1",
+    "chain:2",
+    "blades:2",
+    "nova:2"
+   ]
+  }
+ }
+}
