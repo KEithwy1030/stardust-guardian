@@ -1,7 +1,18 @@
 // BootScene：按 assets.ts 预载素材、建循环动画、生成程序化纹理（星空/FX）。
 // 图缺失时生成同键占位纹理，保证永远能跑（ARCHITECTURE.md 第 6 节）。
 import Phaser from 'phaser';
-import { ASSETS, COLORS } from '../assets';
+import { ASSETS, COLORS, type AssetDef } from '../assets';
+
+// 新素材（好玩版美术交付，清单见 public/assets/ASSETS.md）：
+// assets.ts 的 ASSETS 仍是旧五键，这五套在场景层补载，键与清单一致。
+const EXTRA_ASSETS: AssetDef[] = [
+  { key: 'enemy-charger', path: 'assets/enemy-charger.png', frameWidth: 64, frameHeight: 64, frames: 4, display: 110, animKey: 'charger-run', frameRate: 10 },
+  { key: 'enemy-splitter', path: 'assets/enemy-splitter.png', frameWidth: 64, frameHeight: 64, frames: 4, display: 96, animKey: 'splitter-run', frameRate: 8 },
+  { key: 'enemy-small', path: 'assets/enemy-small.png', frameWidth: 48, frameHeight: 48, frames: 4, display: 48, animKey: 'small-run', frameRate: 12 },
+  { key: 'chest', path: 'assets/chest.png', frameWidth: 64, frameHeight: 64, frames: 4, display: 76, animKey: 'chest-glow', frameRate: 6 },
+  { key: 'weapon-blade', path: 'assets/weapon-blade.png', frameWidth: 48, frameHeight: 48, frames: 1, display: 48 },
+];
+const ALL_ASSETS: AssetDef[] = [...ASSETS, ...EXTRA_ASSETS];
 
 export class BootScene extends Phaser.Scene {
   private failed = new Set<string>();
@@ -14,7 +25,7 @@ export class BootScene extends Phaser.Scene {
     this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (file: Phaser.Loader.File) => {
       this.failed.add(file.key);
     });
-    for (const def of ASSETS) {
+    for (const def of ALL_ASSETS) {
       if (def.frames > 1) {
         this.load.spritesheet(def.key, def.path, {
           frameWidth: def.frameWidth,
@@ -27,7 +38,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
-    for (const def of ASSETS) {
+    for (const def of ALL_ASSETS) {
       if (this.failed.has(def.key) || !this.textures.exists(def.key)) {
         this.makePlaceholder(def.key, def.frameWidth, def.frameHeight);
       } else if (def.animKey && def.frames > 1 && !this.anims.exists(def.animKey)) {
@@ -51,9 +62,13 @@ export class BootScene extends Phaser.Scene {
     const cy = h / 2;
     const r = Math.min(w, h) * 0.36;
     const color =
-      key === 'player' ? COLORS.player
+      key === 'player' || key === 'weapon-blade' ? COLORS.player
       : key === 'enemy-chaser' ? COLORS.chaser
       : key === 'enemy-brute' ? COLORS.brute
+      : key === 'enemy-charger' ? COLORS.charger
+      : key === 'enemy-splitter' ? COLORS.splitter
+      : key === 'enemy-small' ? 0xffa8c5
+      : key === 'chest' ? COLORS.gold
       : key === 'gem' ? COLORS.gem
       : COLORS.bolt;
     g.fillStyle(color, 0.25);

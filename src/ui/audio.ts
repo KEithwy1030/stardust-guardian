@@ -1,9 +1,11 @@
-// WebAudio 全合成音效（DESIGN.md 第 9 节分级）：不依赖音频文件。
-// 首次用户交互后才初始化；M 键/按钮静音，偏好存 localStorage。
+// WebAudio 全合成音效。层级写死：奖励永远比惩罚响。
+// 开火 .06 / 命中 .09 / 小怪击杀 .16 / 宝石 .12 / 重锤 .32 / 升级峰值 .42 /
+// 受伤 .18 / 心跳 .16。限流开火 35ms、命中 25ms，同帧多事件自动衰减。
 import type { SimEvent } from '../sim/types';
+import { readEventEx } from './contract';
 import { loadMuted, saveMuted } from './storage';
 
-const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24]; // 五声音阶半音梯
+const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -15,24 +17,25 @@ export class AudioEngine {
   private lastHitAt = 0;
   private gemStreak = 0;
   private lastGemAt = 0;
+  private combo = 0; // main 每批事件前同步 state.combo
 
   constructor() {
     this.muted = loadMuted();
   }
 
-  /** 首次点击/按键时调用；重复调用无副作用。 */
   unlock(): void {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') void this.ctx.resume();
       return;
     }
-    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const AC =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC();
     this.master = this.ctx.createGain();
     this.master.gain.value = this.muted ? 0 : 0.9;
     this.master.connect(this.ctx.destination);
-    // 预生成 1 秒白噪声，命中/轰鸣共用
     const len = this.ctx.sampleRate;
     this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const data = this.noiseBuf.getChannelData(0);
@@ -48,19 +51,42 @@ export class AudioEngine {
     return this.muted;
   }
 
-  /** 消费模拟事件发声；高频事件（开火/命中）限流防糊成一片。 */
+  setCombo(combo: number): void {
+    this.combo = combo;
+  }
+
   playEvents(events: SimEvent[]): void {
     if (!this.ctx || this.muted) return;
+    // 同帧同类事件衰减：gain / sqrt(数量)
+    const counts = new Map<string, number>();
+    for (const ev of events) counts.set(ev.type, (counts.get(ev.type) ?? 0) + 1);
+    const att = (type: string) => 1 / Math.sqrt(counts.get(type) ?? 1);
     for (const ev of events) {
+      const ex = readEventEx(ev);
       switch (ev.type) {
-        case 'fire': this.fire(); break;
-        case 'hit': this.hit(ev.crit); break;
-        case 'kill': if (ev.kind === 'brute') this.killBrute(); else this.killChaser(); break;
-        case 'gemPickup': this.gem(); break;
+        case 'fire': this.fire(att('fire')); break;
+        case 'hit': this.hit((ev as { crit?: boolean }).crit === true, att('hit')); break;
+        case 'kill': this.kill(ex.kind, ex.elite, att('kill')); break;
+        case 'gemPickup': this.gem(att('gemPickup')); break;
         case 'levelup': this.levelup(); break;
         case 'hurt': this.hurt(); break;
         case 'death': this.death(); break;
+        default: this.extra(ex.type, ex.amount); break;
       }
+    }
+  }
+
+  private extra(type: string, amount: number): void {
+    switch (type) {
+      case 'dash': this.dash(); break;
+      case 'tideWarning': this.tideWarning(); break;
+      case 'eliteSpawn': this.eliteSpawn(); break;
+      case 'chest': this.chestAppear(); break;
+      case 'chestOpen': this.chestOpen(); break;
+      case 'milestone': this.milestone(); break;
+      case 'comboMilestone': this.comboMilestone(amount); break;
+      case 'evolution': this.evolution(); break;
+      case 'revive': this.revive(); break;
     }
   }
 
@@ -75,7 +101,9 @@ export class AudioEngine {
     const g = this.ctx.createGain();
     osc.type = opts.type;
     osc.frequency.setValueAtTime(opts.from, t0);
-    if (opts.to !== undefined) osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.to), t0 + opts.dur);
+    if (opts.to !== undefined) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.to), t0 + opts.dur);
+    }
     const attack = opts.attack ?? 0.004;
     g.gain.setValueAtTime(0, t0);
     g.gain.linearRampToValueAtTime(opts.gain, t0 + attack);
@@ -85,7 +113,9 @@ export class AudioEngine {
     osc.stop(t0 + opts.dur + 0.05);
   }
 
-  private noise(opts: { dur: number; gain: number; filterFreq: number; type?: BiquadFilterType; delay?: number }): void {
+  private noise(opts: {
+    dur: number; gain: number; filterFreq: number; type?: BiquadFilterType; delay?: number;
+  }): void {
     if (!this.ctx || !this.master || !this.noiseBuf) return;
     const t0 = this.ctx.currentTime + (opts.delay ?? 0);
     const src = this.ctx.createBufferSource();
@@ -106,64 +136,75 @@ export class AudioEngine {
     return base * (1 + (Math.random() * 2 - 1) * ratio);
   }
 
-  // ---------- 具体音效（强度分级照 DESIGN.md） ----------
-  private fire(): void {
+  // ---------- 具体音效 ----------
+  private fire(att: number): void {
     const now = performance.now();
-    if (now - this.lastFireAt < 70) return;
+    if (now - this.lastFireAt < 35) return;
     this.lastFireAt = now;
-    const f = this.jitter(880);
-    this.tone({ type: 'sine', from: f, to: f * 0.55, dur: 0.07, gain: 0.035 });
+    const f = this.jitter(920);
+    this.tone({ type: 'sine', from: f, to: f * 0.55, dur: 0.07, gain: 0.06 * att });
   }
 
-  private hit(crit: boolean): void {
+  private hit(crit: boolean, att: number): void {
     const now = performance.now();
-    if (now - this.lastHitAt < 45) return;
+    if (now - this.lastHitAt < 25) return;
     this.lastHitAt = now;
     if (crit) {
-      this.noise({ dur: 0.06, gain: 0.10, filterFreq: this.jitter(2600) });
-      this.tone({ type: 'triangle', from: this.jitter(1560), dur: 0.09, gain: 0.07 });
+      this.noise({ dur: 0.06, gain: 0.13 * att, filterFreq: this.jitter(2800) });
+      this.tone({ type: 'triangle', from: this.jitter(1680), dur: 0.09, gain: 0.09 * att });
     } else {
-      this.noise({ dur: 0.04, gain: 0.055, filterFreq: this.jitter(1800) });
+      this.noise({ dur: 0.04, gain: 0.09 * att, filterFreq: this.jitter(1900) });
     }
   }
 
-  private killChaser(): void {
-    this.tone({ type: 'sine', from: this.jitter(420), to: 140, dur: 0.13, gain: 0.10 });
+  private kill(kind: string, elite: boolean, att: number): void {
+    // 连杀爬坡：2.5 秒窗口内每杀 +1 半音，上限 +12（combo 由 state 同步）
+    const semis = Math.min(12, Math.max(0, this.combo - 1));
+    const pitch = Math.pow(2, semis / 12);
+    if (elite) {
+      this.tone({ type: 'sine', from: 150 * pitch, to: 45, dur: 0.55, gain: 0.38 * att });
+      this.noise({ dur: 0.45, gain: 0.24 * att, filterFreq: 420, type: 'lowpass' });
+      this.tone({ type: 'triangle', from: 880 * pitch, to: 1760 * pitch, dur: 0.3, gain: 0.12, delay: 0.05 });
+    } else if (kind === 'brute') {
+      this.tone({ type: 'sine', from: 110 * pitch, to: 38, dur: 0.45, gain: 0.32 * att });
+      this.noise({ dur: 0.4, gain: 0.2 * att, filterFreq: 320, type: 'lowpass' });
+    } else {
+      const f = this.jitter(440) * pitch;
+      this.tone({ type: 'sine', from: f, to: 150 * pitch, dur: 0.13, gain: 0.16 * att });
+      this.noise({ dur: 0.05, gain: 0.07 * att, filterFreq: this.jitter(2400) });
+    }
   }
 
-  private killBrute(): void {
-    this.tone({ type: 'sine', from: 110, to: 38, dur: 0.45, gain: 0.42 });
-    this.noise({ dur: 0.4, gain: 0.22, filterFreq: 320, type: 'lowpass' });
-  }
-
-  private gem(): void {
+  private gem(att: number): void {
     const now = performance.now();
-    // 1 秒内连捡音高逐级升高（五声音阶），断开重置
-    this.gemStreak = now - this.lastGemAt < 1000 ? Math.min(this.gemStreak + 1, PENTA.length - 1) : 0;
+    this.gemStreak =
+      now - this.lastGemAt < 1000 ? Math.min(this.gemStreak + 1, PENTA.length - 1) : 0;
     this.lastGemAt = now;
     const f = 880 * Math.pow(2, PENTA[this.gemStreak] / 12);
-    this.tone({ type: 'sine', from: f, dur: 0.22, gain: 0.09 });
-    this.tone({ type: 'sine', from: f * 2, dur: 0.12, gain: 0.03 });
+    this.tone({ type: 'sine', from: f, dur: 0.22, gain: 0.12 * att });
+    this.tone({ type: 'sine', from: f * 2, dur: 0.12, gain: 0.04 * att });
   }
 
   private levelup(): void {
-    // 上行琶音和弦，全游戏最亮的声音
+    // 峰值 0.42：五音琶音叠加控制在峰值内
     const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
     notes.forEach((f, i) => {
-      this.tone({ type: 'triangle', from: f, dur: 0.55, gain: 0.14, delay: i * 0.07 });
+      this.tone({ type: 'triangle', from: f, dur: 0.55, gain: 0.13, delay: i * 0.07 });
     });
-    this.tone({ type: 'sine', from: 2093, dur: 0.7, gain: 0.05, delay: 0.3 });
+    this.tone({ type: 'sine', from: 2093, dur: 0.7, gain: 0.06, delay: 0.3 });
+    this.noise({ dur: 0.35, gain: 0.05, filterFreq: 5200, type: 'highpass' });
   }
 
   private hurt(): void {
-    this.tone({ type: 'sine', from: 130, to: 58, dur: 0.22, gain: 0.30 });
-    this.noise({ dur: 0.15, gain: 0.12, filterFreq: 500, type: 'lowpass' });
+    // 降噪：gain 0.18，永远比奖励轻
+    this.tone({ type: 'sine', from: 130, to: 62, dur: 0.18, gain: 0.18 });
+    this.noise({ dur: 0.1, gain: 0.06, filterFreq: 500, type: 'lowpass' });
   }
 
   heartbeat(): void {
     if (!this.ctx || this.muted) return;
-    this.tone({ type: 'sine', from: 62, to: 45, dur: 0.14, gain: 0.34 });
-    this.tone({ type: 'sine', from: 58, to: 42, dur: 0.12, gain: 0.24, delay: 0.18 });
+    this.tone({ type: 'sine', from: 62, to: 45, dur: 0.14, gain: 0.16 });
+    this.tone({ type: 'sine', from: 58, to: 42, dur: 0.12, gain: 0.11, delay: 0.18 });
   }
 
   private death(): void {
@@ -171,24 +212,81 @@ export class AudioEngine {
     this.tone({ type: 'sine', from: 310, to: 40, dur: 1.4, gain: 0.22, attack: 0.01 });
   }
 
-  /** 结算面板出现时一声轻响。 */
+  private dash(): void {
+    this.noise({ dur: 0.18, gain: 0.1, filterFreq: 1400 });
+    this.tone({ type: 'sine', from: 500, to: 1100, dur: 0.14, gain: 0.05 });
+  }
+
+  private tideWarning(): void {
+    this.tone({ type: 'square', from: 196, dur: 0.28, gain: 0.12 });
+    this.tone({ type: 'square', from: 196, dur: 0.28, gain: 0.12, delay: 0.36 });
+  }
+
+  private eliteSpawn(): void {
+    this.tone({ type: 'sawtooth', from: 98, to: 196, dur: 0.5, gain: 0.18, attack: 0.02 });
+    this.noise({ dur: 0.4, gain: 0.1, filterFreq: 260, type: 'lowpass' });
+  }
+
+  private chestAppear(): void {
+    [1046.5, 1318.5, 1568].forEach((f, i) => {
+      this.tone({ type: 'sine', from: f, dur: 0.3, gain: 0.08, delay: i * 0.09 });
+    });
+  }
+
+  private chestOpen(): void {
+    [659.25, 783.99, 1046.5, 1318.5, 1568, 2093].forEach((f, i) => {
+      this.tone({ type: 'triangle', from: f, dur: 0.45, gain: 0.12, delay: i * 0.06 });
+    });
+    this.noise({ dur: 0.3, gain: 0.06, filterFreq: 6000, type: 'highpass' });
+  }
+
+  private milestone(): void {
+    [783.99, 1046.5].forEach((f, i) => {
+      this.tone({ type: 'sine', from: f, dur: 0.35, gain: 0.1, delay: i * 0.1 });
+    });
+  }
+
+  private comboMilestone(amount: number): void {
+    const base = amount >= 50 ? 880 : amount >= 25 ? 740 : 622;
+    [1, 1.25, 1.5].forEach((m, i) => {
+      this.tone({ type: 'triangle', from: base * m, dur: 0.3, gain: 0.13, delay: i * 0.07 });
+    });
+  }
+
+  private evolution(): void {
+    [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568, 2093].forEach((f, i) => {
+      this.tone({ type: 'triangle', from: f, dur: 0.7, gain: 0.13, delay: i * 0.08 });
+    });
+    this.tone({ type: 'sine', from: 130, to: 65, dur: 0.8, gain: 0.24 });
+  }
+
+  private revive(): void {
+    [392, 523.25, 659.25, 783.99].forEach((f, i) => {
+      this.tone({ type: 'sine', from: f, dur: 0.6, gain: 0.12, delay: i * 0.1, attack: 0.03 });
+    });
+  }
+
   panelPop(): void {
     if (!this.ctx || this.muted) return;
     this.tone({ type: 'sine', from: 660, to: 990, dur: 0.16, gain: 0.08 });
   }
 
-  /** 破纪录小号角式上行音。 */
   record(): void {
     if (!this.ctx || this.muted) return;
     [659.25, 783.99, 1046.5].forEach((f, i) => {
-      this.tone({ type: 'square', from: f, dur: 0.28, gain: 0.06, delay: i * 0.11 });
+      this.tone({ type: 'square', from: f, dur: 0.28, gain: 0.07, delay: i * 0.11 });
     });
   }
 
-  /** 升级选完的确认音（UI 自己播，见 ARCHITECTURE 契约语义 4）。 */
   confirm(): void {
     if (!this.ctx || this.muted) return;
-    this.tone({ type: 'triangle', from: 784, to: 1175, dur: 0.14, gain: 0.10 });
+    this.tone({ type: 'triangle', from: 784, to: 1175, dur: 0.14, gain: 0.1 });
+  }
+
+  buy(): void {
+    if (!this.ctx || this.muted) return;
+    this.tone({ type: 'sine', from: 1318.5, dur: 0.18, gain: 0.1 });
+    this.tone({ type: 'sine', from: 1760, dur: 0.24, gain: 0.08, delay: 0.07 });
   }
 
   click(): void {
