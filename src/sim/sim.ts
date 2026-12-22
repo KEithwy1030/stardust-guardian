@@ -686,7 +686,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
             }
           }
           curDmg *= 1 - decay;
-          const nexts = nearestEnemies(cur.pos.x, cur.pos.y, 6, jumpRange)
+          const nexts: IEnemy[] = nearestEnemies(cur.pos.x, cur.pos.y, 6, jumpRange)
             .filter((e) => !hitSet.has(e.id) && !e.dead);
           cur = nexts[0];
         }
@@ -1065,8 +1065,8 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     // 精英（Boss 战停刷）
     if (!bossAlive && t >= eliteNextAt && t < BOSS_TIME + (meta.endless ? Infinity : 0)) {
       eliteNextAt += diff.eliteInterval;
-      const kinds: EnemyKind[] = ['chaser', 'skitter', 'brute', 'charger', 'splitter', 'spitter', 'aegis', 'summoner']
-        .filter((k) => t >= ENEMIES[k].mixStart) as EnemyKind[];
+      const kinds: EnemyKind[] = (['chaser', 'skitter', 'brute', 'charger', 'splitter', 'spitter', 'aegis', 'summoner'] as EnemyKind[])
+        .filter((k) => t >= ENEMIES[k].mixStart);
       const kind = kinds[Math.floor(rng() * kinds.length)] ?? 'chaser';
       const e = spawnEnemy(kind, spawnPos(320, 380), true);
       events.push({ type: 'eliteSpawn', enemyId: e.id, pos: { x: e.pos.x, y: e.pos.y }, kind });
