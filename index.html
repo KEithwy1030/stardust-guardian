@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <title>星尘守卫 Stardust Guardian</title>
+<link rel="icon" type="image/png" href="favicon.png" />
 <style>
   /* 字体打包进包（§6.4）：Noto Sans SC Bold/Black 子集 + 站酷庆科黄油体子集，不外链 */
   @font-face{
@@ -465,7 +466,157 @@
   #death-cause{margin-top:10px;font-size:15px;font-weight:900;color:#ff8fa3}
   #next-unlock-gap{margin-top:6px;font-size:13.5px;font-weight:700;color:var(--ink-dim)}
   #death-overlay .panel{max-height:94dvh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  /* 结算面板压缩 + 按钮栏 sticky 吸底：1280×800 首屏即见分享/下载，不用滚动找 */
+  #death-panel{padding:20px 30px 0}
+  #death-panel #death-head{font-size:36px}
+  #death-panel .record-badge{margin-top:5px;font-size:17px}
+  #death-panel .stat-grid{margin-top:10px;gap:34px}
+  #death-panel .stat .v{font-size:32px}
+  #death-panel #death-cause{margin-top:6px;font-size:14px}
+  #death-panel #next-unlock-gap{margin-top:3px;font-size:13px}
+  #death-panel #build-list{margin-top:10px;gap:6px}
+  #death-panel .build-chip{font-size:12.5px;padding:3px 10px}
+  #death-panel #stardust-detail{margin-top:10px}
+  #death-panel .sd-row{padding:2px 6px;font-size:13.5px}
+  #death-panel .sd-row.total{margin-top:3px;padding-top:6px;font-size:16px}
+  #death-panel #new-unlocks{margin-top:9px;gap:5px}
+  #death-panel .unlock-pop{font-size:14px;padding:4px 14px}
+  #death-panel #death-best{margin-top:8px;font-size:14px}
+  #death-panel .death-btns{position:sticky;bottom:0;z-index:3;gap:10px;
+    margin:10px -30px 0;padding:12px 30px 14px;
+    background:linear-gradient(180deg,rgba(8,12,32,0),rgba(8,12,32,.94) 32%)}
+  #death-panel .death-btns .big-btn{margin-top:0;padding:12px 38px;font-size:20px}
+  #death-panel .death-btns .ghost-btn{margin-top:0;padding:9px 18px}
+  #death-panel .key-hint{margin-top:2px;padding-bottom:12px}
+  #death-panel #death-share-status,#death-panel #death-manual{padding-bottom:12px}
+  @media (max-width:700px){
+    #death-panel{padding:18px 16px 0}
+    #death-panel .death-btns{margin:10px -16px 0;padding:12px 16px 14px}
+  }
 
+  /* ---------- V4 全 UI 统一（见 UI-DESIGN-V4.md）：一套面板质感/按钮/描边/chips ---------- */
+  :root{
+    --face:linear-gradient(180deg,rgba(18,28,64,.94),rgba(8,12,32,.96));
+    --face-soft:linear-gradient(180deg,rgba(22,34,74,.88),rgba(10,16,40,.92));
+    --edge:rgba(110,231,255,.42);
+    --gain:#7dffb2;--cost:#ff8fa3;--warn:#ff9d5c;
+    --panel-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -14px 28px rgba(0,0,0,.35),0 18px 50px rgba(0,0,0,.55);
+  }
+  body{font-variant-numeric:tabular-nums}
+  .panel,.sheet{background:var(--face);border:2px solid var(--edge);border-radius:18px;
+    box-shadow:var(--panel-shadow),0 0 44px rgba(110,231,255,.14)}
+  .sheet{border-bottom:none;border-radius:22px 22px 0 0}
+  .big-btn{border:2px solid rgba(255,255,255,.55);
+    box-shadow:0 5px 0 #1b7d99,0 10px 26px rgba(110,231,255,.45),inset 0 1px 0 rgba(255,255,255,.7)}
+  .big-btn:hover{transform:translateY(-1px) scale(1.03)}
+  .big-btn:active{transform:translateY(3px);box-shadow:0 2px 0 #1b7d99,0 6px 18px rgba(110,231,255,.4)}
+  .ghost-btn,.nav-btn{background:var(--face-soft);border:2px solid var(--edge);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 4px 0 rgba(0,0,0,.45)}
+  .ghost-btn:hover:not(:disabled),.nav-btn:hover{border-color:var(--gold);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 4px 0 rgba(0,0,0,.45),0 0 18px rgba(255,215,93,.35)}
+  .ghost-btn:active:not(:disabled),.nav-btn:active{transform:translateY(2px)}
+  .char-card,.diff-btn,.node,.codex-card,.unlock-row,.start-weapon,.card{
+    background:var(--face-soft);border-width:2px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 6px 18px rgba(0,0,0,.4)}
+  .card{border-color:var(--rarity);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -18px 30px color-mix(in srgb,var(--rarity) 16%,transparent),0 0 20px color-mix(in srgb,var(--rarity) 38%,transparent)}
+  .card:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 36px color-mix(in srgb,var(--rarity) 70%,transparent)}
+  .node.afford{border-color:var(--gold)}
+  #sheet-title,#levelup-head,#death-head,#revive-title,.pause-head{
+    text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 24px rgba(110,231,255,.45)}
+  #levelup-head,#revive-title{text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 26px rgba(255,215,93,.75)}
+  #death-head{text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 26px rgba(255,93,143,.65)}
+  #death-panel.victory #death-head{text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 34px rgba(255,215,93,.95)}
+  .sheet-section{display:flex;align-items:center;gap:10px}
+  .sheet-section::after{content:"";flex:1;height:2px;border-radius:2px;
+    background:linear-gradient(90deg,rgba(255,215,93,.55),transparent)}
+  #sheet-body::-webkit-scrollbar{width:8px}
+  #sheet-body::-webkit-scrollbar-thumb{background:rgba(110,231,255,.35);border-radius:99px}
+  #toast,#ach-toast{border-width:2px;background:var(--face)}
+  .slot{border-width:2px;background:var(--face-soft)}
+  #hp-wrap,#boss-track{border-width:2px;box-shadow:inset 0 2px 5px rgba(0,0,0,.5)}
+  .build-chip{border-width:2px;background:var(--face-soft)}
+  .c-key{background:rgba(0,0,0,.45);border-radius:6px}
+  /* 故事/事件横幅：图标标题 + 数值短行，边框色分级 */
+  #story-banner{width:min(92vw,520px);background:var(--face);border:2px solid rgba(255,215,93,.55);
+    border-radius:16px;padding:9px 20px 11px;box-shadow:var(--panel-shadow)}
+  #story-banner.warning{border-color:rgba(255,64,64,.75);box-shadow:var(--panel-shadow),0 0 26px rgba(255,64,64,.35)}
+  #story-banner.event{border-color:rgba(125,255,178,.7);box-shadow:var(--panel-shadow),0 0 26px rgba(125,255,178,.3)}
+  #story-title{font-size:21px;text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 18px rgba(255,215,93,.6)}
+  #story-text{margin-top:2px;font-size:16px;font-weight:900;letter-spacing:.03em}
+  /* NPC 抉择：立绘 + 名牌 + 台词气泡 + 图标选项行 + chips */
+  .npc-panel{width:min(94vw,560px);padding:22px 24px 20px;border-color:color-mix(in srgb,var(--npc,#ffd75d) 65%,transparent);
+    box-shadow:var(--panel-shadow),0 0 46px color-mix(in srgb,var(--npc,#ffd75d) 38%,transparent)}
+  .npc-head{display:flex;align-items:center;gap:18px;text-align:left}
+  .npc-portrait{position:relative;flex:none;width:118px;height:118px;border-radius:16px;
+    border:2px solid var(--npc,#ffd75d);background:radial-gradient(circle at 50% 38%,color-mix(in srgb,var(--npc,#ffd75d) 30%,transparent),rgba(4,7,20,.75) 72%);
+    box-shadow:0 0 24px color-mix(in srgb,var(--npc,#ffd75d) 50%,transparent),inset 0 1px 0 rgba(255,255,255,.15);
+    display:flex;align-items:center;justify-content:center;overflow:visible}
+  .npc-portrait img{width:100%;height:100%;object-fit:contain;transform:scale(1.12);pointer-events:none;
+    filter:drop-shadow(0 6px 12px rgba(0,0,0,.6));animation:npcBob 2.6s ease-in-out infinite}
+  @keyframes npcBob{50%{transform:scale(1.12) translateY(-5px)}}
+  .npc-nameplate{position:absolute;left:50%;bottom:-13px;transform:translateX(-50%);white-space:normal;text-align:center;width:max-content;max-width:172px;line-height:1.15;
+    font-family:var(--display);font-size:17px;letter-spacing:.1em;color:#0a1030;
+    background:linear-gradient(180deg,#ffe89a,var(--gold));border:2px solid rgba(255,255,255,.6);
+    border-radius:999px;padding:2px 16px;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+  .npc-panel #choice-title{color:#0a1030;font-size:17px;text-shadow:none}
+  .npc-speech{position:relative;flex:1;font-size:21px;font-weight:900;line-height:1.45;
+    background:rgba(234,246,255,.96);color:#0a1030;border-radius:16px;padding:16px 20px;
+    box-shadow:0 8px 24px rgba(0,0,0,.45)}
+  .npc-speech::before{content:"";position:absolute;left:-9px;top:50%;transform:translateY(-50%) rotate(45deg);
+    width:18px;height:18px;background:rgba(234,246,255,.96);border-radius:3px}
+  #choice-options{display:flex;flex-direction:column;gap:11px;margin-top:26px;width:100%}
+  .choice-opt{position:relative;display:flex;flex-direction:row;align-items:center;gap:14px;width:100%;
+    padding:12px 16px;border-radius:15px;cursor:pointer;text-align:left;color:var(--ink);
+    background:var(--face-soft);border:2px solid var(--edge);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 4px 0 rgba(0,0,0,.45);
+    transition:transform .12s,border-color .12s,box-shadow .12s;
+    animation:cardIn .34s cubic-bezier(.2,1.4,.4,1) backwards}
+  .choice-opt:nth-child(2){animation-delay:.06s}
+  .choice-opt:nth-child(3){animation-delay:.12s}
+  .choice-opt:hover{transform:translateY(-2px);border-color:var(--gold);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 4px 0 rgba(0,0,0,.45),0 0 22px rgba(255,215,93,.4)}
+  .choice-opt:active{transform:translateY(2px)}
+  .choice-opt-icon{position:relative;flex:none;width:52px;height:52px;border-radius:13px;
+    border:2px solid var(--edge);background:rgba(4,7,20,.65);overflow:hidden;
+    display:flex;align-items:center;justify-content:center}
+  .choice-opt-icon img{width:100%;height:100%;object-fit:contain}
+  .choice-opt-glyph{font-size:26px}
+  .choice-opt-label{font-family:var(--display);font-size:22px;letter-spacing:.06em;color:var(--ink);white-space:nowrap}
+  .choice-chips{margin-left:auto;display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;padding-right:34px}
+  .chip{font-size:16px;font-weight:900;border-radius:999px;padding:3px 13px;white-space:nowrap;
+    border:2px solid;background:rgba(4,7,20,.6)}
+  .chip.cost{color:var(--cost);border-color:rgba(255,143,163,.65)}
+  .chip.gain{color:var(--gain);border-color:rgba(125,255,178,.6)}
+  .chip.warn{color:var(--warn);border-color:rgba(255,157,92,.65)}
+  .chip.none{color:var(--ink-dim);border-color:rgba(157,184,214,.4)}
+  .choice-opt .c-key{position:absolute;top:50%;right:14px;transform:translateY(-50%);margin-top:0}
+  @media (max-height:640px){
+    .panel{padding:18px 26px}
+    #death-head{font-size:34px}
+    .stat .v{font-size:30px}
+    .stat-grid{margin-top:10px}
+    #build-list{margin-top:10px}
+    #stardust-detail{margin-top:10px}
+    .sd-row{padding:2px 6px}
+    #new-unlocks{margin-top:9px}
+    .death-btns .big-btn,.death-btns .ghost-btn{margin-top:11px}
+  }
+  @media (max-width:700px){
+    .npc-panel{padding:18px 16px 16px}
+    .npc-head{gap:12px}
+    .npc-portrait{width:88px;height:88px}
+    .npc-nameplate{font-size:14px;padding:1px 12px;bottom:-11px}
+    .npc-speech{font-size:17px;padding:12px 15px}
+    .choice-opt{gap:10px;padding:10px 12px}
+    .choice-opt-icon{width:44px;height:44px}
+    .choice-opt-label{font-size:18px}
+    .chip{font-size:13.5px;padding:2px 10px}
+    .choice-chips{padding-right:0}
+    .choice-opt .c-key{display:none}
+    #story-title{font-size:17px}
+    #story-text{font-size:14px}
+  }
   @media (max-width:700px){
     h1.title{font-size:54px}
     .tagline{font-size:14px}

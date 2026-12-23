@@ -18,6 +18,12 @@ for name in ("noto-sans-sc-bold.woff2", "huangyou.woff2"):
     html = html.replace(f'url("fonts/{name}")', f'url("data:font/woff2;base64,{data}")')
 assert "fonts/" not in html, "font url left"
 
+# favicon 内联（单文件不留外链）
+fav = os.path.join(DIST, "favicon.png")
+if os.path.exists(fav):
+    data = base64.b64encode(open(fav, "rb").read()).decode()
+    html = html.replace('href="favicon.png"', f'href="data:image/png;base64,{data}"')
+
 # 图片映射（仅顶层被引用的 png）
 assets = {}
 for fn in sorted(os.listdir(os.path.join(DIST, "assets"))):
