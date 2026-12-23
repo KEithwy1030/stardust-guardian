@@ -188,6 +188,10 @@ export class GameScene extends Phaser.Scene {
     this.session.fxHandler = (events) => this.handleFx(events);
     this.session.runStartHandler = () => this.resetRun();
     this.session.titleHandler = () => this.enterTitle();
+    // DOM 开始按钮在素材加载完之前就能点：若玩家已开局（sim 已建、HUD 已显），
+    // runStartHandler 当时还是 null，resetRun 没被调过。这里补上，否则
+    // titleMode 默认 true 会把模拟永远挡在标题分支（计时冻结 00:00、操作无反应）。
+    if (this.session.sim) this.resetRun();
   }
 
   private isMobile(): boolean {
@@ -603,6 +607,10 @@ export class GameScene extends Phaser.Scene {
     this.updateParticles(dt);
     this.updateDamageNumbers();
 
+    if (this.titleMode && this.session.sim) {
+      // 自愈兜底：有 sim 就不许停在标题模式（开局早于场景就绪等任何路径）
+      this.resetRun();
+    }
     if (this.titleMode || !this.session.sim) {
       this.updateTitle(time / 1000, dt);
       return;
