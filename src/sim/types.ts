@@ -65,6 +65,7 @@ export interface MetaOptions {
   shockwaveUpgraded?: boolean;        // 解锁 #19：冲击波半径 520
   guardianAwakened?: boolean;         // 解锁 #27：护盾间隔 12s
   endless?: boolean;                  // 解锁 #29：无尽模式，Boss 后不结算
+  firstRun?: boolean;                 // 首局：星尘 +60 加成
   // V1 兼容（旧画面层仍可能传；与 shop 同时给时相乘/相加）
   damageMul?: number; hpBonus?: number; magnetMul?: number;
   startXp?: number; revive?: boolean; damageTakenMul?: number;
@@ -237,6 +238,7 @@ export type SimEvent =
   | { type: 'dash'; pos: Vec; angle: number }
   | { type: 'tideWarning'; direction: number; sides: number }
   | { type: 'ringWarning'; count: number }
+  | { type: 'eliteWarning' } // 精英提前 2.5 秒预警
   | { type: 'eliteSpawn'; enemyId: number; pos: Vec; kind: EnemyKind }
   | { type: 'eliteKill'; enemyId: number; kind: EnemyKind; pos: Vec; killTime: number }
   | { type: 'chest'; id: number; pos: Vec }

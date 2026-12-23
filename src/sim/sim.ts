@@ -100,6 +100,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   // ---- 内部计时器 ----
   let spawnBudget = 6;
   let eliteNextAt = 60;
+  let eliteWarnedAt = -1;
   let bigEventIdx = 0;
   let bigWarnedIdx = -1;
   let bruteForced = false;
@@ -238,12 +239,12 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     else hp = def.hp * hpMulAt(state.time) * diff.hpMul;
     let speed = def.speed;
     if (def.speedLate) speed = lerp(def.speed, def.speedLate, clamp(state.time / BOSS_TIME, 0, 1));
-    if (elite) speed *= 0.92;
+    if (elite) speed *= 0.86;
     const e: IEnemy = {
       id: nextId++, kind, pos: { x: pos.x, y: pos.y }, vel: { x: 0, y: 0 },
       hp, maxHp: hp, radius: def.radius * (elite ? 1.7 : 1),
       flashUntil: 0, elite, charging: false, shieldAngle: 0, facing: 0, slowUntil: 0,
-      damage: def.damage + (elite ? 8 : 0), speed,
+      damage: def.damage + (elite ? 4 : 0), speed,
       gemValue: elite ? 15 : def.gem,
       kx: 0, ky: 0, contactCd: 0, bladeHitAt: -9,
       aiT: 0, aiPhase: 0, dirX: 0, dirY: 0, seedPhase: rng() * Math.PI * 2,
@@ -868,7 +869,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       const ux = dx / d; const uy = dy / d;
       if (((stepCount + e.id) & 3) === 0 || e.kind === 'aegis') e.facing = Math.atan2(dy, dx);
       if (e.kind === 'aegis') e.shieldAngle = e.facing;
-      const slow = (state.time < e.slowUntil ? 0.75 : 1) * (0.92 + 0.08 * Math.min(state.time / 240, 1));
+      const slow = (state.time < e.slowUntil ? 0.75 : 1) * (0.84 + 0.16 * Math.min(state.time / 150, 1));
       let vx = 0; let vy = 0;
       e.contactCd -= dt;
 
@@ -1083,18 +1084,26 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       }
     }
 
-    if (!bruteForced && t >= 75) {
+    if (!bruteForced && t >= 90) {
       bruteForced = true;
       spawnEnemy('brute', spawnPos(400, 470));
     }
 
-    // 精英（Boss 战停刷）
+    // 精英（Boss 战停刷）：提前 2.5 秒预警，刷在 430–490px 外给走位空间；
+    // 首只精英（60 秒）只出追击/疾行，不许重锤精英当头一棒。
+    if (!bossAlive && eliteWarnedAt !== eliteNextAt && t >= eliteNextAt - 2.5 && t < eliteNextAt) {
+      eliteWarnedAt = eliteNextAt;
+      events.push({ type: 'eliteWarning' });
+    }
     if (!bossAlive && t >= eliteNextAt && t < BOSS_TIME + (meta.endless ? Infinity : 0)) {
-      eliteNextAt += diff.eliteInterval;
-      const kinds: EnemyKind[] = (['chaser', 'skitter', 'brute', 'charger', 'splitter'] as EnemyKind[])
-        .filter((k) => t >= ENEMIES[k].mixStart);
+      const firstElite = eliteNextAt <= 60;
+      eliteNextAt += firstElite ? Math.max(diff.eliteInterval, 90) : diff.eliteInterval;
+      const pool: EnemyKind[] = firstElite
+        ? ['chaser', 'skitter']
+        : ['chaser', 'skitter', 'brute', 'charger', 'splitter'];
+      const kinds = pool.filter((k) => t >= ENEMIES[k].mixStart);
       const kind = kinds[Math.floor(rng() * kinds.length)] ?? 'chaser';
-      const e = spawnEnemy(kind, spawnPos(320, 380), true);
+      const e = spawnEnemy(kind, spawnPos(430, 490), true);
       events.push({ type: 'eliteSpawn', enemyId: e.id, pos: { x: e.pos.x, y: e.pos.y }, kind });
     }
 
@@ -1112,7 +1121,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       if (kind === 'ring') {
         for (let i = 0; i < param && enemies.length < enemyCap(); i++) {
           const a = (i / param) * Math.PI * 2;
-          spawnEnemy(pickKind(), spawnPos(360, 430, a));
+          spawnEnemy(pickKind(), spawnPos(400, 470, a));
         }
       } else if (kind === 'vacuumOrTide' && gems.length > 120) {
         for (const g of gems) g.vacuum = true;
@@ -1128,7 +1137,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
             spawnEnemy(pickKind(), spawnPos(340, 420, dir + spread));
           }
           for (let i = 0; i < 2 && enemies.length < enemyCap(); i++) {
-            spawnEnemy('charger', spawnPos(340, 400, dir + (rng() - 0.5) * 0.6));
+            spawnEnemy(t >= 75 ? 'charger' : 'skitter', spawnPos(340, 400, dir + (rng() - 0.5) * 0.6));
           }
           if (t >= 180 && enemies.length < enemyCap()) {
             spawnEnemy('summoner', spawnPos(380, 430, dir));
@@ -1342,8 +1351,13 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     d.elites = state.runStats.elitesKilled * 6;
     d.boss = bossKills * 80;
     d.skips = skips * 10;
-    d.bonus = bonusStardust;
-    d.total = Math.floor((d.kills + d.survival + d.elites + d.boss + d.skips) * diff.stardustMul) + d.bonus;
+    // 保底（QA 复打 P1）：按存活时间下限 0.95 星尘/秒，2 分钟局至少约 114；
+    // 首局加成 +60。保底差额计入 bonus 明细，结算面板可见。
+    const floorDust = state.time * 0.95;
+    const firstRunBonus = meta.firstRun ? 60 : 0;
+    const raw = (d.kills + d.survival + d.elites + d.boss + d.skips) * diff.stardustMul;
+    d.total = Math.max(Math.floor(raw), Math.floor(floorDust)) + bonusStardust + firstRunBonus;
+    d.bonus = d.total - Math.floor(raw);
     state.stardust = d.total;
   }
 
@@ -1404,7 +1418,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   // 排期指针按 debugStartTime 快进
   while (bigEventIdx < BIG_EVENTS.length && BIG_EVENTS[bigEventIdx][0] <= state.time) bigEventIdx++;
   bigWarnedIdx = bigEventIdx - 1;
-  if (state.time >= 75) bruteForced = true;
+  if (state.time >= 90) bruteForced = true;
   eliteNextAt = Math.max(60, Math.ceil(state.time / diff.eliteInterval) * diff.eliteInterval);
   if (state.time >= BOSS_TIME) { bossNextAt = state.time + 3; }
   const freeN = (meta.freeChoices ?? 0) + (meta.freeStartUpgrade ? 1 : 0);

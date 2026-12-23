@@ -232,6 +232,7 @@ export function buildMeta(p: Profile): MetaOptions {
     shockwaveUpgraded: hasUnlock(p, 19),
     guardianAwakened: hasUnlock(p, 27),
     endless: false,
+    firstRun: p.runs === 0,
   };
 }
 

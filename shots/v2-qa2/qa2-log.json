@@ -1,0 +1,503 @@
+{
+ "errors": [],
+ "failed": [],
+ "runs": [
+  {
+   "label": "run1",
+   "samples": [
+    {
+     "time": 2.416666666666663,
+     "kills": 8,
+     "hp": 100,
+     "lv": 1,
+     "enemies": 17,
+     "combo": 8,
+     "weapons": [
+      "cannon:1"
+     ],
+     "stardust": 0,
+     "boss": null
+    },
+    {
+     "time": 12.43333333333353,
+     "kills": 52,
+     "hp": 57.943766666666676,
+     "lv": 3,
+     "enemies": 12,
+     "combo": 52,
+     "weapons": [
+      "cannon:1",
+      "chain:1",
+      "nova:1"
+     ],
+     "stardust": 4,
+     "boss": null
+    },
+    {
+     "time": 22.616666666666664,
+     "kills": 103,
+     "hp": 57.943766666666676,
+     "lv": 4,
+     "enemies": 0,
+     "combo": 100,
+     "weapons": [
+      "cannon:1",
+      "chain:1",
+      "nova:1",
+      "blades:1"
+     ],
+     "stardust": 8,
+     "boss": null
+    },
+    {
+     "time": 32.666666666666096,
+     "kills": 140,
+     "hp": 57.943766666666676,
+     "lv": 5,
+     "enemies": 5,
+     "combo": 137,
+     "weapons": [
+      "cannon:1",
+      "chain:2",
+      "nova:1",
+      "blades:1"
+     ],
+     "stardust": 11,
+     "boss": null
+    },
+    {
+     "time": 42.749999999998856,
+     "kills": 180,
+     "hp": 57.943766666666676,
+     "lv": 6,
+     "enemies": 9,
+     "combo": 177,
+     "weapons": [
+      "cannon:1",
+      "chain:2",
+      "nova:2",
+      "blades:1"
+     ],
+     "stardust": 14,
+     "boss": null
+    },
+    {
+     "time": 52.84999999999828,
+     "kills": 230,
+     "hp": 43.58700000000002,
+     "lv": 6,
+     "enemies": 22,
+     "combo": 227,
+     "weapons": [
+      "cannon:1",
+      "chain:2",
+      "nova:2",
+      "blades:1"
+     ],
+     "stardust": 18,
+     "boss": null
+    },
+    {
+     "time": 62.916666666664376,
+     "kills": 296,
+     "hp": 14.770450000000043,
+     "lv": 7,
+     "enemies": 7,
+     "combo": 277,
+     "weapons": [
+      "cannon:1",
+      "chain:2",
+      "nova:3",
+      "blades:1"
+     ],
+     "stardust": 22,
+     "boss": null
+    },
+    {
+     "time": 72.93333333333048,
+     "kills": 345,
+     "hp": 14.770450000000043,
+     "lv": 8,
+     "enemies": 10,
+     "combo": 326,
+     "weapons": [
+      "cannon:2",
+      "chain:2",
+      "nova:3",
+      "blades:1"
+     ],
+     "stardust": 32,
+     "boss": null
+    },
+    {
+     "time": 83.0833333333299,
+     "kills": 402,
+     "hp": 14.770450000000043,
+     "lv": 8,
+     "enemies": 9,
+     "combo": 383,
+     "weapons": [
+      "cannon:2",
+      "chain:2",
+      "nova:3",
+      "blades:1"
+     ],
+     "stardust": 36,
+     "boss": null
+    },
+    {
+     "time": 93.16666666666266,
+     "kills": 454,
+     "hp": 0.17416666666673564,
+     "lv": 10,
+     "enemies": 14,
+     "combo": 435,
+     "weapons": [
+      "cannon:2",
+      "chain:3",
+      "nova:3",
+      "blades:2"
+     ],
+     "stardust": 40,
+     "boss": null
+    },
+    {
+     "time": 103.18333333332876,
+     "kills": 515,
+     "hp": 0.17416666666673564,
+     "lv": 11,
+     "enemies": 12,
+     "combo": 496,
+     "weapons": [
+      "cannon:3",
+      "chain:3",
+      "nova:3",
+      "blades:2"
+     ],
+     "stardust": 44,
+     "boss": null
+    },
+    {
+     "time": 113.23333333332819,
+     "kills": 580,
+     "hp": 0.17416666666673564,
+     "lv": 11,
+     "enemies": 9,
+     "combo": 552,
+     "weapons": [
+      "cannon:3",
+      "chain:3",
+      "nova:3",
+      "blades:2"
+     ],
+     "stardust": 49,
+     "boss": null
+    }
+   ],
+   "choices": [
+    {
+     "t": 3.3,
+     "opts": [
+      "急速星核",
+      "连锁闪电",
+      "增幅镜片"
+     ],
+     "picked": "连锁闪电"
+    },
+    {
+     "t": 9.2,
+     "opts": [
+      "新星脉冲",
+      "增幅镜片",
+      "引力场"
+     ],
+     "picked": "新星脉冲"
+    },
+    {
+     "t": 20.5,
+     "opts": [
+      "环绕星刃",
+      "引力场",
+      "扩散透镜"
+     ],
+     "picked": "环绕星刃"
+    },
+    {
+     "t": 27.8,
+     "opts": [
+      "扩散透镜",
+      "连锁闪电",
+      "急速星核"
+     ],
+     "picked": "连锁闪电"
+    },
+    {
+     "t": 38.1,
+     "opts": [
+      "引力场",
+      "新星脉冲",
+      "连锁闪电"
+     ],
+     "picked": "新星脉冲"
+    },
+    {
+     "t": 57.4,
+     "opts": [
+      "扩散透镜",
+      "引力场",
+      "新星脉冲"
+     ],
+     "picked": "新星脉冲"
+    },
+    {
+     "t": 70.6,
+     "opts": [
+      "扩散透镜",
+      "引力场",
+      "星尘炮"
+     ],
+     "picked": "星尘炮"
+    },
+    {
+     "t": 87.9,
+     "opts": [
+      "环绕星刃",
+      "引力场",
+      "星尘炮"
+     ],
+     "picked": "环绕星刃"
+    },
+    {
+     "t": 90.5,
+     "opts": [
+      "引力场",
+      "连锁闪电",
+      "急速星核"
+     ],
+     "picked": "连锁闪电"
+    },
+    {
+     "t": 95.4,
+     "opts": [
+      "扩散透镜",
+      "星尘炮",
+      "引力场"
+     ],
+     "picked": "星尘炮"
+    }
+   ],
+   "events": [],
+   "end": {
+    "phase": "dying",
+    "time": 121.94999999999436,
+    "kills": 637,
+    "lv": 11,
+    "result": "defeat",
+    "stardust": 52,
+    "newUnlocks": [],
+    "weapons": [
+     "cannon:3",
+     "chain:3",
+     "nova:3",
+     "blades:2"
+    ],
+    "evolved": []
+   },
+   "settlement_text": "Lv.11\n0/100\n02:01\n击杀637\n✦ 52\n星\nLv.3\n连\nLv.3\n新\nLv.3\n环\nLv.2\n星蚀巨像\n609 连杀\n冲刺\n★ 精英降临 ★\n500 连杀冲击波！\n🎁 精英击杀，宝箱掉落！\n🏆 成就「刀尖起舞」 +150 星尘\n🔊\nfps 5 steps 3 fx 2\nenemies 8 gems 108 particles 221/1500\nphase dying combo 609 minAlive 49"
+  },
+  {
+   "label": "run2",
+   "samples": [
+    {
+     "time": 0.7000000000000005,
+     "kills": 1,
+     "hp": 100,
+     "lv": 1,
+     "enemies": 17,
+     "combo": 1,
+     "weapons": [
+      "cannon:1"
+     ],
+     "stardust": 0,
+     "boss": null
+    },
+    {
+     "time": 10.700000000000111,
+     "kills": 28,
+     "hp": 71.87295,
+     "lv": 2,
+     "enemies": 19,
+     "combo": 28,
+     "weapons": [
+      "cannon:1",
+      "nova:1"
+     ],
+     "stardust": 2,
+     "boss": null
+    },
+    {
+     "time": 20.866666666666763,
+     "kills": 85,
+     "hp": 1.4004499999999975,
+     "lv": 4,
+     "enemies": 9,
+     "combo": 85,
+     "weapons": [
+      "cannon:1",
+      "nova:1",
+      "chain:1",
+      "blades:1"
+     ],
+     "stardust": 7,
+     "boss": null
+    },
+    {
+     "time": 31.033333333332852,
+     "kills": 130,
+     "hp": 1.4004499999999975,
+     "lv": 5,
+     "enemies": 6,
+     "combo": 123,
+     "weapons": [
+      "cannon:1",
+      "nova:2",
+      "chain:1",
+      "blades:1"
+     ],
+     "stardust": 10,
+     "boss": null
+    },
+    {
+     "time": 41.04999999999895,
+     "kills": 176,
+     "hp": 1.4004499999999975,
+     "lv": 6,
+     "enemies": 4,
+     "combo": 169,
+     "weapons": [
+      "cannon:1",
+      "nova:2",
+      "chain:1",
+      "blades:1"
+     ],
+     "stardust": 14,
+     "boss": null
+    }
+   ],
+   "choices": [
+    {
+     "t": 6.1,
+     "opts": [
+      "星尘炮",
+      "急速星核",
+      "新星脉冲"
+     ],
+     "picked": "新星脉冲"
+    },
+    {
+     "t": 13.6,
+     "opts": [
+      "急速星核",
+      "增幅镜片",
+      "连锁闪电"
+     ],
+     "picked": "连锁闪电"
+    },
+    {
+     "t": 19.0,
+     "opts": [
+      "增幅镜片",
+      "环绕星刃",
+      "扩散透镜"
+     ],
+     "picked": "环绕星刃"
+    },
+    {
+     "t": 30.9,
+     "opts": [
+      "新星脉冲",
+      "星尘炮",
+      "环绕星刃"
+     ],
+     "picked": "新星脉冲"
+    },
+    {
+     "t": 39.8,
+     "opts": [
+      "星尘炮",
+      "增幅镜片",
+      "引力场"
+     ],
+     "picked": "引力场"
+    }
+   ],
+   "events": [],
+   "end": {
+    "phase": "dying",
+    "time": 47.383333333331926,
+    "kills": 208,
+    "lv": 6,
+    "result": "defeat",
+    "stardust": 16,
+    "newUnlocks": [],
+    "weapons": [
+     "cannon:1",
+     "nova:2",
+     "chain:1",
+     "blades:1"
+    ],
+    "evolved": []
+   },
+   "settlement_text": "Lv.6\n0/100\n00:47\n击杀208\n✦ 16\n星\nLv.1\n新\nLv.2\n连\nLv.1\n环\nLv.1\n引\n1\n星蚀巨像\n201 连杀\n冲刺\n⚠ 星潮压境！\n100 连杀冲击波！\n🎁 精英击杀，宝箱掉落！\n🏆 成就「刀尖起舞」 +150 星尘\n🔊\nfps 5 steps 3 fx 2\nenemies 17 gems 71 particles 209/1500\nphase dying combo 201 minAlive 29"
+  }
+ ],
+ "title_text": "🔊\n星尘守卫\nSTARDUST GUARDIAN\n\n移动走位 · 自动开火 · 拼构筑进化 · 8:00 击杀星蚀巨像\n\n✦ 星尘 0\n守卫 · 星尘炮 · 标准难度 · 星尘 ×1\n下一解锁 #1「武器：追踪彗星」— 累计击杀 150\n守卫与难度\n4 角色 · 3 难度\n星尘商店\n12 节点永久强化\n图鉴\n武器 · 进化线索\n解锁与成就\n解锁 0/30\n撑到 8:00，击杀星蚀巨像\n开始守卫\nWASD/摇杆移动 · 空格/双击冲刺 · 1/2/3 选卡 · Esc 暂停 · M 静音",
+ "fps": 25.5,
+ "title_after_run1": "Lv.11\n0/100\n02:01\n击杀637\n✦ 52\n星\nLv.3\n连\nLv.3\n新\nLv.3\n环\nLv.2\n星蚀巨像\n609 连杀\n冲刺\n★ 精英降临 ★\n500 连杀冲击波！\n🎁 精英击杀，宝箱掉落！\n🏆 成就「刀尖起舞」 +150 星尘\n🔊\nfps 5 steps 3 fx 2\nenemies 8 gems 108 particles 187/1500\nphase dying combo 609 minAlive 49",
+ "title_after_run2": "Lv.6\n0/100\n00:47\n击杀208\n✦ 16\n星\nLv.1\n新\nLv.2\n连\nLv.1\n环\nLv.1\n引\n1\n星蚀巨像\n201 连杀\n冲刺\n⚠ 星潮压境！\n100 连杀冲击波！\n🎁 精英击杀，宝箱掉落！\n🏆 成就「刀尖起舞」 +150 星尘\n🔊\nfps 5 steps 3 fx 2\nenemies 17 gems 71 particles 176/1500\nphase dying combo 201 minAlive 29",
+ "mobile": {
+  "label": "mobile",
+  "samples": [
+   {
+    "time": 0.733333333333334,
+    "kills": 1,
+    "hp": 100,
+    "lv": 1,
+    "enemies": 17,
+    "combo": 1,
+    "weapons": [
+     "cannon:1"
+    ],
+    "stardust": 0,
+    "boss": null
+   }
+  ],
+  "choices": [
+   {
+    "t": 3.3,
+    "opts": [
+     "增幅镜片",
+     "环绕星刃",
+     "星尘炮"
+    ],
+    "picked": "环绕星刃"
+   }
+  ],
+  "events": [],
+  "end": {
+   "phase": "dying",
+   "time": 4.783333333333322,
+   "kills": 22,
+   "lv": 2,
+   "result": "defeat",
+   "stardust": 1,
+   "newUnlocks": [],
+   "weapons": [
+    "cannon:1",
+    "blades:1"
+   ],
+   "evolved": []
+  },
+  "settlement_text": "Lv.2\n0/100\n00:04\n击杀22\n✦ 1\n星\nLv.1\n环\nLv.1\n星蚀巨像\n22 连杀\n冲刺\n10 连杀！\n🔊\nfps 15 steps 3 fx 2\nenemies 14 gems 3 particles 7/1500\nphase dead combo 22 minAlive 18\n星尘未熄？\n回 60% 血 + 清屏冲击波（分享战绩后复活）\n5\n分享战绩并复活\n放弃"
+ }
+}

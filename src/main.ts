@@ -68,6 +68,27 @@ let levelupShowTimer = 0;
 let bossReachedAt = 0;
 let eliteSpawnAt = new Map<number, number>();
 let lastSettlement: SettlementData | null = null;
+// 结算入账对账（QA 复打 P0-1）：死亡瞬间先入账，复活弹窗不再挡钱；
+// 复活后继续打，最终结算只补增量，防重复入账。
+interface Credited {
+  stardust: number;
+  unlocks: Set<number>;
+  achievements: Set<string>;
+  kills: number; gems: number; chests: number; elites: number;
+  evolutions: number; lowHpKills: number;
+  winCounted: boolean;
+  doubleFirst: boolean | null; // null=未定（局中放弃不消耗每日双倍）
+  prevBest: BestRecord | null;
+  prevBestTaken: boolean;
+}
+let credited: Credited | null = null;
+function freshCredited(): Credited {
+  return {
+    stardust: 0, unlocks: new Set(), achievements: new Set(),
+    kills: 0, gems: 0, chests: 0, elites: 0, evolutions: 0, lowHpKills: 0,
+    winCounted: false, doubleFirst: null, prevBest: null, prevBestTaken: false,
+  };
+}
 
 const panels = new Panels({
   onStart: () => {
@@ -186,6 +207,8 @@ function refreshInputGate(): void {
 }
 
 function startRun(): void {
+  creditRun(false, false); // 上一局未结算先入账，绝不丢钱
+  credited = freshCredited();
   session.runId++;
   const meta = buildMeta(profile);
   profile.runs += 1;
@@ -233,6 +256,8 @@ function startRun(): void {
 }
 
 function toTitle(): void {
+  creditRun(false, false);
+  credited = null;
   session.runId++;
   session.sim = null;
   session.paused = false;
@@ -343,6 +368,9 @@ function dispatchEvents(events: SimEvent[]): void {
       case 'ringWarning':
         hud.showBanner('⚠ 怪潮环形包围！', 'tide');
         break;
+      case 'eliteWarning':
+        hud.showBanner('⚠ 精英即将降临 ⚠', 'elite');
+        break;
       case 'eliteSpawn': {
         eliteSpawnAt.set(Number((ex.raw as { enemyId?: number }).enemyId ?? -1),
           sim ? readStateEx(sim.state).time : 0);
@@ -406,6 +434,7 @@ function dispatchEvents(events: SimEvent[]): void {
         hud.showBanner('✦ 星尘复活！', 'revive');
         break;
       case 'adReviveOffer': {
+        creditRun(false, true); // 死亡即入账，弹窗只决定复不复活
         if (!adReviveUsed) {
           reviveOfferPending = true;
           telemetry.track('ad_offer', { type: 'revive', env: adsAvailable() ? 'ad' : 'share' });
@@ -420,6 +449,7 @@ function dispatchEvents(events: SimEvent[]): void {
         break;
       }
       case 'death': {
+        creditRun(false, true);
         // adReviveOffer 可能同批或随后到达；给它 1.2 秒窗口再结算
         const runId = session.runId;
         window.setTimeout(() => {
@@ -430,6 +460,7 @@ function dispatchEvents(events: SimEvent[]): void {
         break;
       }
       case 'victory': {
+        creditRun(true, true);
         const runId = session.runId;
         window.setTimeout(() => {
           if (session.runId !== runId || settledThisRun) return;
@@ -479,69 +510,93 @@ async function reviveWithAd(): Promise<void> {
   refreshInputGate();
 }
 
-function settleRun(victory: boolean): void {
-  const sim = session.sim;
-  if (!sim || settledThisRun) return;
-  settledThisRun = true;
-  panels.hideReviveOffer();
+/** 入账（可重复调用，增量对账）：星尘/解锁/成就/纪录/计数写入 profile 并落盘。
+ *  final=true 表示本局已终局（死亡/胜利），允许消耗每日双倍。 */
+function creditRun(victory: boolean, final: boolean): void {
+  const sim = session?.sim;
+  if (!sim || !credited) return;
   const ex = readStateEx(sim.state);
-  const difficulty = difficultyById(profile.difficultyId);
-  const prevBest: BestRecord | null = profile.records[profile.difficultyId]
-    ? { ...profile.records[profile.difficultyId] }
-    : null;
-  const isRecord = victory || !prevBest || ex.time > prevBest.time;
+  if (!credited.prevBestTaken) {
+    credited.prevBestTaken = true;
+    credited.prevBest = profile.records[profile.difficultyId]
+      ? { ...profile.records[profile.difficultyId] }
+      : null;
+  }
+  const prevBest = credited.prevBest;
   if (!prevBest || ex.time > prevBest.time || (victory && !prevBest.victory)) {
-    profile.records[profile.difficultyId] = {
-      time: ex.time, kills: ex.kills, level: ex.level, victory,
-    };
+    const cur = profile.records[profile.difficultyId];
+    if (!cur || ex.time >= cur.time) {
+      profile.records[profile.difficultyId] = {
+        time: ex.time, kills: ex.kills, level: ex.level, victory,
+      };
+    }
   }
   if (!profile.best || ex.time > profile.best.time) {
     profile.best = { time: ex.time, kills: ex.kills, level: ex.level, victory };
   }
 
-  // 星尘入账（含每日首局双倍）
-  let earned = ex.stardust.total;
-  let doubledByFirst = false;
-  if (doubleFirstAvailable(profile) && earned > 0) {
-    earned *= 2;
-    doubledByFirst = true;
-    markDoubleFirstUsed(profile);
+  // 星尘：目标总额（含每日首局双倍）与已入账做增量
+  if (credited.doubleFirst === null && final) {
+    credited.doubleFirst = doubleFirstAvailable(profile) && ex.stardust.total > 0;
+    if (credited.doubleFirst) markDoubleFirstUsed(profile);
   }
-  profile.stardust += earned;
+  const target = ex.stardust.total * (credited.doubleFirst ? 2 : 1);
+  if (target > credited.stardust) {
+    profile.stardust += target - credited.stardust;
+    credited.stardust = target;
+  }
 
-  // 解锁链与成就：模拟层判定，画面层持久化 + 成就星尘入账
-  const newUnlocks = ex.newUnlocks.filter((id) => !profile.unlocks.includes(id));
-  for (const id of newUnlocks) {
+  for (const id of ex.newUnlocks) {
+    if (credited.unlocks.has(id) || profile.unlocks.includes(id)) continue;
+    credited.unlocks.add(id);
     profile.unlocks.push(id);
     telemetry.track('unlock', { unlockId: id, runs: profile.runs });
   }
-  const newAchievements = ex.newAchievements
-    .filter((id) => !profile.achievements.includes(id))
-    .map((id) => ACHIEVEMENTS.find((a) => a.id === id))
-    .filter((a): a is NonNullable<typeof a> => !!a);
-  for (const a of newAchievements) {
-    profile.achievements.push(a.id);
-    profile.stardust += a.reward;
+  for (const id of ex.newAchievements) {
+    if (credited.achievements.has(id) || profile.achievements.includes(id)) continue;
+    const def = ACHIEVEMENTS.find((a) => a.id === id);
+    credited.achievements.add(id);
+    profile.achievements.push(id);
+    if (def) profile.stardust += def.reward;
   }
 
-  // 累计计数与图鉴
   const c = profile.counters;
-  c.totalKills += ex.kills;
-  c.totalGems += ex.runStats.gemsPicked;
-  c.totalChests += ex.runStats.chestsOpened;
-  c.totalElites += ex.runStats.elitesKilled;
-  c.totalEvolutions += ex.runStats.evolutions;
-  c.lowHpKills += ex.runStats.lowHpKills;
+  c.totalKills += Math.max(0, ex.kills - credited.kills);
+  credited.kills = Math.max(credited.kills, ex.kills);
+  c.totalGems += Math.max(0, ex.runStats.gemsPicked - credited.gems);
+  credited.gems = Math.max(credited.gems, ex.runStats.gemsPicked);
+  c.totalChests += Math.max(0, ex.runStats.chestsOpened - credited.chests);
+  credited.chests = Math.max(credited.chests, ex.runStats.chestsOpened);
+  c.totalElites += Math.max(0, ex.runStats.elitesKilled - credited.elites);
+  credited.elites = Math.max(credited.elites, ex.runStats.elitesKilled);
+  c.totalEvolutions += Math.max(0, ex.runStats.evolutions - credited.evolutions);
+  credited.evolutions = Math.max(credited.evolutions, ex.runStats.evolutions);
+  c.lowHpKills += Math.max(0, ex.runStats.lowHpKills - credited.lowHpKills);
+  credited.lowHpKills = Math.max(credited.lowHpKills, ex.runStats.lowHpKills);
   for (const w of ex.weapons) {
     if (!profile.codexWeapons.includes(w.id)) profile.codexWeapons.push(w.id);
     if (w.evolved && !c.evolvedWeapons.includes(w.id)) c.evolvedWeapons.push(w.id);
   }
-  if (victory) {
+  if (victory && !credited.winCounted) {
+    credited.winCounted = true;
     c.totalWins += 1;
     c.winsByCharacter[profile.characterId] =
       (c.winsByCharacter[profile.characterId] ?? 0) + 1;
   }
   saveProfile(profile);
+}
+
+function settleRun(victory: boolean): void {
+  const sim = session.sim;
+  if (!sim || settledThisRun) return;
+  settledThisRun = true;
+  panels.hideReviveOffer();
+  creditRun(victory, true);
+  const ex = readStateEx(sim.state);
+  const prevBest = credited?.prevBest ?? null;
+  const isRecord = victory || !prevBest || ex.time > prevBest.time;
+  const earned = credited?.stardust ?? ex.stardust.total;
+  const doubledByFirst = credited?.doubleFirst === true;
 
   telemetry.track('run_end', {
     victory,
@@ -568,11 +623,14 @@ function settleRun(victory: boolean): void {
     passives: ex.passives,
     breakdown: { ...ex.stardust, total: earned },
     balance: profile.stardust,
-    newUnlocks: newUnlocks.map((id) => ({
+    newUnlocks: ex.newUnlocks.map((id) => ({
       id,
       reward: UNLOCKS.find((u) => u.id === id)?.reward ?? `#${id}`,
     })),
-    newAchievements: newAchievements.map((a) => ({ name: a.name, reward: a.reward })),
+    newAchievements: ex.newAchievements
+      .map((id) => ACHIEVEMENTS.find((a) => a.id === id))
+      .filter((a): a is NonNullable<typeof a> => !!a)
+      .map((a) => ({ name: a.name, reward: a.reward })),
     isRecord,
     prevBest,
     doubleAvailable: earned > 0 && !doubledByFirst,
@@ -598,6 +656,7 @@ async function doubleStardust(): Promise<void> {
   doubleUsed = true;
   const extra = lastSettlement.breakdown.total;
   profile.stardust += extra;
+  if (credited) credited.stardust += extra;
   saveProfile(profile);
   lastSettlement = {
     ...lastSettlement,

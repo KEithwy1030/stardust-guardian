@@ -503,6 +503,7 @@ export class Panels {
       ['精英', b.elites],
       ['Boss', b.boss],
       ['跳过选择', b.skips],
+      ['保底/首局加成', b.bonus],
     ];
     el('stardust-detail').innerHTML =
       rows

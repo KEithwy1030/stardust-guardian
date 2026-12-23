@@ -260,12 +260,12 @@ console.log('[解锁判定]');
   assert('解锁判定批量', [1, 2, 3, 4, 6, 9, 10].every((id) => unlocks.includes(id)) && !unlocks.includes(14),
     `unlocks=${unlocks.join(',')}`);
   const ach = evaluateAchievements({}, [], ctx).map((a) => a.id);
-  assert('成就判定', ach.includes('kills100') && ach.includes('evolve1') && ach.includes('gems2000') === false,
+  assert('成就判定', ach.includes('kills100') && ach.includes('evolve1') && ach.includes('gemRich') === false,
     `ach=${ach.join(',')}`);
-  // 局内信号：lifetime 击杀 11800，本局杀满 12000 触发 #1
-  const sim = createSim(42, { lifetime: { kills: 11800 } });
+  // 局内信号：新档首局 60 秒内累计击杀满 150 触发 #1（阈值与界面宣称一致）
+  const sim = createSim(42, { lifetime: { kills: 0 } });
   runBot(sim, 60, greedyChoose);
-  assert('局内解锁信号#1', sim.state.newUnlocks.includes(1), `newUnlocks=${sim.state.newUnlocks.join(',')} kills=${sim.state.kills}`);
+  assert('首局解锁信号#1', sim.state.newUnlocks.includes(1), `newUnlocks=${sim.state.newUnlocks.join(',')} kills=${sim.state.kills}`);
 }
 
 // ---------- 9. 确定性 ----------
@@ -291,11 +291,14 @@ console.log('[确定性]');
 // ---------- 10. 星尘公式 ----------
 console.log('[星尘]');
 {
-  const sim = createSim(42);
+  const sim = createSim(42, { firstRun: true });
   const s = runBot(sim, 180, greedyChoose);
-  const expect = Math.floor(s.kills / 24 + s.time / 6 + s.runStats.elitesKilled * 6);
-  assert('星尘公式量级', Math.abs(s.stardust - expect) <= 15,
-    `stardust=${s.stardust} expect~${expect} kills=${s.kills} time=${s.time.toFixed(0)} phase=${s.phase}`);
+  assert('星尘保底(0.95/秒+首局60)', s.stardust >= Math.floor(s.time * 0.95) + 60,
+    `stardust=${s.stardust} floor=${Math.floor(s.time * 0.95) + 60} kills=${s.kills} time=${s.time.toFixed(0)} phase=${s.phase}`);
+  const sim2 = createSim(43);
+  const s2 = runBot(sim2, 120, greedyChoose);
+  assert('2分钟局星尘>=110', s2.time < 115 || s2.stardust >= 110,
+    `stardust=${s2.stardust} time=${s2.time.toFixed(0)}`);
 }
 
 // ---------- 11. 计数对账回归（调优轮：击杀速率不许超过供给） ----------

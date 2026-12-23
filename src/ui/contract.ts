@@ -35,6 +35,7 @@ export interface MetaOptions {
   shockwaveUpgraded: boolean;
   guardianAwakened: boolean;
   endless: boolean;
+  firstRun?: boolean;
 }
 
 /** 模拟层 id 别名 → 画面层规范 id。 */
@@ -99,6 +100,7 @@ export interface StardustBreakdown {
   elites: number;
   boss: number;
   skips: number;
+  bonus: number; // 保底差额 + 首局加成
   total: number;
 }
 
@@ -326,6 +328,7 @@ export function readStateEx(state: unknown): StateEx {
       elites: Math.floor(num(sd.elites)),
       boss: Math.floor(num(sd.boss)),
       skips: Math.floor(num(sd.skips)),
+      bonus: Math.floor(num(sd.bonus)),
       total: Math.floor(num(sd.total, num(s.stardust))),
     },
     runStats: {

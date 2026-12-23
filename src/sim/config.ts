@@ -9,7 +9,7 @@ export const BOSS_TIME = 480; // 8:00
 
 export const PLAYER = {
   hp: 100, speed: 220, radius: 16,
-  invuln: 0.15,
+  invuln: 0.2,
   dashSpeed: 520, dashTime: 0.16, dashCooldown: 2.2, dashInvuln: 0.18,
   magnet: 120, pickup: 28,
   critChance: 0.05, critDamage: 2.4,
@@ -23,15 +23,17 @@ export function xpNext(level: number): number {
 
 // 保底存活量曲线（调优轮：密度下调，压力靠怪速/伤害/坦度而非数量淹没）
 export function minAliveAt(t: number): number {
-  if (t <= BOSS_TIME) return Math.min(125, 17 + Math.floor(t / 3.8));
+  // 0–180 秒缓坡（QA 复打：60 秒死亡墙），之后接回原曲线
+  if (t <= 180) return 16 + Math.floor(t / 4.4);
+  if (t <= BOSS_TIME) return Math.min(125, 56 + Math.floor((t - 180) / 4.3));
   return Math.min(180, 140 + Math.floor((t - BOSS_TIME) / 6));
 }
 
 // 常规刷怪供给速率锚点：[秒, 只/秒]，锚点间线性插值（调优轮）。
 // 供给即击杀上限：一局总供给约 6500 只，击杀目标 4000–7000。
 export const SPAWN_ANCHORS: [number, number][] = [
-  [0, 3.4], [60, 5.0], [120, 6.4], [180, 7.6], [240, 9.2],
-  [300, 10.6], [360, 12.2], [420, 13.8], [480, 15], [540, 16.5],
+  [0, 4.2], [60, 6.0], [120, 6.6], [180, 7.4], [240, 10.4],
+  [300, 12.4], [360, 13.6], [420, 13.8], [480, 15], [540, 16.5],
 ];
 export function spawnRateAt(t: number): number {
   const a = SPAWN_ANCHORS;
@@ -54,7 +56,9 @@ export function hpMulAt(tSec: number): number {
 }
 // 接触伤害随时间上涨（调优轮）：8:00 时 ×1.4，之后每 30 秒再 +8% 乘算
 export function contactMulAt(tSec: number): number {
-  let m = 1 + 0.03 * Math.min(tSec / 60, 8);
+  // 开局接触伤害缓坡：0 秒 ×0.55 → 90 秒 ×1.0 平滑爬升，不许平坦后陡崖
+  const ramp = tSec < 150 ? 0.55 + 0.45 * (tSec / 150) : 1;
+  let m = ramp * (1 + 0.03 * Math.min(tSec / 60, 8));
   if (tSec > BOSS_TIME) m *= Math.pow(1.08, Math.floor((tSec - BOSS_TIME) / 30));
   return m;
 }
@@ -66,11 +70,11 @@ export interface EnemyDef {
 }
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   chaser:   { hp: 13,  speed: 178, speedLate: 200, damage: 14, radius: 14, gem: 1, knockResist: 0,    mixStart: 0,   mixCap: 1 },
-  skitter:  { hp: 10,  speed: 248, damage: 11, radius: 11, gem: 1, knockResist: 0,    mixStart: 30,  mixCap: 0.20 },
-  brute:    { hp: 420, speed: 96,  damage: 28, radius: 30, gem: 4, knockResist: 0.85, mixStart: 60,  mixCap: 0.09 },
-  charger:  { hp: 55,  speed: 104, damage: 20, radius: 15, gem: 2, knockResist: 0,    mixStart: 75,  mixCap: 0.13 },
-  splitter: { hp: 70,  speed: 92,  damage: 15, radius: 18, gem: 3, knockResist: 0,    mixStart: 120, mixCap: 0.09 },
-  spitter:  { hp: 62,  speed: 110, damage: 13, radius: 15, gem: 3, knockResist: 0,    mixStart: 120, mixCap: 0.09 },
+  skitter:  { hp: 10,  speed: 232, damage: 11, radius: 11, gem: 1, knockResist: 0,    mixStart: 30,  mixCap: 0.16 },
+  brute:    { hp: 420, speed: 96,  damage: 28, radius: 30, gem: 4, knockResist: 0.85, mixStart: 75,  mixCap: 0.09 },
+  charger:  { hp: 55,  speed: 104, damage: 17, radius: 15, gem: 2, knockResist: 0,    mixStart: 75,  mixCap: 0.13 },
+  splitter: { hp: 70,  speed: 92,  damage: 15, radius: 18, gem: 3, knockResist: 0,    mixStart: 135, mixCap: 0.09 },
+  spitter:  { hp: 62,  speed: 110, damage: 13, radius: 15, gem: 3, knockResist: 0,    mixStart: 135, mixCap: 0.09 },
   aegis:    { hp: 150, speed: 106, damage: 18, radius: 17, gem: 3, knockResist: 0.7,  mixStart: 210, mixCap: 0.09 },
   summoner: { hp: 115, speed: 112, damage: 13, radius: 16, gem: 3, knockResist: 0,    mixStart: 255, mixCap: 0.05 },
   small:    { hp: 8,   speed: 208, damage: 8,  radius: 9,  gem: 1, knockResist: 0,    mixStart: Infinity, mixCap: 0 },
@@ -79,7 +83,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
 
 // 精英血量表（§3.2，分钟→血量，插值；不吃时间倍率）
 export const ELITE_HP: [number, number][] = [
-  [1, 430], [2, 900], [3, 1700], [4, 2900], [5, 4500], [6, 6600], [7, 9000], [8, 11800],
+  [1, 380], [2, 760], [3, 1450], [4, 2900], [5, 4500], [6, 6600], [7, 9000], [8, 11800],
 ];
 export function eliteHpAt(tSec: number): number {
   const m = tSec / 60;
@@ -163,7 +167,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
 // 大场面排期（§1.4）：[秒, 类型, 参数]
 export type BigEventKind = 'tide' | 'vacuumOrTide' | 'ring';
 export const BIG_EVENTS: [number, BigEventKind, number][] = [
-  [45, 'tide', 1], [90, 'vacuumOrTide', 1], [135, 'ring', 26],
+  [45, 'tide', 1], [90, 'vacuumOrTide', 1], [135, 'ring', 16],
   [195, 'tide', 2], [270, 'tide', 2], [315, 'ring', 38],
   [375, 'tide', 4], [435, 'ring', 50],
 ];

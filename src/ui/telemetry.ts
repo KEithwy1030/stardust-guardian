@@ -1,8 +1,13 @@
-// 埋点（DESIGN-V2 §7.1）：11 类事件，sendBeacon 批量发送，离线队列补发。
-// 端点未定前事件进本地队列持久化，不静默丢弃；端点定下后改 TELEMETRY_ENDPOINT 一处。
+// 埋点（DESIGN-V2 §7.1）：事件逐条 POST 到 lab-logs Supabase site_requests 表。
+// anon key 为公开 key（RLS 只允许 INSERT），可进前端代码。
+// sendBeacon 不支持自定义头，统一 fetch keepalive；失败留队下次补发。
 
-/** 埋点端点配置（唯一配置处）。部署 Cloudflare Worker + D1 后填入完整 URL。 */
-export const TELEMETRY_ENDPOINT = '';
+export const TELEMETRY_ENDPOINT =
+  'https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests';
+const SUPABASE_ANON_KEY =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.' +
+  'eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhycWx5ZnN2aGp2Z2dud2tzYmJzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MjAxMTUsImV4cCI6MjExMjQ5NjExNX0.' +
+  'AEoTOytPuABEEOxeNewt5uNFExSm9HxKrExr49FlKE4';
 export const GAME_VERSION = '2.0.0';
 
 export type TelemetryEventType =
@@ -35,6 +40,7 @@ const BATCH_SIZE = 50;
 export class Telemetry {
   private queue: QueuedEvent[] = [];
   private flushTimer = 0;
+  private flushing = false;
 
   constructor(private deviceId: string) {
     try {
@@ -43,19 +49,18 @@ export class Telemetry {
     } catch {
       this.queue = [];
     }
-    // 页面隐藏/关闭时尽量发走
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.flush(true);
+      if (document.hidden) void this.flush();
     });
-    window.addEventListener('pagehide', () => this.flush(true));
-    this.flush();
+    window.addEventListener('pagehide', () => void this.flush());
+    void this.flush();
   }
 
   track(type: TelemetryEventType, data: Record<string, unknown> = {}): void {
     this.queue.push({ type, ts: Date.now(), deviceId: this.deviceId, version: GAME_VERSION, data });
     if (this.queue.length > QUEUE_CAP) this.queue.splice(0, this.queue.length - QUEUE_CAP);
     this.persist();
-    if (this.queue.length >= BATCH_SIZE) this.flush();
+    if (this.queue.length >= BATCH_SIZE) void this.flush();
     else this.scheduleFlush();
   }
 
@@ -63,8 +68,8 @@ export class Telemetry {
     if (this.flushTimer) return;
     this.flushTimer = window.setTimeout(() => {
       this.flushTimer = 0;
-      this.flush();
-    }, 15000);
+      void this.flush();
+    }, 8000);
   }
 
   private persist(): void {
@@ -75,44 +80,45 @@ export class Telemetry {
     }
   }
 
-  /** 发送一批；端点未配置则只排队不丢弃。失败保留队列下次重试。 */
-  flush(sync = false): void {
-    if (!TELEMETRY_ENDPOINT || this.queue.length === 0) return;
-    const batch = this.queue.slice(0, BATCH_SIZE);
-    const body = JSON.stringify({ events: batch });
-    let sent = false;
+  /** 逐条发送（site_requests 一行一事件）；任一条失败停下留队重试。 */
+  async flush(): Promise<void> {
+    if (this.flushing || this.queue.length === 0) return;
+    this.flushing = true;
     try {
-      if (navigator.sendBeacon) {
-        sent = navigator.sendBeacon(
-          TELEMETRY_ENDPOINT,
-          new Blob([body], { type: 'application/json' }),
-        );
+      let sent = 0;
+      while (this.queue.length > 0 && sent < BATCH_SIZE) {
+        const ev = this.queue[0];
+        const referer = JSON.stringify({
+          ts: ev.ts, deviceId: ev.deviceId, version: ev.version, ...ev.data,
+        }).slice(0, 500);
+        const res = await fetch(TELEMETRY_ENDPOINT, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+            Prefer: 'return=minimal',
+          },
+          body: JSON.stringify({
+            site: 'stardust-guardian',
+            path: `/telemetry/${ev.type}`,
+            referer,
+            user_agent: navigator.userAgent,
+          }),
+          keepalive: true,
+        });
+        if (!res.ok) break;
+        this.queue.shift();
+        sent++;
       }
+      if (sent > 0) this.persist();
+      if (this.queue.length > 0) this.scheduleFlush();
     } catch {
-      sent = false;
+      /* 离线：队列已持久化，下次打开补发 */
+      this.scheduleFlush();
+    } finally {
+      this.flushing = false;
     }
-    if (sent) {
-      this.queue.splice(0, batch.length);
-      this.persist();
-      if (this.queue.length > 0 && !sync) this.scheduleFlush();
-      return;
-    }
-    // sendBeacon 不可用/失败：fetch keepalive 兜底，失败静默留队
-    fetch(TELEMETRY_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
-      keepalive: true,
-    })
-      .then((res) => {
-        if (res.ok) {
-          this.queue.splice(0, batch.length);
-          this.persist();
-        }
-      })
-      .catch(() => {
-        /* 离线：队列已持久化，下次打开补发 */
-      });
   }
 
   get pendingCount(): number {
