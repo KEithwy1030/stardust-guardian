@@ -1,6 +1,14 @@
 // V2 静态目录：武器/被动/角色/难度/商店/解锁链/成就/进化/敌人图鉴。
 // 数值与文案逐字照 DESIGN-V2.md §2/§4/§5/§6，改数值先改规格。
 // id 为画面层规范 id；模拟层若用别名，contract.ts 的别名表负责归一。
+// 数值单数据源：被动 desc/上限、角色血量移速、难度倍率、进化数值、护盾秒数
+// 一律引 sim/config，本文件只留名称/图标/颜色/解锁位，禁止再抄一份数值。
+import {
+  CHARACTERS as SIM_CHARACTERS,
+  DIFFICULTIES as SIM_DIFFICULTIES,
+  GUARDIAN_SHIELD_SECONDS,
+  PASSIVES as SIM_PASSIVES,
+} from '../sim/config';
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary' | 'evolution';
 
@@ -38,35 +46,35 @@ export const WEAPONS: WeaponDef[] = [
     id: 'cannon', name: '星尘炮', en: 'Stardust Cannon', icon: 'icon-weapon-cannon',
     color: '#6ee7ff', desc: '朝最近敌人连射星弹，穿透成串。',
     evoPassive: 'split', evoName: '超新星炮',
-    evoDesc: '星弹命中爆炸，伤害 70，攻速 3.6，弹道 4，穿透 2；爆炸可暴击。',
+    evoDesc: null,
     clue: '炮口在等一面能把光分开的镜子。', unlockId: null,
   },
   {
     id: 'blades', name: '环绕星刃', en: 'Orbit Blades', icon: 'icon-weapon-blades',
     color: '#8ef3ff', desc: '星刃绕身旋转，切割贴身怪群，强击退。',
     evoPassive: 'spread', evoName: '星环圣域',
-    evoDesc: '双圈 4+4 刃，伤害 78/次，圈内敌人移速 -25%，击退翻倍。',
+    evoDesc: null,
     clue: '刃圈渴望更大的疆域。', unlockId: null,
   },
   {
     id: 'nova', name: '新星脉冲', en: 'Nova Pulse', icon: 'icon-weapon-nova',
     color: '#ffd75d', desc: '以自身为中心周期爆发，推开并伤害一圈。',
     evoPassive: 'haste', evoName: '恒星心跳',
-    evoDesc: '冷却 0.9s，伤害 120，半径 260；每击杀 50 只回 4 血。',
+    evoDesc: null,
     clue: '心跳若能再快一些，星星就不会熄灭。', unlockId: null,
   },
   {
     id: 'chain', name: '连锁闪电', en: 'Chain Lightning', icon: 'icon-weapon-chain',
     color: '#b45dff', desc: '打最近敌人并跳跃传导。',
     evoPassive: 'crit', evoName: '天罚雷暴',
-    evoDesc: '跳跃 12、衰减 0，伤害 130，冷却 0.9s；暴击时额外分叉 2 条链。',
+    evoDesc: null,
     clue: '雷霆只垂青致命的一击。', unlockId: null,
   },
   {
     id: 'comets', name: '追踪彗星', en: 'Homing Comets', icon: 'icon-weapon-comets',
     color: '#7dffb2', desc: '发射追踪彗星，命中小范围爆炸。',
     evoPassive: 'amp', evoName: '彗星风暴',
-    evoDesc: '每次 4 颗，伤害 110，爆炸半径 120；命中后分裂 2 颗小彗星。',
+    evoDesc: null,
     clue: '彗星的尾巴里藏着第二颗彗星，只差一面增幅的镜。', unlockId: 1,
   },
   {
@@ -78,7 +86,7 @@ export const WEAPONS: WeaponDef[] = [
     id: 'gravity', name: '引力井', en: 'Gravity Well', icon: 'icon-weapon-gravity',
     color: '#9d5dff', desc: '在怪最密处生成黑洞，吸怪 + 持续伤害。',
     evoPassive: 'field', evoName: '事件视界',
-    evoDesc: '引力井常驻跟随，半径 240，持续伤害 85/秒；残血非精英敌人被直接吞噬。',
+    evoDesc: null,
     clue: '当引力强到连光都逃不掉，井就成了视界。', unlockId: 7,
   },
   {
@@ -100,12 +108,12 @@ export interface PassiveDef {
 }
 
 export const PASSIVES: PassiveDef[] = [
-  { id: 'amp', name: '增幅镜片', icon: 'icon-passive-amplify', color: '#ffd75d', desc: '全部伤害 ×1.10', max: 5, unlockId: null, rarity: 'rare' },
-  { id: 'haste', name: '急速星核', icon: 'icon-passive-haste', color: '#6ee7ff', desc: '全部冷却 ×0.94', max: 5, unlockId: null, rarity: 'rare' },
-  { id: 'spread', name: '扩散透镜', icon: 'icon-passive-diffuse', color: '#4da3ff', desc: '全部范围/半径 ×1.12', max: 5, unlockId: null, rarity: 'rare' },
-  { id: 'split', name: '分裂棱镜', icon: 'icon-passive-split', color: '#b45dff', desc: '吃数量武器 +1 弹道/个数', max: 3, unlockId: 6, rarity: 'epic' },
-  { id: 'crit', name: '致命星辉', icon: 'icon-passive-crit', color: '#ff5d8f', desc: '暴击率 +6%，暴伤 +20%', max: 5, unlockId: 2, rarity: 'epic' },
-  { id: 'field', name: '引力场', icon: 'icon-passive-magnet', color: '#7dffb2', desc: '磁吸半径 ×1.35，宝石经验 +5%', max: 5, unlockId: null, rarity: 'rare' },
+  { id: 'amp', name: '增幅镜片', icon: 'icon-passive-amplify', color: '#ffd75d', desc: SIM_PASSIVES.amp.desc, max: SIM_PASSIVES.amp.max, unlockId: null, rarity: 'rare' },
+  { id: 'haste', name: '急速星核', icon: 'icon-passive-haste', color: '#6ee7ff', desc: SIM_PASSIVES.haste.desc, max: SIM_PASSIVES.haste.max, unlockId: null, rarity: 'rare' },
+  { id: 'spread', name: '扩散透镜', icon: 'icon-passive-diffuse', color: '#4da3ff', desc: SIM_PASSIVES.spread.desc, max: SIM_PASSIVES.spread.max, unlockId: null, rarity: 'rare' },
+  { id: 'split', name: '分裂棱镜', icon: 'icon-passive-split', color: '#b45dff', desc: SIM_PASSIVES.split.desc, max: SIM_PASSIVES.split.max, unlockId: 6, rarity: 'epic' },
+  { id: 'crit', name: '致命星辉', icon: 'icon-passive-crit', color: '#ff5d8f', desc: SIM_PASSIVES.crit.desc, max: SIM_PASSIVES.crit.max, unlockId: 2, rarity: 'epic' },
+  { id: 'field', name: '引力场', icon: 'icon-passive-magnet', color: '#7dffb2', desc: SIM_PASSIVES.field.desc, max: SIM_PASSIVES.field.max, unlockId: null, rarity: 'rare' },
 ];
 
 export interface CharacterDef {
@@ -124,23 +132,23 @@ export interface CharacterDef {
 export const CHARACTERS: CharacterDef[] = [
   {
     id: 'guardian', name: '守卫', en: 'Guardian', sprite: 'player-guardian',
-    startWeapon: 'cannon', rule: '星尘护盾：每 18 秒获得一层护盾，抵挡一次任意伤害',
-    stats: '血量 100 · 移速 220', unlockId: null, unlockText: '默认解锁', color: '#6ee7ff',
+    startWeapon: 'cannon', rule: `星尘护盾：每 ${GUARDIAN_SHIELD_SECONDS} 秒获得一层护盾，抵挡一次任意伤害`,
+    stats: `血量 ${SIM_CHARACTERS.guardian.hp} · 移速 ${SIM_CHARACTERS.guardian.speed}`, unlockId: null, unlockText: '默认解锁', color: '#6ee7ff',
   },
   {
     id: 'cometHunter', name: '彗星猎手', en: 'Comet Hunter', sprite: 'player-hunter',
     startWeapon: 'comets', rule: '动能：移动中全部冷却 ×0.75，冲刺冷却减半',
-    stats: '血量 82 · 移速 248', unlockId: 9, unlockText: '单局击杀 900', color: '#7dffb2',
+    stats: `血量 ${SIM_CHARACTERS.cometHunter.hp} · 移速 ${SIM_CHARACTERS.cometHunter.speed}`, unlockId: 9, unlockText: '单局击杀 900', color: '#7dffb2',
   },
   {
     id: 'gravityPriest', name: '引力祭司', en: 'Gravity Priest', sprite: 'player-priest',
     startWeapon: 'gravity', rule: '宝石即弹药：每拾取 1 颗宝石，对周围敌人造成伤害；磁吸 +60%',
-    stats: '血量 92 · 移速 212', unlockId: 17, unlockText: '单局拾取宝石 1500', color: '#9d5dff',
+    stats: `血量 ${SIM_CHARACTERS.gravityPriest.hp} · 移速 ${SIM_CHARACTERS.gravityPriest.speed}`, unlockId: 17, unlockText: '单局拾取宝石 1500', color: '#9d5dff',
   },
   {
     id: 'berserker', name: '残星狂徒', en: 'Ember Berserker', sprite: 'player-berserker',
     startWeapon: 'scatter', rule: '残星：每缺失 10% 血量伤害 +9%（上限 +81%），回复减半',
-    stats: '血量 135 · 移速 205', unlockId: 24, unlockText: '血量 <20% 状态下累计击杀 200', color: '#ff7847',
+    stats: `血量 ${SIM_CHARACTERS.berserker.hp} · 移速 ${SIM_CHARACTERS.berserker.speed}`, unlockId: 24, unlockText: '血量 <20% 状态下累计击杀 200', color: '#ff7847',
   },
 ];
 
@@ -155,9 +163,9 @@ export interface DifficultyDef {
 }
 
 export const DIFFICULTIES: DifficultyDef[] = [
-  { id: 'standard', name: '标准', desc: '刷怪 ×1.0 · 星尘 ×1.0', stardustMul: 1, unlockId: null, unlockText: '默认解锁', color: '#6ee7ff' },
-  { id: 'surge', name: '狂潮', desc: '刷怪 ×1.35 · 敌血 ×1.25 · 星尘 ×1.6', stardustMul: 1.6, unlockId: 14, unlockText: '单局存活 5:00', color: '#ffd75d' },
-  { id: 'eclipse', name: '星蚀', desc: '刷怪 ×1.7 · 敌血 ×1.6 · 星尘 ×2.5', stardustMul: 2.5, unlockId: 21, unlockText: '标准难度击杀 Boss', color: '#ff5d8f' },
+  { id: 'standard', name: '标准', desc: `刷怪 ×${SIM_DIFFICULTIES.standard.spawnMul} · 星尘 ×${SIM_DIFFICULTIES.standard.stardustMul}`, stardustMul: SIM_DIFFICULTIES.standard.stardustMul, unlockId: null, unlockText: '默认解锁', color: '#6ee7ff' },
+  { id: 'surge', name: '狂潮', desc: `刷怪 ×${SIM_DIFFICULTIES.surge.spawnMul} · 敌血 ×${SIM_DIFFICULTIES.surge.hpMul} · 星尘 ×${SIM_DIFFICULTIES.surge.stardustMul}`, stardustMul: SIM_DIFFICULTIES.surge.stardustMul, unlockId: 14, unlockText: '单局存活 5:00', color: '#ffd75d' },
+  { id: 'eclipse', name: '星蚀', desc: `刷怪 ×${SIM_DIFFICULTIES.eclipse.spawnMul} · 敌血 ×${SIM_DIFFICULTIES.eclipse.hpMul} · 星尘 ×${SIM_DIFFICULTIES.eclipse.stardustMul}`, stardustMul: SIM_DIFFICULTIES.eclipse.stardustMul, unlockId: 21, unlockText: '标准难度击杀 Boss', color: '#ff5d8f' },
 ];
 
 export interface ShopNodeDef {

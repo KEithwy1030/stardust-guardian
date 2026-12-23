@@ -1,22 +1,81 @@
-// WebAudio 全合成音效。层级写死：奖励永远比惩罚响。
-// 开火 .06 / 命中 .09 / 小怪击杀 .16 / 宝石 .12 / 重锤 .32 / 升级峰值 .42 /
-// 受伤 .18 / 心跳 .16。限流开火 35ms、命中 25ms，同帧多事件自动衰减。
+// WebAudio 全合成音效 + 分层 BGM。无外部音频文件。
+// 去机械声：每声随机音高微变（打击类 ±3–6%，旋律类 ±0.6% 防跑调）、
+// 随机起音/衰减/力度、泛音层叠加、锯齿/方波过低通软化、
+// 合成脉冲混响 + 反馈延迟空间感（干湿比克制）。
+// 击杀音按五声音阶随连杀爬升，断连（2.2s 无击杀或 combo 归零）重置。
+// BGM 分层：氛围垫+低音脉冲常开，鼓点/琶音/主旋律随 setIntensity(0..1)
+// 平滑淡入；setBossMode(true) 切调式（A 自然小调→A 小调/Bb/E 压迫进行）
+// 与节奏（96→134 BPM），在小节边界生效。奖励永远比惩罚响，
+// 总线过压缩器防爆音，同类音效限频 + 复音上限防糊。
 import { readEventEx } from './contract';
 import { loadMuted, saveMuted } from './storage';
 
-const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31];
+const rand = (a: number, b: number): number => a + Math.random() * (b - a);
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+const smooth = (v: number, lo: number, hi: number): number => {
+  const t = clamp01((v - lo) / (hi - lo));
+  return t * t * (3 - 2 * t);
+};
+const midiHz = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
+
+interface Chord { root: number; tones: number[] } // root 为 MIDI，tones 为半音偏移
+const MIN = [0, 3, 7, 10];
+const MAJ = [0, 4, 7, 11];
+// 普通：Am–F–C–G；Boss：Am–Am–B♭–E（小调压迫感，属和弦收尾）
+const PROG_NORMAL: Chord[] = [
+  { root: 45, tones: MIN }, { root: 41, tones: MAJ },
+  { root: 48, tones: MAJ }, { root: 43, tones: MAJ },
+];
+const PROG_BOSS: Chord[] = [
+  { root: 45, tones: MIN }, { root: 45, tones: MIN },
+  { root: 46, tones: MAJ }, { root: 40, tones: MAJ },
+];
+
+interface ToneOpts {
+  type: OscillatorType; from: number; to?: number; dur: number; gain: number;
+  delay?: number; at?: number; attack?: number;
+  /** 音高随机微变比例，默认 0.045（±4.5%）；旋律音传 0.006 */
+  humanize?: number;
+  /** 泛音层强度 0..1，默认 0.5；0 关闭 */
+  partials?: number;
+  filterFreq?: number; filterTo?: number;
+  dest?: GainNode; send?: number; echo?: number; vibrato?: number;
+}
+interface NoiseOpts {
+  dur: number; gain: number; filterFreq: number; filterTo?: number;
+  type?: BiquadFilterType; q?: number; delay?: number; at?: number;
+  attack?: number; dest?: GainNode; send?: number; echo?: number;
+}
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private sfxBus: GainNode | null = null;
+  private musicBus: GainNode | null = null;
+  private reverbIn: GainNode | null = null;
+  private delayIn: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   muted: boolean;
 
-  private lastFireAt = 0;
-  private lastHitAt = 0;
+  private voices = 0;
+  private lastAt = new Map<string, number>();
   private gemStreak = 0;
   private lastGemAt = 0;
+  private killStreak = 0;
+  private lastKillAt = 0;
   private combo = 0; // main 每批事件前同步 state.combo
+
+  // BGM 状态
+  private intensity = 0.25;
+  private bossMode = false;
+  private pendingBoss: boolean | null = null;
+  private musicOn = false;
+  private schedTimer = 0;
+  private step = 0; // 全局 16 分音符步数
+  private nextStepAt = 0;
+  private layers: Record<'pad' | 'bass' | 'drums' | 'arp' | 'lead', GainNode> | null = null;
+  private leadNote = 76;
 
   constructor() {
     this.muted = loadMuted();
@@ -31,32 +90,153 @@ export class AudioEngine {
       window.AudioContext ??
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
-    this.ctx = new AC();
-    this.master = this.ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.9;
-    this.master.connect(this.ctx.destination);
-    const len = this.ctx.sampleRate;
-    this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const ctx = new AC();
+    this.ctx = ctx;
+
+    // 总线：master → 压缩器 → 输出（防爆音）
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.knee.value = 18;
+    comp.ratio.value = 6;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.24;
+    comp.connect(ctx.destination);
+    this.master = ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 1.0;
+    this.master.connect(comp);
+
+    this.sfxBus = ctx.createGain();
+    this.sfxBus.connect(this.master);
+    this.musicBus = ctx.createGain();
+    this.musicBus.gain.value = 0.9;
+    this.musicBus.connect(this.master);
+
+    // 混响：合成脉冲响应（立体声指数衰减噪声 + 低通平滑），湿声克制
+    const verb = ctx.createConvolver();
+    verb.buffer = this.makeImpulse(2.4, 2.6);
+    const verbWet = ctx.createGain();
+    verbWet.gain.value = 0.55;
+    verb.connect(verbWet).connect(this.master);
+    this.reverbIn = ctx.createGain();
+    this.reverbIn.connect(verb);
+
+    // 延迟：0.28s 反馈延迟，环内低通逐圈变暗
+    const delay = ctx.createDelay(1);
+    delay.delayTime.value = 0.28;
+    const fb = ctx.createGain();
+    fb.gain.value = 0.34;
+    const fbLp = ctx.createBiquadFilter();
+    fbLp.type = 'lowpass';
+    fbLp.frequency.value = 2400;
+    delay.connect(fb).connect(fbLp).connect(delay);
+    const delayWet = ctx.createGain();
+    delayWet.gain.value = 0.5;
+    delay.connect(delayWet).connect(this.master);
+    delay.connect(this.reverbIn); // 回声尾巴进混响，空间连成一片
+    this.delayIn = ctx.createGain();
+    this.delayIn.connect(delay);
+
+    // 分层增益
+    const mk = (): GainNode => {
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      g.connect(this.musicBus as GainNode);
+      return g;
+    };
+    this.layers = { pad: mk(), bass: mk(), drums: mk(), arp: mk(), lead: mk() };
+
+    const len = ctx.sampleRate;
+    this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = this.noiseBuf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      // 粉红化一点：白噪声混一阶低通，少刺耳
+      const w = Math.random() * 2 - 1;
+      lp += 0.35 * (w - lp);
+      data[i] = w * 0.7 + lp * 0.6;
+    }
+    this.applyIntensity(0.1);
+    this.startMusic(); // 基础层常开
+  }
+
+  private makeImpulse(dur: number, decay: number): AudioBuffer {
+    const ctx = this.ctx as AudioContext;
+    const rate = ctx.sampleRate;
+    const buf = ctx.createBuffer(2, Math.floor(rate * dur), rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      let lp = 0;
+      const pre = Math.floor(rate * 0.012); // 12ms 预延迟，保清晰度
+      for (let i = pre; i < d.length; i++) {
+        const t = (i - pre) / d.length;
+        const w = Math.random() * 2 - 1;
+        lp += 0.32 * (w - lp); // 暗混响，不抢高频
+        d[i] = lp * Math.pow(1 - t, decay) * 1.6;
+      }
+    }
+    return buf;
   }
 
   toggleMute(): boolean {
     this.muted = !this.muted;
     saveMuted(this.muted);
     if (this.ctx && this.master) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.9, this.ctx.currentTime, 0.02);
+      this.master.gain.setTargetAtTime(this.muted ? 0 : 1.0, this.ctx.currentTime, 0.02);
     }
     return this.muted;
   }
 
   setCombo(combo: number): void {
+    if (combo === 0) this.killStreak = 0; // 断连重置爬升
     this.combo = combo;
+  }
+
+  /** 战斗强度 0..1：驱动 BGM 分层淡入，平滑过渡。 */
+  setIntensity(v: number): void {
+    this.intensity = clamp01(v);
+    this.applyIntensity(1.1);
+  }
+
+  /** Boss 战换曲：调式/节奏在下一小节边界切换；强度自动托底。 */
+  setBossMode(on: boolean): void {
+    if (!this.ctx) { this.bossMode = on; return; }
+    this.pendingBoss = on;
+    if (on) this.startMusic();
+    this.applyIntensity(0.8);
+  }
+
+  startMusic(): void {
+    if (!this.ctx || this.musicOn) return;
+    this.musicOn = true;
+    this.step = 0;
+    this.nextStepAt = this.ctx.currentTime + 0.06;
+    this.schedTimer = window.setInterval(() => this.schedule(), 25);
+  }
+
+  stopMusic(): void {
+    this.musicOn = false;
+    if (this.schedTimer) window.clearInterval(this.schedTimer);
+    this.schedTimer = 0;
+  }
+
+  /** 兼容旧调用：Boss 音乐 = Boss 模式。 */
+  startBossMusic(): void { this.setBossMode(true); }
+  stopBossMusic(): void { this.setBossMode(false); }
+
+  /** 死亡/胜利 sting（事件 death/victory 也会触发）。 */
+  sting(kind: 'death' | 'victory'): void {
+    if (!this.ctx || this.muted) return;
+    if (kind === 'death') this.death(); else this.victory();
+  }
+
+  /** 输出抽头：供录制/频谱验证接分析器或录音节点。 */
+  getOutputTap(): { ctx: AudioContext; node: AudioNode } | null {
+    if (!this.ctx || !this.master) return null;
+    return { ctx: this.ctx, node: this.master };
   }
 
   playEvents(events: unknown[]): void {
     if (!this.ctx || this.muted) return;
-    // 同帧同类事件衰减：gain / sqrt(数量)
     const counts = new Map<string, number>();
     const exs = events.map((ev) => readEventEx(ev));
     for (const ex of exs) counts.set(ex.type, (counts.get(ex.type) ?? 0) + 1);
@@ -80,13 +260,12 @@ export class AudioEngine {
       case 'dash': this.dash(); break;
       case 'tideWarning': this.tideWarning(); break;
       case 'eliteSpawn': this.eliteSpawn(); break;
-      case 'chest': this.chestAppear(); break;
+      case 'chest': case 'chestSpawn': this.chestAppear(); break;
       case 'chestOpen': this.chestOpen(); break;
       case 'milestone': this.milestone(); break;
       case 'comboMilestone': this.comboMilestone(amount); break;
       case 'evolution': this.evolution(); break;
       case 'revive': this.revive(); break;
-      case 'chestSpawn': this.chestAppear(); break;
       case 'eliteKill': this.kill('brute', true, 1); break;
       case 'vacuumStart': this.vacuum(); break;
       case 'comboShockwave': this.shockwave(); break;
@@ -99,283 +278,514 @@ export class AudioEngine {
     }
   }
 
-  // ---------- 合成原语 ----------
-  private tone(opts: {
-    type: OscillatorType; from: number; to?: number; dur: number;
-    gain: number; delay?: number; attack?: number;
-  }): void {
-    if (!this.ctx || !this.master) return;
-    const t0 = this.ctx.currentTime + (opts.delay ?? 0);
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = opts.type;
-    osc.frequency.setValueAtTime(opts.from, t0);
-    if (opts.to !== undefined) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.to), t0 + opts.dur);
+  // ---------- 限频 / 复音 ----------
+  private gate(key: string, minMs: number): boolean {
+    const now = performance.now();
+    if (now - (this.lastAt.get(key) ?? -1e9) < minMs) return false;
+    this.lastAt.set(key, now);
+    return true;
+  }
+  private crowded(): boolean { return this.voices > 34; }
+
+  // ---------- 合成原语（全部人性化） ----------
+  private route(g: GainNode, dest: GainNode | undefined, send: number, echo: number): void {
+    g.connect(dest ?? (this.sfxBus as GainNode));
+    const ctx = this.ctx as AudioContext;
+    if (send > 0 && this.reverbIn) {
+      const s = ctx.createGain(); s.gain.value = send;
+      g.connect(s).connect(this.reverbIn);
     }
-    const attack = opts.attack ?? 0.004;
-    g.gain.setValueAtTime(0, t0);
-    g.gain.linearRampToValueAtTime(opts.gain, t0 + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + opts.dur);
-    osc.connect(g).connect(this.master);
-    osc.start(t0);
-    osc.stop(t0 + opts.dur + 0.05);
+    if (echo > 0 && this.delayIn) {
+      const s = ctx.createGain(); s.gain.value = echo;
+      g.connect(s).connect(this.delayIn);
+    }
   }
 
-  private noise(opts: {
-    dur: number; gain: number; filterFreq: number; type?: BiquadFilterType; delay?: number;
-  }): void {
-    if (!this.ctx || !this.master || !this.noiseBuf) return;
-    const t0 = this.ctx.currentTime + (opts.delay ?? 0);
-    const src = this.ctx.createBufferSource();
+  private tone(o: ToneOpts): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const hum = o.humanize ?? 0.045;
+    const pitchMul = 1 + rand(-hum, hum);
+    const t0 = (o.at ?? ctx.currentTime + (o.delay ?? 0)) + rand(-0.002, 0.002);
+    const dur = o.dur * rand(0.85, 1.25);
+    const attack = (o.attack ?? 0.004) * rand(0.6, 1.9);
+    const peak = o.gain * rand(0.9, 1.1);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(peak, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    let head: AudioNode = g;
+    if (o.filterFreq !== undefined) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(o.filterFreq * rand(0.9, 1.1), t0);
+      if (o.filterTo !== undefined) {
+        f.frequency.exponentialRampToValueAtTime(Math.max(60, o.filterTo), t0 + dur);
+      }
+      f.connect(g);
+      head = f;
+    }
+    this.route(g, o.dest, o.send ?? 0.14, o.echo ?? 0);
+
+    const mkOsc = (type: OscillatorType, freq: number, to: number | undefined,
+      gainScale: number, durScale: number): void => {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(Math.max(20, freq), t0);
+      if (to !== undefined) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t0 + dur * durScale);
+      }
+      if (o.vibrato) {
+        const lfo = ctx.createOscillator();
+        lfo.frequency.value = rand(4.6, 5.6);
+        const depth = ctx.createGain();
+        depth.gain.setValueAtTime(0, t0);
+        depth.gain.linearRampToValueAtTime(o.vibrato, t0 + dur * 0.4);
+        lfo.connect(depth).connect(osc.detune);
+        lfo.start(t0); lfo.stop(t0 + dur + 0.05);
+      }
+      if (gainScale === 1) {
+        osc.connect(head);
+      } else {
+        const pg = ctx.createGain();
+        pg.gain.setValueAtTime(gainScale, t0);
+        pg.gain.exponentialRampToValueAtTime(0.0001, t0 + dur * durScale);
+        osc.connect(pg).connect(head);
+      }
+      this.voices++;
+      osc.onended = () => { this.voices--; };
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.05);
+    };
+
+    mkOsc(o.type, o.from * pitchMul, o.to !== undefined ? o.to * pitchMul : undefined, 1, 1);
+    // 泛音层：2/3 次谐波快速衰减，微失谐，避免纯波形的电子味
+    const part = o.partials ?? 0.5;
+    if (part > 0 && o.from < 5000) {
+      mkOsc('sine', o.from * 2 * pitchMul * rand(0.998, 1.002),
+        o.to !== undefined ? o.to * 2 * pitchMul : undefined, part * 0.32, 0.55);
+      if (o.from < 2200) {
+        mkOsc('sine', o.from * 3.01 * pitchMul, undefined, part * 0.1, 0.35);
+      }
+    }
+  }
+
+  private noise(o: NoiseOpts): void {
+    if (!this.ctx || !this.noiseBuf) return;
+    const ctx = this.ctx;
+    const t0 = (o.at ?? ctx.currentTime + (o.delay ?? 0)) + rand(-0.002, 0.002);
+    const dur = o.dur * rand(0.85, 1.2);
+    const src = ctx.createBufferSource();
     src.buffer = this.noiseBuf;
     src.loop = true;
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = opts.type ?? 'bandpass';
-    filter.frequency.value = opts.filterFreq;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(opts.gain, t0);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + opts.dur);
-    src.connect(filter).connect(g).connect(this.master);
-    src.start(t0);
-    src.stop(t0 + opts.dur + 0.05);
+    src.playbackRate.value = rand(0.92, 1.08);
+    const f = ctx.createBiquadFilter();
+    f.type = o.type ?? 'bandpass';
+    f.Q.value = o.q ?? rand(0.7, 1.3);
+    f.frequency.setValueAtTime(o.filterFreq * rand(0.92, 1.08), t0);
+    if (o.filterTo !== undefined) {
+      f.frequency.exponentialRampToValueAtTime(Math.max(40, o.filterTo), t0 + dur);
+    }
+    const g = ctx.createGain();
+    const attack = (o.attack ?? 0.003) * rand(0.6, 1.8);
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(o.gain * rand(0.9, 1.1), t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f).connect(g);
+    this.route(g, o.dest, o.send ?? 0.08, o.echo ?? 0);
+    this.voices++;
+    src.onended = () => { this.voices--; };
+    src.start(t0, rand(0, 0.8));
+    src.stop(t0 + dur + 0.05);
   }
 
-  private jitter(base: number, ratio = 0.1): number {
-    return base * (1 + (Math.random() * 2 - 1) * ratio);
+  private duckMusic(depth = 0.4, hold = 0.45): void {
+    if (!this.ctx || !this.musicBus) return;
+    const t = this.ctx.currentTime;
+    const g = this.musicBus.gain;
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(0.9 * (1 - depth), t, 0.03);
+    g.setTargetAtTime(0.9, t + hold, 0.35);
   }
 
-  // ---------- 具体音效 ----------
+  // ---------- 具体音效（响度分级：进化/Boss > 升级 > 精英 > 击杀 > 宝石 > 命中/开火） ----------
   private fire(att: number): void {
-    const now = performance.now();
-    if (now - this.lastFireAt < 35) return;
-    this.lastFireAt = now;
-    const f = this.jitter(920);
-    this.tone({ type: 'sine', from: f, to: f * 0.55, dur: 0.07, gain: 0.06 * att });
+    if (this.crowded() || !this.gate('fire', 42)) return;
+    const f = 880 * rand(0.94, 1.06);
+    this.tone({ type: 'triangle', from: f, to: f * rand(0.5, 0.62), dur: 0.07, gain: 0.05 * att, partials: 0.35, send: 0.06 });
+    this.noise({ dur: 0.03, gain: 0.02 * att, filterFreq: 3200, filterTo: 1400, send: 0.04 });
   }
 
   private hit(crit: boolean, att: number): void {
-    const now = performance.now();
-    if (now - this.lastHitAt < 25) return;
-    this.lastHitAt = now;
+    if (this.crowded() || !this.gate('hit', 30)) return;
     if (crit) {
-      this.noise({ dur: 0.06, gain: 0.13 * att, filterFreq: this.jitter(2800) });
-      this.tone({ type: 'triangle', from: this.jitter(1680), dur: 0.09, gain: 0.09 * att });
+      this.noise({ dur: 0.07, gain: 0.11 * att, filterFreq: 2800, filterTo: 1200, send: 0.12 });
+      this.tone({ type: 'triangle', from: 1560, to: 2100, dur: 0.1, gain: 0.08 * att, send: 0.2, echo: 0.1 });
     } else {
-      this.noise({ dur: 0.04, gain: 0.09 * att, filterFreq: this.jitter(1900) });
+      this.noise({ dur: 0.045, gain: 0.07 * att, filterFreq: 1900, filterTo: 900, send: 0.06 });
+      this.tone({ type: 'sine', from: 620, to: 380, dur: 0.05, gain: 0.03 * att, partials: 0.3, send: 0.05 });
     }
   }
 
   private kill(kind: string, elite: boolean, att: number): void {
-    // 连杀爬坡：2.5 秒窗口内每杀 +1 半音，上限 +12（combo 由 state 同步）
-    const semis = Math.min(12, Math.max(0, this.combo - 1));
-    const pitch = Math.pow(2, semis / 12);
+    if (!this.gate('kill', 40) && !elite) return;
+    const now = performance.now();
+    if (now - this.lastKillAt > 2200) this.killStreak = 0;
+    this.lastKillAt = now;
+    // 五声音阶爬升：连杀越长音越高，断连重置
+    const semi = PENTA[Math.min(this.killStreak, PENTA.length - 1)];
+    this.killStreak++;
+    const note = 440 * Math.pow(2, semi / 12);
     if (elite) {
-      this.tone({ type: 'sine', from: 150 * pitch, to: 45, dur: 0.55, gain: 0.38 * att });
-      this.noise({ dur: 0.45, gain: 0.24 * att, filterFreq: 420, type: 'lowpass' });
-      this.tone({ type: 'triangle', from: 880 * pitch, to: 1760 * pitch, dur: 0.3, gain: 0.12, delay: 0.05 });
+      this.tone({ type: 'sine', from: 150, to: 42, dur: 0.6, gain: 0.34 * att, partials: 0.25, send: 0.18 });
+      this.noise({ dur: 0.5, gain: 0.2 * att, filterFreq: 900, filterTo: 160, type: 'lowpass', send: 0.15 });
+      [0, 4, 7].forEach((s, i) => {
+        this.tone({ type: 'triangle', from: note * Math.pow(2, s / 12), dur: 0.34, gain: 0.11, delay: 0.04 + i * 0.06, humanize: 0.008, partials: 0.7, send: 0.3, echo: 0.14 });
+      });
     } else if (kind === 'brute') {
-      this.tone({ type: 'sine', from: 110 * pitch, to: 38, dur: 0.45, gain: 0.32 * att });
-      this.noise({ dur: 0.4, gain: 0.2 * att, filterFreq: 320, type: 'lowpass' });
+      this.tone({ type: 'sine', from: 115, to: 38, dur: 0.48, gain: 0.28 * att, partials: 0.25, send: 0.14 });
+      this.noise({ dur: 0.42, gain: 0.17 * att, filterFreq: 700, filterTo: 140, type: 'lowpass', send: 0.12 });
+      this.tone({ type: 'triangle', from: note / 2, dur: 0.26, gain: 0.1 * att, humanize: 0.01, partials: 0.6, send: 0.24, echo: 0.1 });
     } else {
-      const f = this.jitter(440) * pitch;
-      this.tone({ type: 'sine', from: f, to: 150 * pitch, dur: 0.13, gain: 0.16 * att });
-      this.noise({ dur: 0.05, gain: 0.07 * att, filterFreq: this.jitter(2400) });
+      // 小怪：五声拨弦音 + 轻闷响，爬升感来自音高而非音量
+      this.tone({ type: 'triangle', from: note, to: note * 0.96, dur: 0.19, gain: 0.14 * att, humanize: 0.012, partials: 0.75, send: 0.26, echo: 0.12 });
+      this.tone({ type: 'sine', from: 165, to: 62, dur: 0.13, gain: 0.07 * att, partials: 0.2, send: 0.08 });
+      this.noise({ dur: 0.05, gain: 0.045 * att, filterFreq: 2400, filterTo: 1000, send: 0.08 });
     }
   }
 
   private gem(att: number): void {
+    if (this.crowded() || !this.gate('gem', 34)) return;
     const now = performance.now();
-    this.gemStreak =
-      now - this.lastGemAt < 1000 ? Math.min(this.gemStreak + 1, PENTA.length - 1) : 0;
+    this.gemStreak = now - this.lastGemAt < 1000 ? Math.min(this.gemStreak + 1, PENTA.length - 1) : 0;
     this.lastGemAt = now;
     const f = 880 * Math.pow(2, PENTA[this.gemStreak] / 12);
-    this.tone({ type: 'sine', from: f, dur: 0.22, gain: 0.12 * att });
-    this.tone({ type: 'sine', from: f * 2, dur: 0.12, gain: 0.04 * att });
+    this.tone({ type: 'sine', from: f, dur: 0.24, gain: 0.1 * att, humanize: 0.008, partials: 0.65, send: 0.3, echo: 0.16 });
   }
 
   private levelup(): void {
-    // 峰值 0.42：五音琶音叠加控制在峰值内
-    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
-    notes.forEach((f, i) => {
-      this.tone({ type: 'triangle', from: f, dur: 0.55, gain: 0.13, delay: i * 0.07 });
+    if (!this.gate('levelup', 300)) return;
+    this.duckMusic(0.35, 0.5);
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+      this.tone({ type: 'triangle', from: f, dur: 0.6, gain: 0.12, delay: i * 0.07 + rand(0, 0.012), humanize: 0.006, partials: 0.7, send: 0.32, echo: 0.12 });
     });
-    this.tone({ type: 'sine', from: 2093, dur: 0.7, gain: 0.06, delay: 0.3 });
-    this.noise({ dur: 0.35, gain: 0.05, filterFreq: 5200, type: 'highpass' });
+    this.tone({ type: 'sine', from: 261.6, dur: 0.8, gain: 0.12, humanize: 0.006, partials: 0.4, send: 0.2 });
+    this.noise({ dur: 0.4, gain: 0.04, filterFreq: 5200, filterTo: 9000, type: 'highpass', send: 0.25 });
+  }
+
+  private evolution(): void {
+    if (!this.gate('evolution', 400)) return;
+    this.duckMusic(0.5, 0.8);
+    this.tone({ type: 'sine', from: 98, to: 196, dur: 0.9, gain: 0.22, attack: 0.06, humanize: 0.01, partials: 0.5, send: 0.25 });
+    [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568, 2093].forEach((f, i) => {
+      this.tone({ type: 'triangle', from: f, dur: 0.75, gain: 0.12, delay: 0.08 + i * 0.08 + rand(0, 0.012), humanize: 0.006, partials: 0.75, send: 0.36, echo: 0.16 });
+    });
+    this.noise({ dur: 0.7, gain: 0.05, filterFreq: 3000, filterTo: 8000, type: 'highpass', attack: 0.15, send: 0.3 });
   }
 
   private hurt(): void {
-    // 降噪：gain 0.18，永远比奖励轻
-    this.tone({ type: 'sine', from: 130, to: 62, dur: 0.18, gain: 0.18 });
-    this.noise({ dur: 0.1, gain: 0.06, filterFreq: 500, type: 'lowpass' });
+    if (!this.gate('hurt', 130)) return;
+    this.tone({ type: 'sine', from: 135, to: 60, dur: 0.19, gain: 0.15, partials: 0.3, send: 0.1 });
+    this.noise({ dur: 0.1, gain: 0.05, filterFreq: 600, filterTo: 220, type: 'lowpass', send: 0.06 });
   }
 
   heartbeat(): void {
-    if (!this.ctx || this.muted) return;
-    this.tone({ type: 'sine', from: 62, to: 45, dur: 0.14, gain: 0.16 });
-    this.tone({ type: 'sine', from: 58, to: 42, dur: 0.12, gain: 0.11, delay: 0.18 });
+    if (!this.ctx || this.muted || !this.gate('heartbeat', 380)) return;
+    this.tone({ type: 'sine', from: 64, to: 44, dur: 0.15, gain: 0.15, humanize: 0.03, partials: 0.2, send: 0.06 });
+    this.tone({ type: 'sine', from: 59, to: 41, dur: 0.13, gain: 0.1, delay: 0.19, humanize: 0.03, partials: 0.2, send: 0.06 });
   }
 
   private death(): void {
-    this.tone({ type: 'sawtooth', from: 620, to: 70, dur: 1.25, gain: 0.16, attack: 0.01 });
-    this.tone({ type: 'sine', from: 310, to: 40, dur: 1.4, gain: 0.22, attack: 0.01 });
+    this.setBossMode(false);
+    this.setIntensity(0.08);
+    this.duckMusic(0.65, 1.6);
+    // 下行小调 sting：A–F–D–A 低音收束
+    [440, 349.2, 293.7, 220].forEach((f, i) => {
+      this.tone({ type: 'triangle', from: f, dur: 0.85, gain: 0.13, delay: i * 0.26, attack: 0.02, humanize: 0.006, partials: 0.6, send: 0.45, vibrato: 6 });
+    });
+    this.tone({ type: 'sawtooth', from: 110, to: 41, dur: 1.9, gain: 0.14, attack: 0.03, humanize: 0.01, partials: 0.3, filterFreq: 900, filterTo: 160, send: 0.35 });
+    this.noise({ dur: 1.2, gain: 0.07, filterFreq: 1200, filterTo: 180, type: 'lowpass', attack: 0.05, send: 0.3 });
+  }
+
+  private victory(): void {
+    this.setBossMode(false);
+    this.setIntensity(0.35);
+    this.duckMusic(0.4, 0.9);
+    [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568].forEach((f, i) => {
+      this.tone({ type: 'triangle', from: f, dur: 0.9, gain: 0.12, delay: i * 0.11 + rand(0, 0.01), humanize: 0.006, partials: 0.75, send: 0.38, echo: 0.14 });
+    });
+    [261.6, 329.6, 392, 523.25].forEach((f) => {
+      this.tone({ type: 'triangle', from: f, dur: 1.9, gain: 0.075, delay: 0.72, attack: 0.04, humanize: 0.006, partials: 0.6, send: 0.45, vibrato: 5 });
+    });
+    this.noise({ dur: 0.6, gain: 0.045, filterFreq: 6000, filterTo: 9500, type: 'highpass', delay: 0.65, attack: 0.08, send: 0.35 });
   }
 
   private dash(): void {
-    this.noise({ dur: 0.18, gain: 0.1, filterFreq: 1400 });
-    this.tone({ type: 'sine', from: 500, to: 1100, dur: 0.14, gain: 0.05 });
+    if (!this.gate('dash', 90)) return;
+    this.noise({ dur: 0.2, gain: 0.08, filterFreq: 700, filterTo: 2600, q: 1.6, attack: 0.03, send: 0.16 });
+    this.tone({ type: 'sine', from: 480, to: 1080, dur: 0.15, gain: 0.04, partials: 0.4, send: 0.14 });
   }
 
   private tideWarning(): void {
-    this.tone({ type: 'square', from: 196, dur: 0.28, gain: 0.12 });
-    this.tone({ type: 'square', from: 196, dur: 0.28, gain: 0.12, delay: 0.36 });
+    [0, 0.38].forEach((d) => {
+      this.tone({ type: 'triangle', from: 196, dur: 0.3, gain: 0.13, delay: d, humanize: 0.01, partials: 0.8, filterFreq: 1400, send: 0.22 });
+      this.tone({ type: 'sine', from: 98, dur: 0.3, gain: 0.09, delay: d, humanize: 0.01, partials: 0.3, send: 0.15 });
+    });
   }
 
   private eliteSpawn(): void {
-    this.tone({ type: 'sawtooth', from: 98, to: 196, dur: 0.5, gain: 0.18, attack: 0.02 });
-    this.noise({ dur: 0.4, gain: 0.1, filterFreq: 260, type: 'lowpass' });
+    if (!this.gate('eliteSpawn', 250)) return;
+    this.tone({ type: 'sawtooth', from: 92, to: 185, dur: 0.55, gain: 0.15, attack: 0.03, partials: 0.4, filterFreq: 700, filterTo: 1600, send: 0.25 });
+    this.noise({ dur: 0.45, gain: 0.08, filterFreq: 500, filterTo: 180, type: 'lowpass', send: 0.18 });
   }
 
   private chestAppear(): void {
     [1046.5, 1318.5, 1568].forEach((f, i) => {
-      this.tone({ type: 'sine', from: f, dur: 0.3, gain: 0.08, delay: i * 0.09 });
+      this.tone({ type: 'sine', from: f, dur: 0.32, gain: 0.075, delay: i * 0.09, humanize: 0.008, partials: 0.65, send: 0.34, echo: 0.16 });
     });
   }
 
   private chestOpen(): void {
+    this.duckMusic(0.3, 0.45);
     [659.25, 783.99, 1046.5, 1318.5, 1568, 2093].forEach((f, i) => {
-      this.tone({ type: 'triangle', from: f, dur: 0.45, gain: 0.12, delay: i * 0.06 });
+      this.tone({ type: 'triangle', from: f, dur: 0.5, gain: 0.11, delay: i * 0.06 + rand(0, 0.01), humanize: 0.006, partials: 0.7, send: 0.34, echo: 0.14 });
     });
-    this.noise({ dur: 0.3, gain: 0.06, filterFreq: 6000, type: 'highpass' });
+    this.noise({ dur: 0.35, gain: 0.045, filterFreq: 6000, filterTo: 9000, type: 'highpass', send: 0.28 });
   }
 
   private milestone(): void {
     [783.99, 1046.5].forEach((f, i) => {
-      this.tone({ type: 'sine', from: f, dur: 0.35, gain: 0.1, delay: i * 0.1 });
+      this.tone({ type: 'sine', from: f, dur: 0.38, gain: 0.095, delay: i * 0.1, humanize: 0.008, partials: 0.65, send: 0.32, echo: 0.14 });
     });
   }
 
   private comboMilestone(amount: number): void {
     const base = amount >= 50 ? 880 : amount >= 25 ? 740 : 622;
-    [1, 1.25, 1.5].forEach((m, i) => {
-      this.tone({ type: 'triangle', from: base * m, dur: 0.3, gain: 0.13, delay: i * 0.07 });
+    [1, 1.25, 1.5, 2].forEach((m, i) => {
+      this.tone({ type: 'triangle', from: base * m, dur: 0.32, gain: 0.11, delay: i * 0.06, humanize: 0.008, partials: 0.7, send: 0.3, echo: 0.14 });
     });
-  }
-
-  private evolution(): void {
-    [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568, 2093].forEach((f, i) => {
-      this.tone({ type: 'triangle', from: f, dur: 0.7, gain: 0.13, delay: i * 0.08 });
-    });
-    this.tone({ type: 'sine', from: 130, to: 65, dur: 0.8, gain: 0.24 });
   }
 
   private revive(): void {
+    this.duckMusic(0.35, 0.6);
     [392, 523.25, 659.25, 783.99].forEach((f, i) => {
-      this.tone({ type: 'sine', from: f, dur: 0.6, gain: 0.12, delay: i * 0.1, attack: 0.03 });
+      this.tone({ type: 'sine', from: f, dur: 0.65, gain: 0.11, delay: i * 0.1, attack: 0.035, humanize: 0.006, partials: 0.65, send: 0.4, echo: 0.12 });
     });
   }
 
   private vacuum(): void {
-    // 宝石真空：五声音阶爬到顶 + 和弦收尾（§1.4/§6.6）
-    PENTA.forEach((semi, i) => {
+    PENTA.slice(0, 11).forEach((semi, i) => {
       const f = 660 * Math.pow(2, semi / 12);
-      this.tone({ type: 'sine', from: f, dur: 0.3, gain: 0.09, delay: i * 0.055 });
+      this.tone({ type: 'sine', from: f, dur: 0.3, gain: 0.08, delay: i * 0.055, humanize: 0.008, partials: 0.6, send: 0.3, echo: 0.14 });
     });
     [1046.5, 1318.5, 1568].forEach((f) => {
-      this.tone({ type: 'triangle', from: f, dur: 0.8, gain: 0.1, delay: PENTA.length * 0.055 });
+      this.tone({ type: 'triangle', from: f, dur: 0.85, gain: 0.09, delay: 0.62, humanize: 0.006, partials: 0.65, send: 0.4 });
     });
   }
 
   private shockwave(): void {
-    this.tone({ type: 'sine', from: 220, to: 40, dur: 0.6, gain: 0.34 });
-    this.noise({ dur: 0.5, gain: 0.18, filterFreq: 900, type: 'lowpass' });
-    this.tone({ type: 'triangle', from: 1175, to: 2349, dur: 0.35, gain: 0.1, delay: 0.04 });
+    if (!this.gate('shockwave', 200)) return;
+    this.duckMusic(0.3, 0.35);
+    this.tone({ type: 'sine', from: 220, to: 40, dur: 0.65, gain: 0.3, partials: 0.25, send: 0.2 });
+    this.noise({ dur: 0.55, gain: 0.15, filterFreq: 1400, filterTo: 220, type: 'lowpass', send: 0.18 });
+    this.tone({ type: 'triangle', from: 1175, to: 2349, dur: 0.36, gain: 0.09, delay: 0.04, partials: 0.6, send: 0.3, echo: 0.12 });
   }
 
   private bossSpawn(): void {
-    this.tone({ type: 'sawtooth', from: 65, to: 49, dur: 1.6, gain: 0.26, attack: 0.05 });
-    this.tone({ type: 'sawtooth', from: 98, to: 73, dur: 1.6, gain: 0.18, attack: 0.05, delay: 0.15 });
-    this.noise({ dur: 1.2, gain: 0.12, filterFreq: 200, type: 'lowpass' });
-    this.startBossMusic();
+    this.setBossMode(true);
+    this.duckMusic(0.55, 0.9);
+    // 低音铜管式咆哮 + 太鼓
+    [55, 82.4].forEach((f, i) => {
+      this.tone({ type: 'sawtooth', from: f, to: f * 0.94, dur: 1.7, gain: 0.17 - i * 0.05, delay: i * 0.12, attack: 0.09, humanize: 0.01, partials: 0.35, filterFreq: 500, filterTo: 1100, send: 0.35 });
+    });
+    this.tone({ type: 'sine', from: 98, to: 36, dur: 1.1, gain: 0.3, partials: 0.2, send: 0.2 });
+    this.noise({ dur: 1.3, gain: 0.09, filterFreq: 400, filterTo: 120, type: 'lowpass', attack: 0.06, send: 0.28 });
   }
 
   private bossPhase(): void {
-    this.tone({ type: 'square', from: 147, dur: 0.3, gain: 0.14 });
-    this.tone({ type: 'square', from: 110, dur: 0.4, gain: 0.14, delay: 0.32 });
+    [147, 110].forEach((f, i) => {
+      this.tone({ type: 'sawtooth', from: f, dur: 0.34, gain: 0.13, delay: i * 0.32, attack: 0.015, humanize: 0.012, partials: 0.5, filterFreq: 1200, filterTo: 600, send: 0.24 });
+    });
+    this.noise({ dur: 0.3, gain: 0.07, filterFreq: 800, filterTo: 240, type: 'lowpass', send: 0.15 });
   }
 
   private bossKill(): void {
-    this.stopBossMusic();
-    this.tone({ type: 'sine', from: 180, to: 30, dur: 1.4, gain: 0.42 });
-    this.noise({ dur: 1.1, gain: 0.26, filterFreq: 500, type: 'lowpass' });
-  }
-
-  private victory(): void {
-    this.stopBossMusic();
-    [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568, 2093, 2637].forEach((f, i) => {
-      this.tone({ type: 'triangle', from: f, dur: 1.0, gain: 0.12, delay: i * 0.12 });
-    });
-    [261.6, 329.6, 392].forEach((f) => {
-      this.tone({ type: 'sine', from: f, dur: 1.8, gain: 0.08, delay: 0.9, attack: 0.05 });
+    this.setBossMode(false);
+    this.duckMusic(0.6, 1.1);
+    this.tone({ type: 'sine', from: 185, to: 29, dur: 1.5, gain: 0.4, partials: 0.25, send: 0.25 });
+    this.noise({ dur: 1.2, gain: 0.22, filterFreq: 1600, filterTo: 140, type: 'lowpass', send: 0.22 });
+    [440, 554.4, 659.3, 880].forEach((f, i) => {
+      this.tone({ type: 'triangle', from: f, dur: 0.8, gain: 0.1, delay: 0.35 + i * 0.09, humanize: 0.006, partials: 0.7, send: 0.4, echo: 0.14 });
     });
   }
 
   private nova(): void {
-    this.noise({ dur: 0.22, gain: 0.07, filterFreq: 700, type: 'lowpass' });
-    this.tone({ type: 'sine', from: 330, to: 110, dur: 0.25, gain: 0.08 });
+    if (this.crowded() || !this.gate('nova', 80)) return;
+    this.noise({ dur: 0.24, gain: 0.06, filterFreq: 900, filterTo: 300, type: 'lowpass', send: 0.14 });
+    this.tone({ type: 'sine', from: 330, to: 110, dur: 0.26, gain: 0.07, partials: 0.4, send: 0.14 });
   }
 
   private chainZap(): void {
-    this.noise({ dur: 0.09, gain: 0.06, filterFreq: this.jitter(4200), type: 'highpass' });
+    if (this.crowded() || !this.gate('chain', 55)) return;
+    this.noise({ dur: 0.09, gain: 0.05, filterFreq: 4200, filterTo: 6500, type: 'highpass', q: 2, send: 0.16, echo: 0.08 });
+    this.tone({ type: 'triangle', from: rand(1800, 2600), to: rand(900, 1300), dur: 0.07, gain: 0.03, partials: 0.4, send: 0.14 });
   }
 
-  // Boss 音乐转段：低音脉冲 + 加密音序（合成，无外部音频）
-  private bossMusicTimer = 0;
-  private bossBeat = 0;
-  startBossMusic(): void {
-    if (!this.ctx || this.bossMusicTimer) return;
-    const bassLine = [55, 55, 65.4, 55, 49, 49, 73.4, 82.4];
-    const arp = [220, 261.6, 329.6, 261.6, 220, 196, 246.9, 293.7];
-    this.bossMusicTimer = window.setInterval(() => {
-      if (!this.ctx || this.muted) return;
-      const i = this.bossBeat % 8;
-      this.tone({ type: 'sawtooth', from: bassLine[i], dur: 0.34, gain: 0.11 });
-      this.tone({ type: 'square', from: arp[i], dur: 0.16, gain: 0.035 });
-      if (this.bossBeat % 2 === 0) this.noise({ dur: 0.05, gain: 0.03, filterFreq: 6000, type: 'highpass' });
-      this.bossBeat++;
-    }, 340);
-  }
-  stopBossMusic(): void {
-    if (this.bossMusicTimer) window.clearInterval(this.bossMusicTimer);
-    this.bossMusicTimer = 0;
-    this.bossBeat = 0;
+  // ---------- BGM 分层调度 ----------
+  private applyIntensity(tau: number): void {
+    if (!this.ctx || !this.layers) return;
+    const i = this.bossMode || this.pendingBoss ? Math.max(this.intensity, 0.78) : this.intensity;
+    const t = this.ctx.currentTime;
+    const set = (g: GainNode, v: number) => g.gain.setTargetAtTime(v, t, tau);
+    set(this.layers.pad, 0.5 + 0.4 * i);
+    set(this.layers.bass, 0.65 + 0.5 * i);
+    set(this.layers.drums, smooth(i, 0.18, 0.55));
+    set(this.layers.arp, smooth(i, 0.38, 0.75));
+    set(this.layers.lead, smooth(i, 0.6, 0.95));
   }
 
+  private schedule(): void {
+    if (!this.ctx || !this.layers) return;
+    const bpm = this.bossMode ? 134 : 96;
+    const stepDur = 60 / bpm / 4;
+    if (this.nextStepAt < this.ctx.currentTime - 0.05) {
+      this.nextStepAt = this.ctx.currentTime + 0.05; // 切后台回来不补播
+    }
+    while (this.nextStepAt < this.ctx.currentTime + 0.15) {
+      if (!this.muted) this.scheduleStep(this.step, this.nextStepAt, stepDur);
+      this.step++;
+      this.nextStepAt += stepDur;
+    }
+  }
+
+  private scheduleStep(step: number, t: number, stepDur: number): void {
+    const L = this.layers as NonNullable<typeof this.layers>;
+    const s16 = step % 16;
+    const bar = Math.floor(step / 16);
+    if (s16 === 0 && this.pendingBoss !== null) {
+      this.bossMode = this.pendingBoss;
+      this.pendingBoss = null;
+      this.applyIntensity(0.8);
+    }
+    const prog = this.bossMode ? PROG_BOSS : PROG_NORMAL;
+    const chord = prog[bar % prog.length];
+    const barDur = stepDur * 16;
+    const jt = () => t + rand(-0.005, 0.005); // 人手时值微偏
+
+    if (s16 === 0) this.padChord(chord, t, barDur, L.pad);
+    this.bassStep(chord, s16, jt(), stepDur, L.bass);
+    this.drumStep(s16, jt(), L.drums);
+    this.arpStep(chord, s16, jt(), L.arp);
+    if (s16 === 0 && bar % 2 === 0) this.leadPhrase(chord, t, stepDur, L.lead);
+  }
+
+  private padChord(chord: Chord, t: number, barDur: number, dest: GainNode): void {
+    // 双失谐三角波 + 低通，慢起音氛围垫
+    const notes = [chord.root + 12, ...chord.tones.slice(0, 3).map((s) => chord.root + 12 + s), chord.root + 24];
+    for (const m of notes) {
+      for (const det of [-6, 6]) {
+        this.tone({
+          type: 'triangle', from: midiHz(m) * Math.pow(2, det / 1200),
+          dur: barDur + 0.5, gain: 0.032, at: t, attack: barDur * 0.35,
+          humanize: 0.0015, partials: 0.35, filterFreq: 1150, dest, send: 0.55,
+        });
+      }
+    }
+  }
+
+  private bassStep(chord: Chord, s16: number, t: number, stepDur: number, dest: GainNode): void {
+    const rootHz = midiHz(chord.root);
+    if (this.bossMode) {
+      // 16 分驱动 + 小节尾五度/八度推进
+      const lift = s16 === 14 ? 7 : s16 === 15 ? 12 : 0;
+      const accent = s16 % 4 === 0 ? 1 : s16 % 2 === 0 ? 0.75 : 0.55;
+      this.tone({ type: 'triangle', from: rootHz * Math.pow(2, lift / 12), dur: stepDur * 1.7, gain: 0.15 * accent, at: t, attack: 0.004, humanize: 0.006, partials: 0.55, filterFreq: 640, dest, send: 0.05 });
+    } else if (s16 % 2 === 0) {
+      const accent = s16 % 8 === 0 ? 1 : 0.72;
+      const fifth = s16 === 14 ? 7 : 0;
+      this.tone({ type: 'sine', from: rootHz * Math.pow(2, fifth / 12), dur: stepDur * 3.2, gain: 0.15 * accent, at: t, attack: 0.006, humanize: 0.006, partials: 0.5, dest, send: 0.06 });
+    }
+  }
+
+  private drumStep(s16: number, t: number, dest: GainNode): void {
+    const vel = rand(0.88, 1.08);
+    if (s16 % 4 === 0 || (this.bossMode && s16 === 14)) {
+      this.tone({ type: 'sine', from: 128, to: 42, dur: 0.17, gain: 0.42 * vel, at: t, attack: 0.002, humanize: 0.03, partials: 0.15, dest, send: 0.04 });
+    }
+    if (s16 === 4 || s16 === 12) {
+      this.noise({ dur: 0.13, gain: 0.15 * vel, filterFreq: 1900, filterTo: 1100, q: 0.8, at: t, dest, send: 0.18 });
+      this.tone({ type: 'triangle', from: 192, to: 150, dur: 0.07, gain: 0.06 * vel, at: t, partials: 0.3, dest, send: 0.1 });
+    }
+    if (s16 % 4 === 2) {
+      this.noise({ dur: 0.055, gain: 0.055 * vel, filterFreq: 7600, type: 'highpass', at: t, dest, send: 0.1 });
+    } else if (s16 % 2 === 1 && Math.random() < 0.5) {
+      this.noise({ dur: 0.03, gain: 0.022 * vel, filterFreq: 8200, type: 'highpass', at: t, dest, send: 0.08 });
+    }
+  }
+
+  private arpStep(chord: Chord, s16: number, t: number, dest: GainNode): void {
+    const pattern = [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 2, 3, 2, 1];
+    const idx = pattern[s16];
+    const semi = chord.tones[idx % chord.tones.length] + (idx === 3 ? 12 : 0);
+    const accent = s16 % 4 === 0 ? 1 : 0.68;
+    this.tone({
+      type: 'triangle', from: midiHz(chord.root + 24 + semi), dur: 0.17,
+      gain: 0.052 * accent, at: t, attack: 0.003, humanize: 0.005,
+      partials: 0.6, dest, send: 0.3, echo: 0.32,
+    });
+  }
+
+  private leadPhrase(chord: Chord, t: number, stepDur: number, dest: GainNode): void {
+    // A 小调五声随机游走旋律，稀疏留白，带颤音与回声
+    const scale = [69, 72, 74, 76, 79, 81, 84];
+    let pos = scale.indexOf(this.leadNote);
+    if (pos < 0) pos = 3;
+    let cursor = 0;
+    const notes = 4 + Math.floor(rand(0, 3));
+    for (let n = 0; n < notes; n++) {
+      pos = Math.min(scale.length - 1, Math.max(0, pos + Math.floor(rand(-2, 3))));
+      const lenSteps = [2, 3, 4, 6][Math.floor(rand(0, 4))];
+      if (cursor + lenSteps > 30) break;
+      if (Math.random() > 0.18) { // 偶尔休止
+        this.tone({
+          type: 'sine', from: midiHz(scale[pos]), dur: stepDur * lenSteps * 1.15,
+          gain: 0.072, at: t + cursor * stepDur + rand(-0.006, 0.006),
+          attack: 0.025, humanize: 0.004, partials: 0.7, dest, send: 0.42, echo: 0.24, vibrato: 7,
+        });
+      }
+      cursor += lenSteps;
+    }
+    this.leadNote = scale[pos];
+    void chord;
+  }
+
+  // ---------- UI 音 ----------
   panelPop(): void {
     if (!this.ctx || this.muted) return;
-    this.tone({ type: 'sine', from: 660, to: 990, dur: 0.16, gain: 0.08 });
+    this.tone({ type: 'sine', from: 660, to: 990, dur: 0.17, gain: 0.07, humanize: 0.02, partials: 0.55, send: 0.2 });
   }
 
   record(): void {
     if (!this.ctx || this.muted) return;
     [659.25, 783.99, 1046.5].forEach((f, i) => {
-      this.tone({ type: 'square', from: f, dur: 0.28, gain: 0.07, delay: i * 0.11 });
+      this.tone({ type: 'triangle', from: f, dur: 0.32, gain: 0.075, delay: i * 0.11, humanize: 0.008, partials: 0.65, send: 0.3, echo: 0.12 });
     });
   }
 
   confirm(): void {
     if (!this.ctx || this.muted) return;
-    this.tone({ type: 'triangle', from: 784, to: 1175, dur: 0.14, gain: 0.1 });
+    this.tone({ type: 'triangle', from: 784, to: 1175, dur: 0.15, gain: 0.09, humanize: 0.015, partials: 0.6, send: 0.22 });
   }
 
   buy(): void {
     if (!this.ctx || this.muted) return;
-    this.tone({ type: 'sine', from: 1318.5, dur: 0.18, gain: 0.1 });
-    this.tone({ type: 'sine', from: 1760, dur: 0.24, gain: 0.08, delay: 0.07 });
+    this.tone({ type: 'sine', from: 1318.5, dur: 0.2, gain: 0.09, humanize: 0.01, partials: 0.6, send: 0.28, echo: 0.12 });
+    this.tone({ type: 'sine', from: 1760, dur: 0.26, gain: 0.07, delay: 0.07, humanize: 0.01, partials: 0.6, send: 0.28, echo: 0.12 });
   }
 
   click(): void {
     if (!this.ctx || this.muted) return;
-    this.tone({ type: 'sine', from: 720, to: 540, dur: 0.06, gain: 0.06 });
+    this.tone({ type: 'sine', from: 720, to: 540, dur: 0.065, gain: 0.05, humanize: 0.03, partials: 0.45, send: 0.12 });
   }
 }

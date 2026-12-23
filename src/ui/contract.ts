@@ -1,6 +1,7 @@
 // 画面层对模拟契约的结构类型与防御式归一化。
 // 契约以 DESIGN-V2.md §9 为准；模拟层并行施工，字段形状若有出入，
 // 这里统一兜底，画面层其余代码只消费归一化后的视图类型。
+import { EVOLVED, PASSIVE_EFFECTS, WEAPONS as SIM_WEAPONS, weaponDamageAt, weaponStat } from '../sim/config';
 import {
   PASSIVES,
   WEAPONS,
@@ -8,6 +9,10 @@ import {
   weaponById,
   type Rarity,
 } from './catalog';
+import {
+  fillerText, getLang, passiveDesc, passiveName, t, weaponDesc, weaponEvoDesc,
+  weaponEvoName, weaponName,
+} from './i18n';
 
 /** 开局 meta（§9）：角色/难度/起始武器/商店加成/次数/已解锁集合/预设权重。
  *  附带 V1 字段保证旧模拟层也能跑。 */
@@ -83,6 +88,7 @@ export interface ChoiceView {
   color: string;
   rarity: Rarity;
   levelText: string; // "Lv.2 → Lv.3" / "新武器" / "★ 进化"
+  delta: string; // 数值差一行：伤害/冷却/数量 当前→选后（config 单数据源）
   evoHint: boolean; // 进化线索角标
   rawId: string; // 模拟层原始 id（chooseUpgrade 兜底用）
 }
@@ -222,11 +228,69 @@ function normalizePassives(raw: unknown): PassiveView[] {
   return out;
 }
 
-const FILLER_META: Record<string, { title: string; desc: string; icon: string; color: string }> = {
-  heal: { title: '星尘回复', desc: '回复 40 血', icon: 'icon-filler-heal', color: '#7dffb2' },
-  stardust: { title: '星尘袋', desc: '+20 星尘（结算发放）', icon: 'icon-filler-stardust', color: '#ffd75d' },
-  xpBoost: { title: '经验灌注', desc: '经验 +30% 本级', icon: 'icon-filler-xp', color: '#4da3ff' },
+const FILLER_META: Record<string, { icon: string; color: string }> = {
+  heal: { icon: 'icon-filler-heal', color: '#7dffb2' },
+  stardust: { icon: 'icon-filler-stardust', color: '#ffd75d' },
+  xpBoost: { icon: 'icon-filler-xp', color: '#4da3ff' },
 };
+
+/** 升级卡数值差一行：优先读 sim 选项自带真实字段（damageFrom/To 等，伤害走
+ *  weaponDamageAt 实际曲线）；字段缺失时同口径兜底，禁止 weaponStat 线性估伤害。 */
+function choiceDelta(id: string, kind: ChoiceView['kind'], curLevel: number, raw: AnyRec = {}): string {
+  const zh = getLang() === 'zh';
+  const L = { dmg: zh ? '伤害' : 'DMG', cd: zh ? '冷却' : 'CD', count: zh ? '数量' : 'Count', range: zh ? '范围' : 'Area' };
+  const fmt = (n: number) => String(Math.round(n * 100) / 100); // 与 sim 字段同精度，≥100 也不取整藏小数
+  const opt = (k: string): number | undefined =>
+    typeof raw[k] === 'number' && Number.isFinite(raw[k] as number) ? (raw[k] as number) : undefined;
+  const simW = (SIM_WEAPONS as Record<string, (typeof SIM_WEAPONS)[keyof typeof SIM_WEAPONS]>)[id];
+  if (kind === 'evolution' && simW) {
+    const ev = (EVOLVED as unknown as Record<string, Record<string, number>>)[id];
+    const dmg5 = opt('damageFrom') ?? weaponDamageAt(simW, 5);
+    if (ev?.damage) return `${L.dmg} ${fmt(dmg5)} → ${fmt(ev.damage)}`;
+    if (ev?.dps) return `${L.dmg} ${fmt(dmg5)} → ${fmt(ev.dps)}/s`;
+    return weaponEvoDesc(id);
+  }
+  if (simW && (kind === 'weapon' || kind === 'weaponUp')) {
+    const from = Math.max(1, curLevel);
+    const to = Math.min(5, curLevel + 1);
+    if (curLevel === 0) {
+      const dmg = opt('damageTo') ?? weaponDamageAt(simW, 1);
+      const cd = opt('cooldownTo') ?? weaponStat(simW.cooldown, 1);
+      const cnt = opt('countTo') ?? Math.round(weaponStat(simW.count, 1));
+      return `${L.dmg} ${fmt(dmg)} · ${L.cd} ${fmt(cd)}s · ${L.count} ${fmt(cnt)}`;
+    }
+    const dFrom = opt('damageFrom') ?? weaponDamageAt(simW, from);
+    const dTo = opt('damageTo') ?? weaponDamageAt(simW, to);
+    const parts = [`${L.dmg} ${fmt(dFrom)} → ${fmt(dTo)}`];
+    const cdFrom = opt('cooldownFrom') ?? weaponStat(simW.cooldown, from);
+    const cdTo = opt('cooldownTo') ?? weaponStat(simW.cooldown, to);
+    if (Math.abs(cdFrom - cdTo) > 0.005) parts.push(`${L.cd} ${fmt(cdFrom)}s → ${fmt(cdTo)}s`);
+    const cFrom = opt('countFrom') ?? Math.round(weaponStat(simW.count, from));
+    const cTo = opt('countTo') ?? Math.round(weaponStat(simW.count, to));
+    if (cFrom !== cTo) parts.push(`${L.count} ${cFrom} → ${cTo}`);
+    const rFrom = opt('rangeFrom') ?? weaponStat(simW.range, from);
+    const rTo = opt('rangeTo') ?? weaponStat(simW.range, to);
+    if (Math.abs(rFrom - rTo) > 1 && parts.length < 3) parts.push(`${L.range} ${fmt(rFrom)} → ${fmt(rTo)}`);
+    return parts.join(' · ');
+  }
+  if (kind === 'passive' || kind === 'passiveUp') {
+    const e = PASSIVE_EFFECTS; const lv = curLevel;
+    switch (id) {
+      case 'amp': return `${L.dmg} ×${fmt(Math.pow(e.ampMul, lv))} → ×${fmt(Math.pow(e.ampMul, lv + 1))}`;
+      case 'haste': return `${L.cd} ×${fmt(Math.pow(e.hasteMul, lv))} → ×${fmt(Math.pow(e.hasteMul, lv + 1))}`;
+      case 'spread': return `${L.range} ×${fmt(Math.pow(e.spreadMul, lv))} → ×${fmt(Math.pow(e.spreadMul, lv + 1))}`;
+      case 'split': return zh ? `弹道/个数 +${lv} → +${lv + 1}` : `Projectiles +${lv} → +${lv + 1}`;
+      case 'crit': return zh
+        ? `暴击率 +${Math.round(e.critChance * lv * 100)}% → +${Math.round(e.critChance * (lv + 1) * 100)}%`
+        : `Crit +${Math.round(e.critChance * lv * 100)}% → +${Math.round(e.critChance * (lv + 1) * 100)}%`;
+      case 'field': return zh
+        ? `磁吸 ×${fmt(Math.pow(e.fieldMagnetMul, lv))} → ×${fmt(Math.pow(e.fieldMagnetMul, lv + 1))}`
+        : `Magnet ×${fmt(Math.pow(e.fieldMagnetMul, lv))} → ×${fmt(Math.pow(e.fieldMagnetMul, lv + 1))}`;
+      default: return '';
+    }
+  }
+  return '';
+}
 
 export function normalizeChoices(
   raw: unknown,
@@ -258,9 +322,9 @@ export function normalizeChoices(
     const nextLevel = num(r.nextLevel, NaN);
     const isNew = bool(r.isNew);
     let levelText = '';
-    if (kind === 'evolution') levelText = '★ 进化';
-    else if (isNew && kind === 'weapon') levelText = '新武器 Lv.1';
-    else if (isNew && kind === 'passive') levelText = '新被动 Lv.1';
+    if (kind === 'evolution') levelText = t('evolution');
+    else if (isNew && kind === 'weapon') levelText = `${t('newWeapon')} Lv.1`;
+    else if (isNew && kind === 'passive') levelText = `${t('newPassive')} Lv.1`;
     else if (Number.isFinite(curLevel) && Number.isFinite(nextLevel) && nextLevel > 0) {
       levelText = `Lv.${curLevel} → Lv.${nextLevel}`;
     } else if (kind === 'weaponUp' || kind === 'passiveUp') {
@@ -271,16 +335,31 @@ export function normalizeChoices(
     }
 
     const filler = FILLER_META[id] ?? FILLER_META[rawId];
+    const curLv = Number.isFinite(curLevel) ? curLevel
+      : ownedWeapons.find((w) => w.id === id)?.level
+        ?? ownedPassives.find((x) => x.id === id)?.level ?? 0;
+    // 文案按 id 从 i18n 取（sim 的中文 title/desc 只作未知 id 兜底），英文模式不漏中文
+    const title = kind === 'evolution' ? weaponEvoName(id, str(r.title, rawId))
+      : weapon ? weaponName(id, weapon.name)
+      : passive ? passiveName(id, passive.name)
+      : filler ? fillerText(id).title
+      : str(r.title, str(r.name, rawId));
+    const desc = kind === 'evolution' ? weaponEvoDesc(id)
+      : weapon ? weaponDesc(id, weapon.desc)
+      : passive ? passiveDesc(id)
+      : filler ? fillerText(id).desc
+      : str(r.desc, str(r.description, ''));
     return {
       index,
       id,
       kind,
-      title: str(r.title, str(r.name, weapon?.name ?? passive?.name ?? filler?.title ?? rawId)),
-      desc: str(r.desc, str(r.description, weapon?.desc ?? passive?.desc ?? filler?.desc ?? '')),
+      title,
+      desc,
       icon: str(r.icon, weapon?.icon ?? passive?.icon ?? filler?.icon ?? ''),
       color: weapon?.color ?? passive?.color ?? filler?.color ?? '#cfd6e4',
       rarity,
       levelText,
+      delta: choiceDelta(id, kind, curLv, r),
       evoHint: bool(r.evoHint) || bool(r.evolutionHint) || bool(r.clue),
       rawId,
     };
@@ -318,7 +397,7 @@ export function readStateEx(state: unknown): StateEx {
           hp: Math.max(0, num(bossRaw.hp)),
           maxHp: Math.max(1, num(bossRaw.maxHp, num(bossRaw.hp, 1))),
           phase: String(num(bossRaw.phase, 1)),
-          name: str(bossRaw.name, '星蚀巨像'),
+          name: t('bossName'),
         }
       : null,
     minAlive: Math.floor(num(s.minAlive)),
@@ -416,13 +495,13 @@ export interface SimApi {
 
 export function weaponLabel(w: WeaponView): string {
   const def = weaponById(w.id);
-  const name = def?.name ?? w.id;
-  return w.evolved && def?.evoName ? `${def.evoName} ★` : `${name} Lv.${w.level}`;
+  const name = weaponName(w.id, def?.name ?? w.id);
+  return w.evolved && def?.evoName ? `${weaponEvoName(w.id, def.evoName)} ★` : `${name} Lv.${w.level}`;
 }
 
 export function passiveLabel(p: PassiveView): string {
   const def = passiveById(p.id);
-  return `${def?.name ?? p.id} Lv.${p.level}`;
+  return `${passiveName(p.id, def?.name ?? p.id)} Lv.${p.level}`;
 }
 
 export { WEAPONS, PASSIVES };

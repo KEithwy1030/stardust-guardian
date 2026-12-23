@@ -28,24 +28,24 @@ const ENEMIES: [string, number][] = [
 export const SHEETS: AssetDef[] = [
   ...CHARACTERS.map((key) => ({
     key, frameWidth: 256, frameHeight: 256, frames: 4,
-    animKey: `${key}-run`, frameRate: 9, tint: 0x6ee7ff,
+    animKey: `${key}-run`, frameRate: 11, tint: 0x6ee7ff,
   })),
   ...CHARACTERS.map((key) => ({
     key: `${key}-death`, frameWidth: 256, frameHeight: 256, frames: 4,
-    animKey: `${key}-death-anim`, frameRate: 8, tint: 0x6ee7ff,
+    animKey: `${key}-death-anim`, frameRate: 10, tint: 0x6ee7ff,
   })),
   ...ENEMIES.map(([key, tint]) => ({
     key, frameWidth: 256, frameHeight: 256, frames: 4,
-    animKey: `${key}-run`, frameRate: 10, tint,
+    animKey: `${key}-run`, frameRate: 12, tint,
   })),
   ...ENEMIES.map(([key, tint]) => ({
     key: `${key}-death`, frameWidth: 256, frameHeight: 256, frames: 4,
-    animKey: `${key}-death-anim`, frameRate: 9, tint,
+    animKey: `${key}-death-anim`, frameRate: 11, tint,
   })),
-  { key: 'boss-eclipse', frameWidth: 512, frameHeight: 512, frames: 4, animKey: 'boss-eclipse-run', frameRate: 7, tint: 0xff4040 },
-  { key: 'boss-eclipse-death', frameWidth: 512, frameHeight: 512, frames: 4, animKey: 'boss-eclipse-death-anim', frameRate: 6, tint: 0xff4040 },
+  { key: 'boss-eclipse', frameWidth: 512, frameHeight: 512, frames: 4, animKey: 'boss-eclipse-run', frameRate: 8, tint: 0xff4040 },
+  { key: 'boss-eclipse-death', frameWidth: 512, frameHeight: 512, frames: 4, animKey: 'boss-eclipse-death-anim', frameRate: 7, tint: 0xff4040 },
   { key: 'chest', frameWidth: 256, frameHeight: 256, frames: 4, animKey: 'chest-glow', frameRate: 6, tint: 0xffd75d },
-  { key: 'gem', frameWidth: 128, frameHeight: 128, frames: 4, animKey: 'gem-spin', frameRate: 8, tint: 0x7dffb2 },
+  { key: 'gem', frameWidth: 128, frameHeight: 128, frames: 4, animKey: 'gem-spin', frameRate: 9, tint: 0x7dffb2 },
 ];
 
 export const SINGLES: { key: string; tint: number }[] = [
@@ -146,6 +146,16 @@ export class BootScene extends Phaser.Scene {
           frames: this.anims.generateFrameNumbers(def.key, { start: 0, end: def.frames - 1 }),
           frameRate: def.frameRate ?? 9,
           repeat: def.key.includes('death') ? 0 : -1,
+        });
+      }
+      // 待机呼吸：同 4 帧 yoyo 慢放，停下时不僵住（角色/敌人/Boss）
+      if (def.animKey?.endsWith('-run') && !this.anims.exists(`${def.key}-idle`)) {
+        this.anims.create({
+          key: `${def.key}-idle`,
+          frames: this.anims.generateFrameNumbers(def.key, { start: 0, end: def.frames - 1 }),
+          frameRate: 4.5,
+          yoyo: true,
+          repeat: -1,
         });
       }
     }
@@ -282,6 +292,34 @@ export class BootScene extends Phaser.Scene {
       });
     starLayer('bg-stars-far', 260, 1.1, 0.55);
     starLayer('bg-stars-near', 130, 1.9, 0.95);
+    // 火焰舌（连杀火焰，加色混合，底部宽顶部尖）
+    canvasTex('fx-flame', 128, 192, (g) => {
+      const grad = g.createRadialGradient(64, 150, 4, 64, 110, 105);
+      grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+      grad.addColorStop(0.35, 'rgba(255,220,150,0.75)');
+      grad.addColorStop(0.7, 'rgba(255,140,60,0.35)');
+      grad.addColorStop(1, 'rgba(255,80,20,0)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.moveTo(64, 2);
+      g.bezierCurveTo(96, 70, 112, 118, 104, 152);
+      g.bezierCurveTo(96, 182, 32, 182, 24, 152);
+      g.bezierCurveTo(16, 118, 32, 70, 64, 2);
+      g.fill();
+    });
+    // 四角星粒子（爆裂/吸附拖尾，加色）
+    canvasTex('particle-star', 64, 64, (g) => {
+      const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0, 'rgba(255,255,255,1)');
+      grad.addColorStop(0.3, 'rgba(255,255,255,0.55)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.moveTo(32, 0); g.quadraticCurveTo(36, 28, 64, 32);
+      g.quadraticCurveTo(36, 36, 32, 64); g.quadraticCurveTo(28, 36, 0, 32);
+      g.quadraticCurveTo(28, 28, 32, 0);
+      g.fill();
+    });
     // 预警箭头
     canvasTex('fx-arrow', 96, 96, (g) => {
       g.fillStyle = 'rgba(255,64,64,0.95)';

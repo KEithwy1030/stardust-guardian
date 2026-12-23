@@ -95,12 +95,20 @@ function randomChooseFactory(seed) {
   return (sim) => sim.chooseOption(Math.floor(rnd() * sim.state.pendingChoices.length));
 }
 
+// NPC 抉择：轮流选不同选项，覆盖各分支
+let choiceCycle = 0;
+function handleEventChoice(sim) {
+  const opts = sim.state.pendingEventChoice.options;
+  return sim.applyChoice(opts[choiceCycle++ % opts.length].id);
+}
+
 function runBot(sim, maxTime, choose, onEvent) {
   const dt = 1 / 30;
   let guard = 0;
   while (sim.state.time < maxTime && guard++ < maxTime * 30 + 5000) {
     const s = sim.state;
     if (s.phase === 'levelup') { const ev = choose(sim); if (onEvent) ev.forEach(onEvent); continue; }
+    if (s.phase === 'choice') { const ev = handleEventChoice(sim); if (onEvent) ev.forEach(onEvent); continue; }
     if (s.phase === 'dead' || s.phase === 'victory') break;
     const ev = sim.step(dt, botInput(sim, s.time));
     if (onEvent) ev.forEach(onEvent);
@@ -122,6 +130,7 @@ console.log('[开局]');
   let guard = 0;
   while (sim2.state.time < 3 && guard++ < 1000) {
     if (sim2.state.phase === 'levelup') { greedyChoose(sim2); continue; }
+    if (sim2.state.phase === 'choice') { handleEventChoice(sim2); continue; }
     sim2.step(1 / 30, { moveX: 0, moveY: 0, dash: false });
   }
   assert('站桩3秒杀>=4只', sim2.state.kills >= 4, `kills=${sim2.state.kills} level=${sim2.state.player.level}`);
@@ -138,6 +147,7 @@ console.log('[保底/翻盘/精英]');
   while (sim.state.time < 330 && guard++ < 20000) {
     const s = sim.state;
     if (s.phase === 'levelup') { greedyChoose(sim); continue; }
+    if (s.phase === 'choice') { handleEventChoice(sim); continue; }
     if (s.phase === 'dead' || s.phase === 'victory') break;
     const ev = sim.step(dt, botInput(sim, s.time));
     for (const e of ev) if (e.type === 'eliteKill') eliteTimes.push(e.killTime);
@@ -244,7 +254,9 @@ console.log('[随机选择]');
   }
   survivals.sort((a, b) => a - b);
   const median = survivals[2];
-  assert('随机选中位存活90-330秒', median >= 90 && median <= 330, `survivals=${survivals.map((t) => t.toFixed(0)).join(',')}`);
+  // 上限 330→365：事件层（商人/守卫者/随机事件）给弱构筑约 +30-60 秒存活，
+  // 认真打法胜率仍在 40-65% 带内（机器人分布 100 局验证），此处只防随机打法过强失控
+  assert('随机选中位存活90-365秒', median >= 90 && median <= 365, `survivals=${survivals.map((t) => t.toFixed(0)).join(',')}`);
 }
 
 // ---------- 8. 解锁/成就判定 ----------
@@ -276,6 +288,7 @@ console.log('[确定性]');
     let guard = 0;
     while (sim.state.time < 45 && guard++ < 5000) {
       if (sim.state.phase === 'levelup') { greedyChoose(sim); continue; }
+      if (sim.state.phase === 'choice') { handleEventChoice(sim); continue; }
       sim.step(1 / 30, botInput(sim, sim.state.time));
     }
     const s = sim.state;
@@ -293,7 +306,8 @@ console.log('[星尘]');
 {
   const sim = createSim(42, { firstRun: true });
   const s = runBot(sim, 180, greedyChoose);
-  assert('星尘保底(0.95/秒+首局60)', s.stardust >= Math.floor(s.time * 0.95) + 60,
+  // 保底减去商人处自愿花掉的 45（抉择代价，玩家知情；不花则保底全额）
+  assert('星尘保底(0.95/秒+首局60-商人花费)', s.stardust >= Math.floor(s.time * 0.95) + 60 - 45,
     `stardust=${s.stardust} floor=${Math.floor(s.time * 0.95) + 60} kills=${s.kills} time=${s.time.toFixed(0)} phase=${s.phase}`);
   const sim2 = createSim(43);
   const s2 = runBot(sim2, 120, greedyChoose);
@@ -310,6 +324,7 @@ console.log('[计数对账]');
   while (sim.state.time < 240 && guard++ < 20000) {
     const s = sim.state;
     if (s.phase === 'levelup') { greedyChoose(sim); continue; }
+    if (s.phase === 'choice') { handleEventChoice(sim); continue; }
     if (s.phase === 'dead' || s.phase === 'victory') break;
     sim.step(dt, botInput(sim, s.time));
     if (killsAt120 === null && s.time >= 120) killsAt120 = s.kills;
@@ -336,6 +351,77 @@ console.log('[Boss狂暴]');
   const s = runBot(sim, 720, greedyChoose);
   assert('12:00前必死或赢', (s.phase === 'dead' || s.phase === 'victory') && s.time <= 720,
     `phase=${s.phase} time=${s.time.toFixed(0)}`);
+}
+
+// ---------- 13. 剧情/NPC/随机事件 ----------
+console.log('[事件]');
+{
+  const strong = {
+    unlockedWeapons: ALL_WEAPONS, unlockedPassives: ALL_PASSIVES,
+    debugBuild: {
+      weapons: [
+        { id: 'cannon', level: 5, evolved: true }, { id: 'blades', level: 5, evolved: true },
+        { id: 'chain', level: 5, evolved: true }, { id: 'comets', level: 5, evolved: true },
+      ],
+      passives: [{ id: 'amp', level: 5 }, { id: 'haste', level: 5 }, { id: 'split', level: 2 }, { id: 'crit', level: 5 }],
+    },
+    shop: { hpBonus: 200 }, reviveCount: 2,
+  };
+  // 三幕 + NPC 两次 + 随机 2-3 个 + 预警齐全（一局跑到 Boss 前）
+  const seen = { story: [], choice: [], random: [], warning: 0, resolved: 0 };
+  const sim = createSim(31415, strong);
+  runBot(sim, 470, greedyChoose, (e) => {
+    if (e.type === 'story') seen.story.push(e.id);
+    else if (e.type === 'choice') seen.choice.push(e.id);
+    else if (e.type === 'randomEvent') seen.random.push(e.id);
+    else if (e.type === 'eventWarning') seen.warning++;
+    else if (e.type === 'choiceResolved') seen.resolved++;
+  });
+  assert('三幕故事齐全', seen.story.join(',') === 'prologue,tide,preBoss', `story=${seen.story.join(',')}`);
+  assert('NPC抉择两次(商人+守卫者)', seen.choice.join(',') === 'merchant,wounded' && seen.resolved === 2,
+    `choice=${seen.choice.join(',')}`);
+  assert('随机事件2-3个且有预警', seen.random.length >= 2 && seen.random.length <= 3 && seen.warning >= seen.random.length,
+    `random=${seen.random.join(',')} warning=${seen.warning}`);
+  // 抉择暂停 + applyChoice 效果（商人买碎片：星尘-45、伤害倍率上升）
+  const sim2 = createSim(2718, strong);
+  let guard = 0;
+  while (sim2.state.phase !== 'choice' && sim2.state.time < 260 && guard++ < 20000) {
+    if (sim2.state.phase === 'levelup') { greedyChoose(sim2); continue; }
+    sim2.step(1 / 30, botInput(sim2, sim2.state.time));
+  }
+  const tFrozen = sim2.state.time;
+  for (let i = 0; i < 30; i++) sim2.step(1 / 30, botInput(sim2, sim2.state.time));
+  assert('抉择时模拟暂停', sim2.state.phase === 'choice' && sim2.state.time === tFrozen,
+    `phase=${sim2.state.phase} pending=${sim2.state.pendingEventChoice?.id}`);
+  const dustBefore = sim2.state.stardust;
+  const dmgBefore = sim2.state.player.stats.damageMul;
+  sim2.applyChoice('merchant:buy');
+  assert('商人买碎片效果', sim2.state.phase === 'playing' && sim2.state.stardust === dustBefore - 45
+    && sim2.state.player.stats.damageMul > dmgBefore,
+    `dust ${dustBefore}->${sim2.state.stardust} dmgMul ${dmgBefore.toFixed(3)}->${sim2.state.player.stats.damageMul.toFixed(3)}`);
+  assert('无效applyChoice无副作用', sim2.applyChoice('merchant:buy').length === 0 && sim2.state.phase === 'playing');
+  // UI 超时未选兜底（约30秒 step 后自动选默认项，不软锁）
+  const sim3 = createSim(161, strong);
+  guard = 0;
+  while (sim3.state.phase !== 'choice' && sim3.state.time < 260 && guard++ < 20000) {
+    if (sim3.state.phase === 'levelup') { greedyChoose(sim3); continue; }
+    sim3.step(1 / 30, botInput(sim3, sim3.state.time));
+  }
+  let autoEv = null;
+  for (let i = 0; i < 2000 && sim3.state.phase === 'choice'; i++) {
+    for (const e of sim3.step(1 / 30, { moveX: 0, moveY: 0, dash: false })) {
+      if (e.type === 'choiceResolved') autoEv = e;
+    }
+  }
+  assert('抉择超时兜底自动选', sim3.state.phase === 'playing' && !!autoEv && autoEv.auto === true,
+    `auto=${autoEv?.optionId}`);
+  // events:false 全关（A/B 对照）
+  const sim4 = createSim(31415, { ...strong, events: false });
+  let anyEvent = 0;
+  runBot(sim4, 300, greedyChoose, (e) => {
+    if (['story', 'choice', 'randomEvent', 'eventWarning'].includes(e.type)) anyEvent++;
+  });
+  assert('events:false无事件', anyEvent === 0 && sim4.state.pendingEventChoice === null);
 }
 
 console.log(`\n${pass} passed, ${fail} failed${failures.length ? ' — ' + failures.join('; ') : ''}`);

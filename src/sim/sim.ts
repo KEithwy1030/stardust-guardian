@@ -1,11 +1,16 @@
 // 《星尘守卫》V2 模拟层主体：全部游戏状态和规则。纯 TS，不碰 DOM/Phaser/时钟。
 // 数值 DESIGN-V2.md（config.ts），契约 ARCHITECTURE.md 第 5 节。
 import {
-  ARENA, BIG_EVENTS, BOSS_TIME, CHARACTERS, DIFFICULTIES, ELITE_HP, ENEMIES,
-  ENEMY_CAP, ENEMY_CAP_LATE, EVOLVED, GEM_CAP, INITIAL_PASSIVES, INITIAL_WEAPONS,
-  PASSIVES, PASSIVE_SLOTS, PLAYER, WEAPONS, WEAPON_SLOTS,
-  contactMulAt, eliteHpAt, hpMulAt, lerp, minAliveAt, spawnRateAt, weaponStat, xpNext,
+  ARENA, BIG_EVENTS, BOSS_TIME, CATCHUP, CHARACTERS, DIFFICULTIES, ELITE_HP, ENEMIES,
+  ENEMY_CAP, ENEMY_CAP_LATE, EVOLVED, GEM_CAP, GEM_MAGNET, INITIAL_PASSIVES, INITIAL_WEAPONS,
+  FILLER_EFFECTS, GUARDIAN_SHIELD_AWAKENED_SECONDS, GUARDIAN_SHIELD_SECONDS,
+  PASSIVES, PASSIVE_EFFECTS, PASSIVE_SLOTS, PLAYER, SKIP_STARDUST, SPAWN_RING, WEAPONS, WEAPON_SLOTS,
+  contactMulAt, eliteHpAt, hpMulAt, lerp, minAliveAt, spawnRateAt, weaponDamageAt, weaponStat, xpNext,
 } from './config';
+import {
+  NPCS, NPC_EFFECTS, RANDOM_EVENTS, RANDOM_EFFECTS, STORY, buildEventSchedule,
+  type EventSchedule, type RandomEventId,
+} from './events';
 import { evaluateAchievements, evaluateUnlocks } from './progress';
 import { mulberry32 } from './rng';
 import { SpatialHash } from './spatial';
@@ -77,6 +82,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     enemies, projectiles: [], enemyProjectiles: [], gems, chests: [],
     wells: [], meteors: [], hazards: [],
     pendingChoices: null, choicesContext: null,
+    pendingEventChoice: null, eventPickup: null, doubleXpUntil: 0,
     rerollsLeft: meta.rerolls ?? 1, banishesLeft: meta.banishes ?? 0,
     dashCooldown: 0, dashCooldownMax: characterId === 'cometHunter' ? 1.1 : PLAYER.dashCooldown,
     combo: 0, comboTimer: 0, comboShockwaveNext: 100,
@@ -116,7 +122,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   let barrageWaves = 0;
   let barrageT = 0;
   let collapseUntil = 0;
-  let dashT = 0; let dashDirX = 1; let dashDirY = 0;
+  let dashT = 0; let dashBufferT = 0; let dashDirX = 1; let dashDirY = 0; // dashBufferT=冲刺150ms输入缓冲
   let shieldT = 0;
   let stillT = 0;
   let dyingT = 0;
@@ -134,6 +140,22 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   let stepCount = 0;
   const banished = new Set<string>();
   const choiceQueue: QueueItem[] = [];
+  // ---- 剧情/NPC/随机事件（events.ts 定义；meta.events=false 全关，rng 也不抽，A/B 同种子可比） ----
+  const eventsOn = meta.events !== false;
+  const schedule: EventSchedule | null = eventsOn ? buildEventSchedule(rng) : null;
+  const storyFired = new Set<string>();
+  let merchantDone = false;
+  let woundedDone = false;
+  const randomState = (schedule?.random ?? []).map((r) => ({ ...r, warned: false, fired: false }));
+  let choiceWaitSteps = 0; // phase='choice' 期间 step 调用计数，超时兜底防 UI 未接线软锁
+  let eventDamageMul = 1;  // 商人星核碎片
+  let eventTakenMul = 1;   // 商人护符
+  let companionSpeedMul = 1;  // 救下守卫者
+  let companionMagnetMul = 1;
+  let curseUntil = 0;      // 不救守卫者：下一波更强截止
+  let hunterId = -1;       // 精英猎手 enemyId
+  let meteorShowerUntil = 0;
+  let meteorShowerNextAt = 0;
   let currentQueueItem: QueueItem | null = null;
   const milestoneDefs: [string, () => boolean][] = [
     ['survive60', () => state.time >= 60], ['survive120', () => state.time >= 120],
@@ -149,17 +171,17 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   // 被动倍率缓存（applyOption 时刷新；hurtEnemy 每击调用，不能每次 pow）
   const mulCache = { amp: 1, haste: 1, range: 1, crit: PLAYER.critChance, critDmg: PLAYER.critDamage, magnet: PLAYER.magnet };
   function refreshMulCache(): void {
-    mulCache.amp = Math.pow(1.14, passiveLevel('amp')) * shopDamage;
-    mulCache.haste = Math.pow(0.93, passiveLevel('haste')) * (shop.cooldownMul ?? 1);
-    mulCache.range = Math.pow(1.12, passiveLevel('spread'));
-    mulCache.crit = clamp(PLAYER.critChance + 0.07 * passiveLevel('crit') + (shop.critBonus ?? 0), 0, 1);
-    mulCache.critDmg = PLAYER.critDamage + 0.35 * passiveLevel('crit');
-    let r = PLAYER.magnet * Math.pow(1.30, passiveLevel('field')) * shopMagnet;
+    mulCache.amp = Math.pow(PASSIVE_EFFECTS.ampMul, passiveLevel('amp')) * shopDamage;
+    mulCache.haste = Math.pow(PASSIVE_EFFECTS.hasteMul, passiveLevel('haste')) * (shop.cooldownMul ?? 1);
+    mulCache.range = Math.pow(PASSIVE_EFFECTS.spreadMul, passiveLevel('spread'));
+    mulCache.crit = clamp(PLAYER.critChance + PASSIVE_EFFECTS.critChance * passiveLevel('crit') + (shop.critBonus ?? 0), 0, 1);
+    mulCache.critDmg = PLAYER.critDamage + PASSIVE_EFFECTS.critDamage * passiveLevel('crit');
+    let r = PLAYER.magnet * Math.pow(PASSIVE_EFFECTS.fieldMagnetMul, passiveLevel('field')) * shopMagnet * companionMagnetMul;
     if (characterId === 'gravityPriest') r *= 1.6;
     mulCache.magnet = r;
   }
   function damageMul(): number {
-    let m = mulCache.amp;
+    let m = mulCache.amp * eventDamageMul;
     if (state.player.hp < state.player.maxHp * PLAYER.lowHpThreshold) m *= PLAYER.lowHpDamageMul;
     if (characterId === 'berserker') {
       const missing = 1 - state.player.hp / state.player.maxHp;
@@ -172,11 +194,18 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   function critChance(): number { return mulCache.crit; }
   function critDamageMul(): number { return mulCache.critDmg; }
   function moveSpeed(): number {
-    let s = char.speed * (shop.moveSpeedMul ?? 1);
+    let s = char.speed * (shop.moveSpeedMul ?? 1) * companionSpeedMul;
     if (characterId === 'berserker' && state.player.hp < state.player.maxHp * 0.3) s *= 1.15;
     return s;
   }
-  function magnetRadius(): number { return mulCache.magnet; }
+  function magnetRadius(): number {
+    // 基础磁吸随玩家等级微涨（每级 +1.2%，上限 +35%），后期宝石不越落越远
+    const lvBonus = 1 + Math.min(
+      GEM_MAGNET.levelRadiusCap,
+      Math.max(0, state.player.level - 1) * GEM_MAGNET.levelRadiusPerLevel,
+    );
+    return mulCache.magnet * lvBonus;
+  }
   function weaponCooldown(w: WeaponState): number {
     const def = WEAPONS[w.id];
     let base = weaponStat(def.cooldown, w.level);
@@ -197,7 +226,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       if (w.id === 'comets') return EVOLVED.comets.damage;
       if (w.id === 'gravity') return EVOLVED.gravity.dps;
     }
-    const d = WEAPONS[w.id].damage; return lerp(d[0], d[1], Math.pow((Math.min(5, Math.max(1, w.level)) - 1) / 4, 1.25));
+    return weaponDamageAt(WEAPONS[w.id], w.level);
   }
   function weaponCount(w: WeaponState): number {
     let n: number;
@@ -224,12 +253,46 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   // ---- 刷怪 ----
   function enemyCap(): number { return state.time >= 540 ? ENEMY_CAP_LATE : ENEMY_CAP; }
   function spawnPos(minR: number, maxR: number, angle?: number): Vec {
-    const a = angle ?? rng() * Math.PI * 2;
-    const r = minR + rng() * (maxR - minR);
-    return {
-      x: clamp(state.player.pos.x + Math.cos(a) * r, -ARENA + 30, ARENA - 30),
-      y: clamp(state.player.pos.y + Math.sin(a) * r, -ARENA + 30, ARENA - 30),
-    };
+    // 常规刷怪偏玩家移动前方（治前期空屏/背后空等）：移动中 65% 落在移动方向
+    // ±60° 内，静止时 35% 偏朝向；显式角度（星潮/环形/开局）不偏。
+    // 墙边 clamp 后若离玩家太近（刷脸/屏内冒出）换角度重试，保证实际距离
+    // ≥ minR*0.97，实在无解（墙角）取离玩家最远的候选。
+    const p = state.player.pos;
+    const vel = state.player.vel;
+    const speed = Math.hypot(vel.x, vel.y);
+    const moveAngle = speed > 40 ? Math.atan2(vel.y, vel.x) : state.player.facing;
+    const frontProb = speed > 40 ? 0.65 : 0.35;
+    let best: Vec | null = null;
+    let bestD = -1;
+    for (let i = 0; i < 12; i++) {
+      let a: number;
+      if (angle !== undefined) a = angle + (i === 0 ? 0 : (rng() - 0.5) * 1.2);
+      else if (rng() < frontProb) a = moveAngle + (rng() + rng() - 1) * 1.05;
+      else a = rng() * Math.PI * 2;
+      const r = minR + rng() * (maxR - minR);
+      const cand = {
+        x: clamp(p.x + Math.cos(a) * r, -ARENA + 30, ARENA - 30),
+        y: clamp(p.y + Math.sin(a) * r, -ARENA + 30, ARENA - 30),
+      };
+      const d = Math.hypot(cand.x - p.x, cand.y - p.y);
+      if (d > bestD) { bestD = d; best = cand; }
+      if (d >= minR * 0.97) return cand;
+    }
+    // 墙角兜底：移动前方正对墙时随机候选全被 clamp 贴脸，系统扫 16 个方向
+    // 取第一个够远的（沿墙/朝场内），保证不刷脸。
+    const baseAngle = angle !== undefined ? angle : moveAngle;
+    const rMid = (minR + maxR) / 2;
+    for (let k = 0; k < 16; k++) {
+      const a = baseAngle + (k * Math.PI) / 8;
+      const cand = {
+        x: clamp(p.x + Math.cos(a) * rMid, -ARENA + 30, ARENA - 30),
+        y: clamp(p.y + Math.sin(a) * rMid, -ARENA + 30, ARENA - 30),
+      };
+      const d = Math.hypot(cand.x - p.x, cand.y - p.y);
+      if (d > bestD) { bestD = d; best = cand; }
+      if (d >= minR * 0.97) return cand;
+    }
+    return best!;
   }
   function spawnEnemy(kind: EnemyKind, pos: Vec, elite = false): IEnemy {
     const def = ENEMIES[kind];
@@ -271,7 +334,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     for (const [k, w] of weights) { if ((r -= w) < 0) return k; }
     return 'chaser';
   }
-  function spawnBatch(n: number, minR = 350, maxR = 430, angle?: number, kind?: EnemyKind): void {
+  function spawnBatch(n: number, minR = SPAWN_RING.normal[0], maxR = SPAWN_RING.normal[1], angle?: number, kind?: EnemyKind): void {
     for (let i = 0; i < n; i++) {
       if (enemies.length >= enemyCap()) return;
       spawnEnemy(kind ?? pickKind(), spawnPos(minR, maxR, angle));
@@ -384,6 +447,10 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       const chest = { id: nextId++, pos: { x: e.pos.x, y: e.pos.y } };
       state.chests.push(chest);
       events.push({ type: 'chest', id: chest.id, pos: { ...chest.pos } });
+      if (e.id === hunterId) { // 精英猎手额外赏金（宝箱走上面精英通用路径）
+        hunterId = -1;
+        bonusStardust += RANDOM_EFFECTS.hunterDust;
+      }
     }
     // 恒星心跳回血
     const nova = state.weapons.find((w) => w.id === 'nova' && w.evolved);
@@ -432,7 +499,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       events.push({ type: 'shieldBlock', pos: { ...p.pos } });
       return;
     }
-    const real = dmg * shopTaken;
+    const real = dmg * shopTaken * eventTakenMul;
     p.hp -= real;
     state.runStats.damageTaken += real;
     p.invulnUntil = state.time + PLAYER.invuln;
@@ -559,9 +626,9 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
         state.runStats.evolvedWeapons.push(id);
         events.push({ type: 'evolution', weapon: id });
       }
-    } else if (opt.id === 'heal') heal(32);
-    else if (opt.id === 'stardust') bonusStardust += 12;
-    else if (opt.id === 'xpBoost') gainXp(state.player.xpNext * 0.3);
+    } else if (opt.id === 'heal') heal(FILLER_EFFECTS.heal);
+    else if (opt.id === 'stardust') bonusStardust += FILLER_EFFECTS.stardust;
+    else if (opt.id === 'xpBoost') gainXp(state.player.xpNext * FILLER_EFFECTS.xpFrac);
     events.push({ type: 'choiceMade', option: opt });
   }
 
@@ -588,6 +655,154 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       choiceQueue.unshift({ context: 'chest', rare: true, evolutionWeapon: null });
     }
     if (state.phase === 'playing') openNextChoice(events);
+  }
+
+  // ---- 剧情/NPC/随机事件（定义见 events.ts） ----
+  function openNpcChoice(id: 'merchant' | 'wounded', events: SimEvent[]): void {
+    const def = NPCS[id];
+    state.pendingEventChoice = {
+      id: def.id, title: def.title, text: def.text,
+      options: def.options.map((o) => ({ ...o })),
+    };
+    state.phase = 'choice'; // 与 levelup 同暂停机制：step 不再推进
+    choiceWaitSteps = 0;
+    events.push({
+      type: 'choice', id: def.id, title: def.title, text: def.text,
+      options: state.pendingEventChoice.options,
+    });
+  }
+  function payHp(amount: number): void {
+    // NPC 代价不致死：血量至少留 1，抉择的代价是变弱不是暴毙
+    state.player.hp = Math.max(1, state.player.hp - amount);
+  }
+  function applyChoiceInternal(optionId: string, auto: boolean, events: SimEvent[]): void {
+    const pending = state.pendingEventChoice;
+    if (!pending) return;
+    let text = '';
+    if (optionId === 'merchant:buy') {
+      bonusStardust += NPC_EFFECTS.merchantBuyDust;
+      eventDamageMul *= NPC_EFFECTS.merchantBuyDamageMul;
+      text = '星核碎片融入武器，火力更盛了。';
+    } else if (optionId === 'merchant:blood') {
+      payHp(NPC_EFFECTS.merchantBloodHp);
+      eventTakenMul *= NPC_EFFECTS.merchantBloodTakenMul;
+      text = '护符贴上胸口，潮声似乎远了一点。';
+    } else if (optionId === 'merchant:decline') {
+      text = '商人耸耸肩，消失在星潮里。';
+    } else if (optionId === 'wounded:rescue') {
+      payHp(NPC_EFFECTS.woundedRescueHp);
+      companionSpeedMul = NPC_EFFECTS.woundedSpeedMul;
+      companionMagnetMul = NPC_EFFECTS.woundedMagnetMul;
+      refreshMulCache();
+      text = '他撑着站起来，为你指了一条更亮的路。';
+    } else if (optionId === 'wounded:leave') {
+      bonusStardust += NPC_EFFECTS.woundedLeaveDust;
+      curseUntil = state.time + NPC_EFFECTS.curseSeconds;
+      text = '星尘入手，身后的潮声却更凶了。';
+    } else return; // 未知 id 不动状态
+    state.pendingEventChoice = null;
+    state.phase = 'playing';
+    events.push({ type: 'choiceResolved', id: pending.id, optionId, text, auto });
+    if (choiceQueue.length > 0) openNextChoice(events);
+    syncViews();
+  }
+  function triggerRandomEvent(id: RandomEventId, events: SimEvent[]): void {
+    const def = RANDOM_EVENTS[id];
+    const p = state.player.pos;
+    if (id === 'meteorShower') {
+      meteorShowerUntil = state.time + RANDOM_EFFECTS.meteorSeconds;
+      meteorShowerNextAt = state.time;
+      events.push({ type: 'randomEvent', id, title: def.title, text: def.text, pos: { ...p } });
+    } else if (id === 'fountain') {
+      const pos = spawnPos(260, 340);
+      state.eventPickup = {
+        kind: 'fountain', pos, radius: RANDOM_EFFECTS.fountainRadius,
+        expiresAt: state.time + RANDOM_EFFECTS.fountainSeconds,
+      };
+      events.push({ type: 'randomEvent', id, title: def.title, text: def.text, pos: { ...pos } });
+    } else if (id === 'hunter') {
+      const kind: EnemyKind = rng() < 0.5 ? 'charger' : 'brute';
+      const e = spawnEnemy(kind, spawnPos(SPAWN_RING.elite[0], SPAWN_RING.elite[1]), true);
+      e.hp *= RANDOM_EFFECTS.hunterHpMul;
+      e.maxHp = e.hp;
+      e.speed *= RANDOM_EFFECTS.hunterSpeedMul;
+      e.gemValue = RANDOM_EFFECTS.hunterGem;
+      e.damage += 4;
+      hunterId = e.id;
+      events.push({ type: 'eliteSpawn', enemyId: e.id, pos: { x: e.pos.x, y: e.pos.y }, kind });
+      events.push({ type: 'randomEvent', id, title: def.title, text: def.text, pos: { x: e.pos.x, y: e.pos.y } });
+    } else { // doubleXp
+      state.doubleXpUntil = state.time + RANDOM_EFFECTS.doubleXpSeconds;
+      events.push({ type: 'randomEvent', id, title: def.title, text: def.text, pos: { ...p } });
+    }
+  }
+  function updateEvents(events: SimEvent[]): void {
+    if (!eventsOn || !schedule || state.phase !== 'playing') return;
+    const t = state.time;
+    const bossAlive = enemies.some((e) => e.kind === 'boss' && !e.dead);
+    // 三幕故事（横幅，不暂停；Boss 已刷出则终幕不再补发）
+    for (const s of STORY) {
+      if (!storyFired.has(s.id) && t >= s.at) {
+        storyFired.add(s.id);
+        if (!(s.id === 'preBoss' && bossAlive)) {
+          events.push({ type: 'story', id: s.id, title: s.title, text: s.text });
+        }
+      }
+    }
+    // 随机事件：预警 → 触发（Boss 战中顺延，避开 Boss；顺延超 75 秒放弃）
+    for (const r of randomState) {
+      if (r.fired) continue;
+      if (!r.warned && t >= r.at - RANDOM_EFFECTS.warningLead && !bossAlive) {
+        r.warned = true;
+        const def = RANDOM_EVENTS[r.id];
+        events.push({ type: 'eventWarning', id: r.id, title: def.title, text: def.warning });
+      }
+      if (t >= r.at && !bossAlive) {
+        r.fired = true;
+        triggerRandomEvent(r.id, events);
+      } else if (t >= r.at + 75) r.fired = true;
+    }
+    // 陨星雨持续落点（复用陨星预警圈/爆炸，只伤敌人，击杀照常掉宝石）
+    if (t < meteorShowerUntil && t >= meteorShowerNextAt) {
+      meteorShowerNextAt = t + RANDOM_EFFECTS.meteorInterval;
+      const p = state.player.pos;
+      const a = rng() * Math.PI * 2;
+      const r = Math.sqrt(rng()) * 520;
+      const pos = {
+        x: clamp(p.x + Math.cos(a) * r, -ARENA + 30, ARENA - 30),
+        y: clamp(p.y + Math.sin(a) * r, -ARENA + 30, ARENA - 30),
+      };
+      meteors.push({
+        id: nextId++, pos, radius: RANDOM_EFFECTS.meteorRadius,
+        explodeAt: t + 0.7,
+        damage: RANDOM_EFFECTS.meteorDamageBase + RANDOM_EFFECTS.meteorDamagePerSec * t,
+      });
+      events.push({ type: 'meteorWarning', pos: { ...pos }, radius: RANDOM_EFFECTS.meteorRadius });
+    }
+    // 星尘喷泉拾取/过期
+    const pickup = state.eventPickup;
+    if (pickup) {
+      const p = state.player.pos;
+      if (dist2(pickup.pos.x, pickup.pos.y, p.x, p.y) <= pickup.radius * pickup.radius) {
+        state.eventPickup = null;
+        gainXp(state.player.xpNext * RANDOM_EFFECTS.fountainXpFrac);
+        heal(RANDOM_EFFECTS.fountainHeal);
+        bonusStardust += RANDOM_EFFECTS.fountainDust;
+        events.push({ type: 'eventPickup', kind: 'fountain', pos: { ...pickup.pos } });
+      } else if (t >= pickup.expiresAt) {
+        state.eventPickup = null;
+      }
+    }
+    // NPC 抉择：到点且无积压升级选择、非 Boss 战才弹；拖过 455 秒放弃（不挡 Boss）
+    if (choiceQueue.length === 0 && !bossAlive && t < 455) {
+      if (!merchantDone && t >= schedule.merchantAt) {
+        merchantDone = true;
+        openNpcChoice('merchant', events);
+      } else if (!woundedDone && t >= schedule.woundedAt) {
+        woundedDone = true;
+        openNpcChoice('wounded', events);
+      }
+    }
   }
 
   // ---- 武器开火 ----
@@ -947,13 +1162,21 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
           vx = ux * e.speed * slow; vy = uy * e.speed * slow;
       }
 
+      // 远怪加速追赶：CATCHUP.start 外渐进加速、full 处达上限（离玩家越远
+      // 加成越高），治怪堆屏外/前期空屏；只加速朝玩家方向的移动，
+      // Boss/冲锋冲刺/后退型（spitter/summoner 拉开距离时）不吃。
+      if (e.kind !== 'boss' && d > CATCHUP.start && vx * ux + vy * uy > 0) {
+        const f = Math.min(1, (d - CATCHUP.start) / (CATCHUP.full - CATCHUP.start));
+        const catchMul = 1 + CATCHUP.maxBonus * f;
+        vx *= catchMul; vy *= catchMul;
+      }
       // 击退衰减合成（合成速度封顶自身移速的 2.2 倍，冲锋/Boss 冲刺不封）
       e.kx *= Math.exp(-dt * 7); e.ky *= Math.exp(-dt * 7);
       let tx = vx + e.kx; let ty = vy + e.ky;
       const chargingFast = (e.kind === 'charger' && e.aiPhase === 2) || (e.kind === 'boss' && bossChargeT > 0 && bossChargeT <= 0.7);
       if (!chargingFast) {
         const sp = Math.hypot(tx, ty);
-        const cap = Math.max(e.speed * 2.2, 260);
+        const cap = Math.max(e.speed * (d > CATCHUP.start ? 3.4 : 2.2), 260);
         if (sp > cap) { tx = (tx / sp) * cap; ty = (ty / sp) * cap; }
       }
       e.vel.x = tx; e.vel.y = ty;
@@ -1073,9 +1296,11 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     if (!spawnPaused) {
       // 供给预算制（调优轮）：刷怪速率即击杀速率上限。预算按速率累积，
       // 只补到保底存活量，预算封顶防囤积爆发；旧版补刷限速公式写错导致供给 3 倍。
-      const rate = spawnRateAt(t) * diff.spawnMul * (bossAlive ? 0.55 : 1);
+      const cursed = t < curseUntil; // 不救守卫者的怨念：下一波更强
+      const rate = spawnRateAt(t) * diff.spawnMul * (bossAlive ? 0.55 : 1)
+        * (cursed ? NPC_EFFECTS.curseSpawnMul : 1);
       spawnBudget = Math.min(spawnBudget + rate * dt, rate * 2 + 4);
-      state.minAlive = minAliveAt(t);
+      state.minAlive = minAliveAt(t) + (cursed ? NPC_EFFECTS.curseMinAlive : 0);
       const alive = enemies.length - (bossAlive ? 1 : 0);
       const deficit = state.minAlive - alive;
       if (deficit > 0 && spawnBudget >= 1) {
@@ -1084,12 +1309,12 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       }
     }
 
-    if (!bruteForced && t >= 90) {
+    if (!bruteForced && t >= 115) { // 重锤展示错开 90 秒星潮
       bruteForced = true;
-      spawnEnemy('brute', spawnPos(400, 470));
+      spawnEnemy('brute', spawnPos(SPAWN_RING.ring[0], SPAWN_RING.ring[1]));
     }
 
-    // 精英（Boss 战停刷）：提前 2.5 秒预警，刷在 430–490px 外给走位空间；
+    // 精英（Boss 战停刷）：提前 2.5 秒预警，刷在 SPAWN_RING.elite 外给走位空间；
     // 首只精英（60 秒）只出追击/疾行，不许重锤精英当头一棒。
     if (!bossAlive && eliteWarnedAt !== eliteNextAt && t >= eliteNextAt - 2.5 && t < eliteNextAt) {
       eliteWarnedAt = eliteNextAt;
@@ -1103,7 +1328,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
         : ['chaser', 'skitter', 'brute', 'charger', 'splitter'];
       const kinds = pool.filter((k) => t >= ENEMIES[k].mixStart);
       const kind = kinds[Math.floor(rng() * kinds.length)] ?? 'chaser';
-      const e = spawnEnemy(kind, spawnPos(430, 490), true);
+      const e = spawnEnemy(kind, spawnPos(SPAWN_RING.elite[0], SPAWN_RING.elite[1]), true);
       events.push({ type: 'eliteSpawn', enemyId: e.id, pos: { x: e.pos.x, y: e.pos.y }, kind });
     }
 
@@ -1121,7 +1346,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       if (kind === 'ring') {
         for (let i = 0; i < param && enemies.length < enemyCap(); i++) {
           const a = (i / param) * Math.PI * 2;
-          spawnEnemy(pickKind(), spawnPos(400, 470, a));
+          spawnEnemy(pickKind(), spawnPos(SPAWN_RING.ring[0], SPAWN_RING.ring[1], a));
         }
       } else if (kind === 'vacuumOrTide' && gems.length > 120) {
         for (const g of gems) g.vacuum = true;
@@ -1134,13 +1359,13 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
           const dir = baseDir + (s * Math.PI * 2) / param;
           for (let i = 0; i < perSide && enemies.length < enemyCap(); i++) {
             const spread = (i / perSide - 0.5) * 1.1;
-            spawnEnemy(pickKind(), spawnPos(340, 420, dir + spread));
+            spawnEnemy(pickKind(), spawnPos(SPAWN_RING.tide[0], SPAWN_RING.tide[1], dir + spread));
           }
           for (let i = 0; i < 2 && enemies.length < enemyCap(); i++) {
-            spawnEnemy(t >= 75 ? 'charger' : 'skitter', spawnPos(340, 400, dir + (rng() - 0.5) * 0.6));
+            spawnEnemy(t >= ENEMIES.charger.mixStart ? 'charger' : 'skitter', spawnPos(SPAWN_RING.tide[0], SPAWN_RING.tide[1], dir + (rng() - 0.5) * 0.6));
           }
-          if (t >= 180 && enemies.length < enemyCap()) {
-            spawnEnemy('summoner', spawnPos(380, 430, dir));
+          if (t >= 240 && enemies.length < enemyCap()) { // 召唤者星潮预览错开 debut 270 前一档
+            spawnEnemy('summoner', spawnPos(SPAWN_RING.tide[0], SPAWN_RING.tide[1], dir));
           }
         }
       }
@@ -1153,6 +1378,12 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     }
     if (!bossSpawned && t >= bossNextAt) {
       bossSpawned = true;
+      // 精英猎手未杀则在 Boss 登场时退走，不叠 Boss 战
+      if (hunterId >= 0) {
+        const hi = enemies.findIndex((e) => e.id === hunterId);
+        if (hi >= 0) enemies.splice(hi, 1);
+        hunterId = -1;
+      }
       bossSpawnTime = t;
       bossSkillT = 5;
       const pos = spawnPos(520, 520);
@@ -1275,8 +1506,15 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       if (!g.vacuum && d2 > 1000 * 1000) continue;
       if (g.vacuum || d2 < magnet2) {
         const d = Math.sqrt(d2) || 1;
-        const speed = g.vacuum ? 980 : 560;
-        g.vx = (dx / d) * speed; g.vy = (dy / d) * speed;
+        // 磁吸加速曲线：边缘慢启动、越近越快（GEM_MAGNET.edgeSpeed→nearSpeed），
+        // 速度平滑逼近不瞬移
+        const speed = g.vacuum
+          ? GEM_MAGNET.vacuumSpeed
+          : GEM_MAGNET.edgeSpeed + (GEM_MAGNET.nearSpeed - GEM_MAGNET.edgeSpeed)
+            * Math.pow(1 - Math.min(1, d / magnet), GEM_MAGNET.curve);
+        const k = 1 - Math.exp(-dt * 9);
+        g.vx += ((dx / d) * speed - g.vx) * k;
+        g.vy += ((dy / d) * speed - g.vy) * k;
       } else {
         g.vx *= Math.exp(-dt * 6); g.vy *= Math.exp(-dt * 6);
       }
@@ -1286,7 +1524,8 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
         g.dead = true;
         state.runStats.gemsPicked++;
         const comboBonus = state.combo >= 150 ? 1.2 : state.combo >= 50 ? 1.1 : 1;
-        const xpGain = g.value * comboBonus * (1 + 0.04 * passiveLevel('field')) * (shop.xpMul ?? 1);
+        const xpGain = g.value * comboBonus * (1 + PASSIVE_EFFECTS.fieldXp * passiveLevel('field')) * (shop.xpMul ?? 1)
+          * (state.time < state.doubleXpUntil ? 2 : 1); // 星辉共鸣双倍经验
         gainXp(xpGain);
         events.push({ type: 'gemPickup', pos: { x: g.pos.x, y: g.pos.y }, value: g.value });
         if (characterId === 'gravityPriest') {
@@ -1350,7 +1589,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     d.survival = state.time / 6;
     d.elites = state.runStats.elitesKilled * 6;
     d.boss = bossKills * 80;
-    d.skips = skips * 10;
+    d.skips = skips * SKIP_STARDUST;
     // 保底（QA 复打 P1）：按存活时间下限 0.95 星尘/秒，2 分钟局至少约 114；
     // 首局加成 +60。保底差额计入 bonus 明细，结算面板可见。
     const floorDust = state.time * 0.95;
@@ -1418,7 +1657,14 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   // 排期指针按 debugStartTime 快进
   while (bigEventIdx < BIG_EVENTS.length && BIG_EVENTS[bigEventIdx][0] <= state.time) bigEventIdx++;
   bigWarnedIdx = bigEventIdx - 1;
-  if (state.time >= 90) bruteForced = true;
+  // 事件排期同样按 debugStartTime 快进（已过的不补发）
+  if (schedule) {
+    for (const s of STORY) if (s.at <= state.time) storyFired.add(s.id);
+    if (schedule.merchantAt <= state.time) merchantDone = true;
+    if (schedule.woundedAt <= state.time) woundedDone = true;
+    for (const r of randomState) if (r.at <= state.time) { r.warned = true; r.fired = true; }
+  }
+  if (state.time >= 115) bruteForced = true;
   eliteNextAt = Math.max(60, Math.ceil(state.time / diff.eliteInterval) * diff.eliteInterval);
   if (state.time >= BOSS_TIME) { bossNextAt = state.time + 3; }
   const freeN = (meta.freeChoices ?? 0) + (meta.freeStartUpgrade ? 1 : 0);
@@ -1433,6 +1679,18 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   // ---- 主步进 ----
   function step(dtRaw: number, input: InputState): SimEvent[] {
     const events: SimEvent[] = [];
+    if (state.phase === 'choice') {
+      // NPC 抉择暂停（同 levelup）；UI 约 30 秒不选则兜底选默认项，防未接线软锁
+      if (++choiceWaitSteps > 1800 && state.pendingEventChoice) {
+        const pending = state.pendingEventChoice;
+        let defId = NPCS[pending.id as 'merchant' | 'wounded'].defaultOptionId;
+        if (pending.id === 'wounded' && state.player.hp < state.player.maxHp * 0.35) {
+          defId = 'wounded:leave'; // 残血不硬救
+        }
+        applyChoiceInternal(defId, true, events);
+      }
+      return events;
+    }
     if (state.phase === 'levelup' || state.phase === 'dead' || state.phase === 'victory') return events;
     const dt = clamp(dtRaw, 0, 1 / 30);
     if (dt <= 0) return events;
@@ -1465,7 +1723,10 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     const moving = mag > 0.05;
     stillT = moving ? 0 : stillT + dt;
     state.dashCooldown = Math.max(0, state.dashCooldown - dt);
-    if (input.dash && state.dashCooldown <= 0 && dashT <= 0) {
+    if (input.dash) dashBufferT = 0.15;
+    else dashBufferT = Math.max(0, dashBufferT - dt);
+    if ((input.dash || dashBufferT > 0) && state.dashCooldown <= 0 && dashT <= 0) {
+      dashBufferT = 0;
       dashT = PLAYER.dashTime;
       state.dashCooldown = state.dashCooldownMax;
       if (moving) { dashDirX = mx / Math.max(mag, 0.001) * Math.min(mag, 1); dashDirY = my / Math.max(mag, 0.001) * Math.min(mag, 1); }
@@ -1490,7 +1751,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     // 守卫护盾 / 回复
     if (characterId === 'guardian' && !p.shield) {
       shieldT += dt;
-      if (shieldT >= (meta.guardianAwakened ? 10 : 15)) { p.shield = true; shieldT = 0; }
+      if (shieldT >= (meta.guardianAwakened ? GUARDIAN_SHIELD_AWAKENED_SECONDS : GUARDIAN_SHIELD_SECONDS)) { p.shield = true; shieldT = 0; }
     }
     if ((shop.regen ?? 0) > 0) heal((shop.regen ?? 0) * dt);
     if (p.hp < p.maxHp * 0.1) {
@@ -1524,6 +1785,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     updateEnemies(dt, events, false);
     updateBoss(dt, events);
     updateGems(dt, events);
+    updateEvents(events);
 
     // 里程碑与进度（每秒）
     milestoneT -= dt;
@@ -1619,6 +1881,13 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     const idx = state.pendingChoices.findIndex((o) => o.id === id);
     return idx >= 0 ? chooseOption(idx) : [];
   }
+  function applyChoice(id: string): SimEvent[] {
+    const events: SimEvent[] = [];
+    if (state.phase !== 'choice' || !state.pendingEventChoice) return events;
+    if (!state.pendingEventChoice.options.some((o) => o.id === id)) return events;
+    applyChoiceInternal(id, false, events);
+    return events;
+  }
 
-  return { state, step, chooseOption, reroll, banish, skip, adRevive, chooseUpgrade };
+  return { state, step, chooseOption, reroll, banish, skip, adRevive, chooseUpgrade, applyChoice };
 }

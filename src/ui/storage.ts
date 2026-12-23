@@ -50,6 +50,7 @@ export interface Profile {
   firstDate: string;
   lastDoubleDate: string;
   muted: boolean;
+  lang: 'zh' | 'en' | null; // null=未选过，按 navigator.language
   fxQuality: 'auto' | 'high' | 'low';
 }
 
@@ -94,6 +95,7 @@ function freshProfile(): Profile {
     firstDate: today(),
     lastDoubleDate: '',
     muted: false,
+    lang: null,
     fxQuality: 'auto',
   };
 }

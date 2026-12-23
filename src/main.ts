@@ -23,6 +23,11 @@ import {
   type ChoiceView,
 } from './ui/contract';
 import { Hud } from './ui/hud';
+import {
+  achievementName, characterName, choiceResolvedText, detectLang, difficultyName,
+  getLang, quote, randomEventText, setLang, storyText, t, unlockCond, unlockReward,
+  weaponEvoName, weaponName,
+} from './ui/i18n';
 import { Input } from './ui/input';
 import { Panels, type SettlementData } from './ui/panels';
 import {
@@ -43,6 +48,13 @@ const fixedSeed =
   seedParam !== null && Number.isFinite(Number(seedParam)) ? Number(seedParam) : null;
 
 const profile = loadProfile();
+// 语言优先级：URL ?lang=zh|en（CrazyGames 英文默认、抖音中文版、老k试玩中文靠它指定）> 存档选择 > 浏览器语言
+const langParam = params.get('lang');
+if (langParam === 'zh' || langParam === 'en') {
+  profile.lang = langParam;
+  saveProfile(profile);
+}
+setLang(detectLang(profile.lang));
 const audio = new AudioEngine();
 audio.muted = profile.muted;
 const hud = new Hud();
@@ -166,6 +178,26 @@ const panels = new Panels({
     toTitle();
   },
   onResume: () => togglePause(false),
+  onChoiceOption: (optionId) => {
+    const sim = session.sim;
+    if (!sim || sim.state.phase !== 'choice') return;
+    audio.confirm();
+    telemetry.track('npc_choice', { option: optionId, time: Math.round(sim.state.time) });
+    dispatchEvents(sim.applyChoice(optionId));
+    panels.hideChoice();
+    afterChoice();
+  },
+  onToggleLang: () => {
+    const next = getLang() === 'zh' ? 'en' : 'zh';
+    setLang(next);
+    profile.lang = next;
+    saveProfile(profile);
+    audio.click();
+    panels.applyStaticText();
+    hud.setBest(profile.records[profile.difficultyId] ?? profile.best);
+    if (session.sim) hud.update(session.sim.state);
+    telemetry.track('lang_switch', { lang: next });
+  },
 });
 
 const input = new Input({
@@ -190,7 +222,18 @@ const input = new Input({
   },
   onChoose: (index) => {
     const sim = session.sim;
-    if (!sim || readStateEx(sim.state).phase !== 'levelup') return;
+    if (!sim) return;
+    if (sim.state.phase === 'choice') {
+      const opt = sim.state.pendingEventChoice?.options[index];
+      if (opt) {
+        audio.confirm();
+        dispatchEvents(sim.applyChoice(opt.id));
+        panels.hideChoice();
+        afterChoice();
+      }
+      return;
+    }
+    if (readStateEx(sim.state).phase !== 'levelup') return;
     const choice = readStateEx(sim.state).choices?.[index];
     if (choice) choose(choice);
   },
@@ -202,11 +245,12 @@ const input = new Input({
 function refreshInputGate(): void {
   const sim = session.sim;
   const active = !!sim && readStateEx(sim.state).phase === 'playing' && !session.paused;
-  input.joystickEnabled = active;
-  if (!active) input.endJoystick();
+  // 禁用时保留仍按住的 pointer，选完卡/抉择自动恢复摇杆（手机失效修复）
+  input.setJoystickEnabled(active);
 }
 
 function startRun(): void {
+  input.clearDash(); // 防死亡屏空格重开误冲
   creditRun(false, false); // 上一局未结算先入账，绝不丢钱
   credited = freshCredited();
   session.runId++;
@@ -227,6 +271,7 @@ function startRun(): void {
   window.clearTimeout(levelupShowTimer);
   panels.hideStart();
   panels.hideLevelUp();
+  panels.hideChoice();
   panels.hideDeath();
   panels.hidePause();
   panels.hideReviveOffer();
@@ -282,8 +327,7 @@ function refreshChoicePanel(context: string): void {
     panels.hideLevelUp();
     return;
   }
-  const head =
-    context === 'chest' ? '🎁 宝箱奖励' : context === 'free' ? '✦ 开局选择 ✦' : '✦ 升级 ✦';
+  const head = t(context === 'chest' ? 'chestReward' : context === 'free' ? 'openingPick' : 'levelUp');
   panels.showLevelUp(ex.choices, ex.rerollsLeft, ex.banishesLeft, head);
   refreshInputGate();
 }
@@ -356,25 +400,60 @@ function dispatchEvents(events: SimEvent[]): void {
         refreshInputGate();
         break;
       }
+      case 'story': {
+        const raw = ex.raw as { id?: string; title?: string; text?: string };
+        const loc = storyText(String(raw.id ?? ''), String(raw.title ?? ''), String(raw.text ?? ''));
+        hud.showStory(loc.title, loc.text, 'story');
+        telemetry.track('story', { id: raw.id ?? '' });
+        break;
+      }
+      case 'eventWarning': {
+        const raw = ex.raw as { id?: string; title?: string; text?: string };
+        const loc = randomEventText(String(raw.id ?? ''), String(raw.title ?? ''), String(raw.text ?? ''), true);
+        hud.showStory(loc.title, loc.text, 'warning');
+        break;
+      }
+      case 'randomEvent': {
+        const raw = ex.raw as { id?: string; title?: string; text?: string };
+        const loc = randomEventText(String(raw.id ?? ''), String(raw.title ?? ''), String(raw.text ?? ''), false);
+        hud.showStory(loc.title, loc.text, 'event');
+        telemetry.track('random_event', { id: raw.id ?? '', time: sim ? Math.round(sim.state.time) : 0 });
+        break;
+      }
+      case 'choice': {
+        if (sim?.state.pendingEventChoice) panels.showChoice(sim.state.pendingEventChoice);
+        refreshInputGate();
+        break;
+      }
+      case 'choiceResolved': {
+        const raw = ex.raw as { optionId?: string; text?: string; auto?: boolean };
+        panels.hideChoice();
+        hud.showToast(choiceResolvedText(String(raw.optionId ?? ''), String(raw.text ?? '')));
+        refreshInputGate();
+        break;
+      }
+      case 'eventPickup':
+        hud.showToast(t('fountainPicked'));
+        break;
       case 'evolution': {
         const def = weaponById(ex.label);
-        hud.showBigText(def?.evoName ?? '进化！', 'evolution');
-        hud.showBanner('★ 武器进化 ★', 'elite');
+        hud.showBigText(weaponEvoName(ex.label, def?.evoName ?? t('evoFallback')), 'evolution');
+        hud.showBanner(t('evoBanner'), 'elite');
         break;
       }
       case 'tideWarning':
-        hud.showBanner('⚠ 星潮压境！', 'tide');
+        hud.showBanner(t('tideWarning'), 'tide');
         break;
       case 'ringWarning':
-        hud.showBanner('⚠ 怪潮环形包围！', 'tide');
+        hud.showBanner(t('ringWarning'), 'tide');
         break;
       case 'eliteWarning':
-        hud.showBanner('⚠ 精英即将降临 ⚠', 'elite');
+        hud.showBanner(t('eliteWarning'), 'elite');
         break;
       case 'eliteSpawn': {
         eliteSpawnAt.set(Number((ex.raw as { enemyId?: number }).enemyId ?? -1),
           sim ? readStateEx(sim.state).time : 0);
-        hud.showBanner('★ 精英降临 ★', 'elite');
+        hud.showBanner(t('eliteSpawn'), 'elite');
         break;
       }
       case 'eliteKill': {
@@ -383,55 +462,55 @@ function dispatchEvents(events: SimEvent[]): void {
           kind: ex.kind,
           killTime: Number((ex.raw as { killTime?: number }).killTime ?? 0),
         });
-        hud.showToast('🎁 精英击杀，宝箱掉落！');
+        hud.showToast(t('eliteKillChest'));
         break;
       }
       case 'vacuumStart':
-        hud.showBanner('✦ 宝石真空 ✦', 'revive');
+        hud.showBanner(t('vacuum'), 'revive');
         break;
       case 'comboMilestone':
-        hud.showBigText(`${ex.amount} 连杀！`);
+        hud.showBigText(`${ex.amount} ${t('comboKill')}`);
         break;
       case 'comboShockwave':
-        hud.showBigText(`${ex.amount} 连杀冲击波！`);
+        hud.showBigText(`${ex.amount} ${t('comboWave')}`);
         break;
       case 'bossWarning':
-        hud.showBanner('☠ 星蚀巨像正在降临 ☠', 'boss');
+        hud.showBanner(t('bossWarning'), 'boss');
         break;
       case 'bossSpawn': {
         bossReachedAt = sim ? readStateEx(sim.state).time : 480;
         telemetry.track('boss_reach', { time: bossReachedAt });
-        hud.showBigText('星蚀巨像', 'boss');
+        audio.setBossMode(true); // playEvents 的 bossSpawn 同步触发，显式接线兜底
+        hud.showBigText(t('bossName'), 'boss');
         break;
       }
       case 'bossPhase':
         hud.showBanner(
-          Number((ex.raw as { phase?: number }).phase ?? 2) >= 3
-            ? '☠ 星蚀巨像狂暴！'
-            : '☠ 星蚀巨像引力坍缩！',
+          t(Number((ex.raw as { phase?: number }).phase ?? 2) >= 3 ? 'bossEnrage' : 'bossCollapse'),
           'boss',
         );
         break;
       case 'bossKill':
+        audio.setBossMode(false);
         telemetry.track('boss_kill', {
           killTime: Number((ex.raw as { killTime?: number }).killTime ?? 0),
           hpLeft: sim?.state.player.hp ?? 0,
         });
         break;
       case 'achievement': {
-        const title = String((ex.raw as { title?: string }).title ?? '');
-        const reward = Number((ex.raw as { reward?: number }).reward ?? 0);
-        hud.showAchievement(title, reward);
+        const raw = ex.raw as { achievementId?: string; title?: string; reward?: number };
+        const title = achievementName(String(raw.achievementId ?? ''), String(raw.title ?? ''));
+        hud.showAchievement(title, Number(raw.reward ?? 0));
         break;
       }
       case 'unlockProgress': {
         const id = Number((ex.raw as { unlockId?: number }).unlockId ?? 0);
         const def = UNLOCKS.find((u) => u.id === id);
-        if (def) hud.showToast(`🔓 解锁「${def.reward}」`);
+        if (def) hud.showToast(`${t('unlockToast')} ${quote(unlockReward(def.id, def.reward))}`);
         break;
       }
       case 'revive':
-        hud.showBanner('✦ 星尘复活！', 'revive');
+        hud.showBanner(t('reviveBanner'), 'revive');
         break;
       case 'adReviveOffer': {
         creditRun(false, true); // 死亡即入账，弹窗只决定复不复活
@@ -449,6 +528,7 @@ function dispatchEvents(events: SimEvent[]): void {
         break;
       }
       case 'death': {
+        audio.setBossMode(false); // death sting 由 playEvents 触发
         creditRun(false, true);
         // adReviveOffer 可能同批或随后到达；给它 1.2 秒窗口再结算
         const runId = session.runId;
@@ -460,6 +540,7 @@ function dispatchEvents(events: SimEvent[]): void {
         break;
       }
       case 'victory': {
+        audio.setBossMode(false); // victory sting 由 playEvents 触发
         creditRun(true, true);
         const runId = session.runId;
         window.setTimeout(() => {
@@ -480,7 +561,7 @@ function dispatchEvents(events: SimEvent[]): void {
     sim.state.time > best.time
   ) {
     recordBrokenThisRun = true;
-    hud.showBanner('★ 已超越最佳纪录！', 'record');
+    hud.showBanner(t('recordBanner'), 'record');
     audio.record();
   }
 }
@@ -506,7 +587,7 @@ async function reviveWithAd(): Promise<void> {
   reviveOfferPending = false;
   settledThisRun = false;
   dispatchEvents(sim.adRevive());
-  hud.showBanner('✦ 复活！清屏冲击波 ✦', 'revive');
+  hud.showBanner(t('reviveWave'), 'revive');
   refreshInputGate();
 }
 
@@ -586,6 +667,50 @@ function creditRun(victory: boolean, final: boolean): void {
   saveProfile(profile);
 }
 
+/** 差多少解锁下一件：可量化条件给差额，其余给条件原文。 */
+function nextUnlockGapText(ex: ReturnType<typeof readStateEx>): string {
+  const next = UNLOCKS.find((u) => !profile.unlocks.includes(u.id));
+  if (!next) return t('allUnlocked');
+  const zh = getLang() === 'zh';
+  const c = profile.counters;
+  const bestTime = Math.max(profile.best?.time ?? 0, ex.time);
+  const gap = (need: number, have: number, unitZh: string, unitEn: string): string | null =>
+    have >= need ? null : zh ? `还差 ${need - have} ${unitZh}` : `${need - have} ${unitEn} to go`;
+  const timeGap = (needSec: number): string | null =>
+    bestTime >= needSec ? null
+      : zh ? `还差存活 ${Math.ceil(needSec - bestTime)} 秒（单局）`
+        : `Survive ${Math.ceil(needSec - bestTime)}s longer in one run`;
+  let g: string | null = null;
+  switch (next.id) {
+    case 1: g = gap(150, c.totalKills, '累计击杀', 'total kills'); break;
+    case 2: g = gap(8, Math.max(profile.best?.level ?? 0, ex.level), '单局等级', 'levels in one run'); break;
+    case 3: g = gap(1, c.totalChests, '宝箱', 'chests'); break;
+    case 4: g = timeGap(120); break;
+    case 5: g = gap(600, c.totalGems, '累计宝石', 'total gems'); break;
+    case 6: g = gap(80, ex.runStats.maxCombo, '连杀（单局）', 'combo in one run'); break;
+    case 7: g = gap(3, c.totalElites, '累计精英', 'total elites'); break;
+    case 8: g = timeGap(180); break;
+    case 9: g = gap(900, ex.kills, '击杀（单局）', 'kills in one run'); break;
+    case 10: g = gap(1, c.totalEvolutions, '次进化', 'evolutions'); break;
+    case 11: g = gap(5, c.totalChests, '累计宝箱', 'total chests'); break;
+    case 12: g = gap(18, Math.max(profile.best?.level ?? 0, ex.level), '单局等级', 'levels in one run'); break;
+    case 13: g = gap(10, c.totalElites, '累计精英', 'total elites'); break;
+    case 14: g = timeGap(300); break;
+    case 16: g = gap(8000, c.totalKills, '累计击杀', 'total kills'); break;
+    case 17: g = gap(1500, ex.runStats.gemsPicked, '宝石（单局）', 'gems in one run'); break;
+    case 19: g = gap(300, ex.runStats.maxCombo, '连杀（单局）', 'combo in one run'); break;
+    case 20: g = gap(6, c.totalEvolutions, '累计进化', 'total evolutions'); break;
+    case 22: g = gap(3, c.totalWins, '累计通关', 'total clears'); break;
+    case 23: g = gap(4000, ex.kills, '击杀（单局）', 'kills in one run'); break;
+    case 24: g = gap(200, c.lowHpKills, '残血击杀', 'low-HP kills'); break;
+    case 26: g = gap(25, c.totalChests, '累计宝箱', 'total chests'); break;
+    case 29: g = gap(50000, c.totalKills, '累计击杀', 'total kills'); break;
+    default: g = null;
+  }
+  const head = `${t('nextUnlock')} #${next.id} ${quote(unlockReward(next.id, next.reward))}`;
+  return g ? `${head} — ${g}` : `${head} — ${unlockCond(next.id, next.condition)}`;
+}
+
 function settleRun(victory: boolean): void {
   const sim = session.sim;
   if (!sim || settledThisRun) return;
@@ -625,12 +750,14 @@ function settleRun(victory: boolean): void {
     balance: profile.stardust,
     newUnlocks: ex.newUnlocks.map((id) => ({
       id,
-      reward: UNLOCKS.find((u) => u.id === id)?.reward ?? `#${id}`,
+      reward: unlockReward(id, UNLOCKS.find((u) => u.id === id)?.reward ?? `#${id}`),
     })),
     newAchievements: ex.newAchievements
       .map((id) => ACHIEVEMENTS.find((a) => a.id === id))
       .filter((a): a is NonNullable<typeof a> => !!a)
-      .map((a) => ({ name: a.name, reward: a.reward })),
+      .map((a) => ({ name: achievementName(a.id, a.name), reward: a.reward })),
+    deathCause: ex.runStats.deathCause,
+    nextUnlockText: nextUnlockGapText(ex),
     isRecord,
     prevBest,
     doubleAvailable: earned > 0 && !doubledByFirst,
@@ -666,7 +793,7 @@ async function doubleStardust(): Promise<void> {
   };
   panels.showSettlement(lastSettlement);
   audio.buy();
-  hud.showToast(`✦ 星尘翻倍 +${extra}`);
+  hud.showToast(`${t('doubleToast')} +${extra}`);
 }
 
 function shareResult(): void {
@@ -682,12 +809,12 @@ function shareResult(): void {
     timeText: formatTime(data?.time ?? ex?.time ?? 0),
     kills: data?.kills ?? ex?.kills ?? 0,
     level: data?.level ?? ex?.level ?? 1,
-    buildText: buildText || '星尘炮',
-    difficultyName: difficultyById(profile.difficultyId).name,
-    characterName: characterById(profile.characterId).name,
+    buildText: buildText || weaponName('cannon'),
+    difficultyName: difficultyName(profile.difficultyId),
+    characterName: characterName(profile.characterId),
   });
   void navigator.clipboard?.writeText(text).catch(() => undefined);
-  hud.showToast('战绩图已下载，文案已复制');
+  hud.showToast(t('shareToast'));
 }
 
 session = {
@@ -726,8 +853,24 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) togglePause(true);
 });
 
+panels.applyStaticText();
 panels.showStart(profile);
 hud.setBest(profile.records[profile.difficultyId] ?? profile.best);
+
+// 音频强度喂入：每秒按屏上敌数（玩家 620px 内）+ 波次时间算 0..1
+window.setInterval(() => {
+  const sim = session.sim;
+  if (!sim || session.paused || sim.state.phase !== 'playing') return;
+  const p = sim.state.player.pos;
+  let onScreen = 0;
+  for (const e of sim.state.enemies) {
+    const dx = e.pos.x - p.x; const dy = e.pos.y - p.y;
+    if (dx * dx + dy * dy <= 620 * 620) onScreen++;
+  }
+  const intensity = Math.max(0.08, Math.min(1,
+    0.14 + onScreen / 95 + (sim.state.time / 480) * 0.34 + (sim.state.boss ? 0.3 : 0)));
+  audio.setIntensity(intensity);
+}, 1000);
 
 const game = new Phaser.Game({
   type: params.get('renderer') === 'canvas' ? Phaser.CANVAS : Phaser.AUTO,

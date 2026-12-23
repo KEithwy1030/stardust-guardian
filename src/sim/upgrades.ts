@@ -1,5 +1,8 @@
 // 三选一生成（DESIGN-V2 §2.1）：保底、权重、稀有度、进化角标、填充项。
-import { PASSIVES, PASSIVE_SLOTS, WEAPONS, WEAPON_SLOTS } from './config';
+import {
+  FILLER_EFFECTS, PASSIVES, PASSIVE_SLOTS, WEAPONS, WEAPON_SLOTS,
+  weaponDamageAt, weaponStat,
+} from './config';
 import type { ChoiceOption, PassiveId, PassiveState, WeaponId, WeaponState } from './types';
 
 export interface ChoiceContext {
@@ -18,23 +21,50 @@ export interface ChoiceContext {
 
 interface Candidate { option: ChoiceOption; weight: number; }
 
+/** 升级卡数值差（sim 实际结算口径，供 UI 直接显示；新武器 from=0）。
+ *  伤害走 weaponDamageAt 曲线（非线性），冷却/数量/范围走 weaponStat。 */
+export interface WeaponOptionStats {
+  damageFrom: number; damageTo: number; damageDelta: number;
+  cooldownFrom: number; cooldownTo: number; cooldownDelta: number;
+  countFrom: number; countTo: number;
+  rangeFrom: number; rangeTo: number;
+}
+
 function weaponOption(ctx: ChoiceContext, id: WeaponId, owned: WeaponState | undefined): Candidate {
   const def = WEAPONS[id];
   const level = owned ? owned.level : 0;
+  const next = level + 1;
   const passiveOwned = def.evoPassive
     ? ctx.passives.some((p) => p.id === def.evoPassive)
     : false;
   const evoHint = !!def.evoPassive && passiveOwned && level + 1 >= 5;
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const stats: WeaponOptionStats = {
+    damageFrom: owned ? r2(weaponDamageAt(def, level)) : 0,
+    damageTo: r2(weaponDamageAt(def, next)),
+    damageDelta: 0,
+    cooldownFrom: owned ? r2(weaponStat(def.cooldown, level)) : 0,
+    cooldownTo: r2(weaponStat(def.cooldown, next)),
+    cooldownDelta: 0,
+    countFrom: owned ? Math.round(weaponStat(def.count, level)) : 0,
+    countTo: Math.round(weaponStat(def.count, next)),
+    rangeFrom: owned ? Math.round(weaponStat(def.range, level)) : 0,
+    rangeTo: Math.round(weaponStat(def.range, next)),
+  };
+  stats.damageDelta = r2(stats.damageTo - stats.damageFrom);
+  stats.cooldownDelta = owned ? r2(stats.cooldownTo - stats.cooldownFrom) : 0;
+  const option = {
+    kind: 'weapon', id,
+    title: def.title,
+    desc: owned ? `${def.title} Lv.${level} → Lv.${level + 1}：${def.desc}` : def.desc,
+    level, nextLevel: level + 1, isNew: !owned,
+    rarity: owned ? 'common' : 'rare',
+    evoHint,
+    ...stats,
+  } as ChoiceOption & WeaponOptionStats;
   return {
     weight: 100 * (ctx.presetWeaponIds.includes(id) ? 1.3 : 1),
-    option: {
-      kind: 'weapon', id,
-      title: def.title,
-      desc: owned ? `${def.title} Lv.${level} → Lv.${level + 1}：${def.desc}` : def.desc,
-      level, nextLevel: level + 1, isNew: !owned,
-      rarity: owned ? 'common' : 'rare',
-      evoHint,
-    },
+    option,
   };
 }
 
@@ -60,9 +90,9 @@ function passiveOption(ctx: ChoiceContext, id: PassiveId, owned: PassiveState | 
 }
 
 const FILLERS: ChoiceOption[] = [
-  { kind: 'filler', id: 'heal', title: '星尘补给', desc: '回复 32 血', level: 0, nextLevel: 0, isNew: false, rarity: 'common', evoHint: false },
-  { kind: 'filler', id: 'stardust', title: '星尘袋', desc: '+12 星尘', level: 0, nextLevel: 0, isNew: false, rarity: 'common', evoHint: false },
-  { kind: 'filler', id: 'xpBoost', title: '顿悟', desc: '经验 +30% 本级', level: 0, nextLevel: 0, isNew: false, rarity: 'common', evoHint: false },
+  { kind: 'filler', id: 'heal', title: '星尘补给', desc: `回复 ${FILLER_EFFECTS.heal} 血`, level: 0, nextLevel: 0, isNew: false, rarity: 'common', evoHint: false },
+  { kind: 'filler', id: 'stardust', title: '星尘袋', desc: `+${FILLER_EFFECTS.stardust} 星尘`, level: 0, nextLevel: 0, isNew: false, rarity: 'common', evoHint: false },
+  { kind: 'filler', id: 'xpBoost', title: '顿悟', desc: `经验 +${Math.round(FILLER_EFFECTS.xpFrac * 100)}% 本级`, level: 0, nextLevel: 0, isNew: false, rarity: 'common', evoHint: false },
 ];
 
 export function buildChoices(ctx: ChoiceContext): ChoiceOption[] {

@@ -2,7 +2,8 @@
 // 画面层只读 state、只收事件、只发输入；不许写模拟状态。
 
 export type Vec = { x: number; y: number };
-export type Phase = 'playing' | 'levelup' | 'dying' | 'dead' | 'victory';
+// 'choice' = NPC 抉择暂停（与 levelup 同机制：step 不推进，等 applyChoice）
+export type Phase = 'playing' | 'levelup' | 'choice' | 'dying' | 'dead' | 'victory';
 
 export type EnemyKind =
   | 'chaser' | 'skitter' | 'brute' | 'charger' | 'splitter'
@@ -66,6 +67,7 @@ export interface MetaOptions {
   guardianAwakened?: boolean;         // 解锁 #27：护盾间隔 12s
   endless?: boolean;                  // 解锁 #29：无尽模式，Boss 后不结算
   firstRun?: boolean;                 // 首局：星尘 +60 加成
+  events?: boolean;                   // 剧情/NPC/随机事件，默认开；关掉做 A/B 平衡对照
   // V1 兼容（旧画面层仍可能传；与 shop 同时给时相乘/相加）
   damageMul?: number; hpBonus?: number; magnetMul?: number;
   startXp?: number; revive?: boolean; damageTakenMul?: number;
@@ -96,6 +98,11 @@ export interface ChoiceOption {
   isNew: boolean;
   rarity: Rarity;
   evoHint: boolean;     // 能凑进化配方（进化线索角标）
+  // 武器选项真实数值差（upgrades.weaponOption 按 sim 实际曲线填；被动/填充/进化缺省）
+  damageFrom?: number; damageTo?: number; damageDelta?: number;
+  cooldownFrom?: number; cooldownTo?: number; cooldownDelta?: number;
+  countFrom?: number; countTo?: number;
+  rangeFrom?: number; rangeTo?: number;
 }
 
 // V1 兼容别名
@@ -185,6 +192,19 @@ export interface RunStats {
   shockwaveKills: number;   // 冲击波击杀（不计入连杀，防自喂循环）
 }
 
+// NPC 抉择（events.ts 定义文案；state.pendingEventChoice 是 UI 渲染的唯一真相源）
+export interface EventChoiceOption { id: string; label: string; desc: string; }
+export interface PendingEventChoice {
+  id: string;           // NPC id：'merchant' | 'wounded'
+  title: string;
+  text: string;
+  options: EventChoiceOption[];
+}
+// 限时拾取点（星尘喷泉）：UI 按 pos/radius 画光柱，expiresAt 为 sim 秒
+export interface EventPickupState {
+  kind: 'fountain'; pos: Vec; radius: number; expiresAt: number;
+}
+
 export interface GameState {
   phase: Phase;
   time: number;
@@ -200,6 +220,9 @@ export interface GameState {
   hazards: HazardState[];
   pendingChoices: ChoiceOption[] | null;
   choicesContext: 'levelup' | 'chest' | 'free' | null;
+  pendingEventChoice: PendingEventChoice | null; // phase='choice' 时非空
+  eventPickup: EventPickupState | null;          // 星尘喷泉拾取点
+  doubleXpUntil: number;                         // 双倍经验截止 sim 秒（0=无，HUD 画倒计时）
   rerollsLeft: number;
   banishesLeft: number;
   dashCooldown: number;
@@ -260,7 +283,16 @@ export type SimEvent =
   | { type: 'revive'; pos: Vec }
   | { type: 'adReviveOffer' } // 商店复活耗尽后的死亡：画面层弹激励视频复活
   | { type: 'unlockProgress'; unlockId: number }
-  | { type: 'achievement'; achievementId: string; title: string; reward: number };
+  | { type: 'achievement'; achievementId: string; title: string; reward: number }
+  // 剧情/NPC/随机事件（events.ts）：story/eventWarning/randomEvent 顶部横幅展示几秒；
+  // choice 弹抉择面板（同时 phase='choice' 暂停，state.pendingEventChoice 同内容）；
+  // choiceResolved.text 为结果 toast 文案，auto=true 表示 UI 超时未选、sim 兜底选了默认项。
+  | { type: 'story'; id: string; title: string; text: string }
+  | { type: 'choice'; id: string; title: string; text: string; options: EventChoiceOption[] }
+  | { type: 'choiceResolved'; id: string; optionId: string; text: string; auto: boolean }
+  | { type: 'eventWarning'; id: string; title: string; text: string }
+  | { type: 'randomEvent'; id: string; title: string; text: string; pos?: Vec }
+  | { type: 'eventPickup'; kind: 'fountain'; pos: Vec };
 
 export interface Sim {
   readonly state: GameState;
@@ -271,5 +303,7 @@ export interface Sim {
   skip(): SimEvent[];
   /** 广告复活（画面层看完广告后调）：回 60% 血 + 清屏冲击波。仅 dying 阶段有效。 */
   adRevive(): SimEvent[];
+  /** NPC 抉择：phase='choice' 时传 options[].id，应用代价/收益并恢复 playing。 */
+  applyChoice(id: string): SimEvent[];
   chooseUpgrade(id: string): SimEvent[]; // V1 兼容别名
 }

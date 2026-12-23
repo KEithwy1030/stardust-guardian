@@ -16,6 +16,23 @@ export const PLAYER = {
   lowHpThreshold: 0.3, lowHpDamageMul: 1.3,
 };
 
+// 刷怪环（px，距玩家）：常规环推到画面边缘外侧，不在屏内冒出；
+// 前期不空屏靠移动前方偏向 + 远怪追赶加速把怪送进战斗，不靠贴脸刷。
+export const SPAWN_RING = {
+  normal: [430, 520] as [number, number],
+  elite: [500, 570] as [number, number],
+  tide: [430, 500] as [number, number],
+  ring: [470, 540] as [number, number],
+};
+// 远怪加速追赶：start 外渐进加速，full 处达 maxBonus（离玩家越远加成越高）。
+export const CATCHUP = { start: 460, full: 960, maxBonus: 0.85 };
+// 宝石磁吸：边缘 edgeSpeed → 贴身 nearSpeed，越近越快（curve 越大对比越强）；
+// 磁吸半径随玩家等级微涨（每级 +1.2%，上限 +35%）。
+export const GEM_MAGNET = {
+  edgeSpeed: 300, nearSpeed: 1300, curve: 1.7, vacuumSpeed: 1150,
+  levelRadiusPerLevel: 0.012, levelRadiusCap: 0.35,
+};
+
 export function xpNext(level: number): number {
   const n = level - 1;
   return Math.floor(8 + 5 * n + 0.85 * n * n);
@@ -47,18 +64,20 @@ export function spawnRateAt(t: number): number {
   return a[a.length - 1][1];
 }
 
-// 敌人血量时间倍率（§3.3）
+// 敌人血量时间倍率（§3.3）。3 分钟后斜率 0.42→0.48：前期错峰/磁吸/前方刷怪
+// 把认真机器人胜率抬过 65% 上限，压力补在中后期、不回填 60–90 秒墙。
 export function hpMulAt(tSec: number): number {
   const t = tSec / 60;
   if (t <= 3) return 1 + 0.55 * t;
-  if (t <= 8) return 2.65 + 0.42 * (t - 3);
-  return 4.75 * Math.pow(1.45, t - 8);
+  if (t <= 8) return 2.65 + 0.48 * (t - 3);
+  return 5.05 * Math.pow(1.45, t - 8);
 }
 // 接触伤害随时间上涨（调优轮）：8:00 时 ×1.4，之后每 30 秒再 +8% 乘算
 export function contactMulAt(tSec: number): number {
   // 开局接触伤害缓坡：0 秒 ×0.55 → 90 秒 ×1.0 平滑爬升，不许平坦后陡崖
   const ramp = tSec < 150 ? 0.55 + 0.45 * (tSec / 150) : 1;
-  let m = ramp * (1 + 0.03 * Math.min(tSec / 60, 8));
+  // 中后期斜率 0.03→0.09/min：补前期错峰让出的压力（认真机器人胜率回 40–65%）
+  let m = ramp * (1 + 0.09 * Math.min(tSec / 60, 8));
   if (tSec > BOSS_TIME) m *= Math.pow(1.08, Math.floor((tSec - BOSS_TIME) / 30));
   return m;
 }
@@ -71,12 +90,14 @@ export interface EnemyDef {
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   chaser:   { hp: 13,  speed: 178, speedLate: 200, damage: 14, radius: 14, gem: 1, knockResist: 0,    mixStart: 0,   mixCap: 1 },
   skitter:  { hp: 10,  speed: 232, damage: 11, radius: 11, gem: 1, knockResist: 0,    mixStart: 30,  mixCap: 0.16 },
-  brute:    { hp: 420, speed: 96,  damage: 28, radius: 30, gem: 4, knockResist: 0.85, mixStart: 75,  mixCap: 0.09 },
-  charger:  { hp: 55,  speed: 104, damage: 17, radius: 15, gem: 2, knockResist: 0,    mixStart: 75,  mixCap: 0.13 },
-  splitter: { hp: 70,  speed: 92,  damage: 15, radius: 18, gem: 3, knockResist: 0,    mixStart: 135, mixCap: 0.09 },
-  spitter:  { hp: 62,  speed: 110, damage: 13, radius: 15, gem: 3, knockResist: 0,    mixStart: 135, mixCap: 0.09 },
-  aegis:    { hp: 150, speed: 106, damage: 18, radius: 17, gem: 3, knockResist: 0.7,  mixStart: 210, mixCap: 0.09 },
-  summoner: { hp: 115, speed: 112, damage: 13, radius: 16, gem: 3, knockResist: 0,    mixStart: 255, mixCap: 0.05 },
+  // 新怪种错峰（治 60–90 秒血崩墙）：精英 60 → 冲锋 85 → 重锤 100（强制展示 115）
+  // → 环形 135 → 精英二 150 → 分裂 155 → 喷吐 170，不许同秒叠 debut。
+  brute:    { hp: 420, speed: 96,  damage: 28, radius: 30, gem: 4, knockResist: 0.85, mixStart: 100, mixCap: 0.09 },
+  charger:  { hp: 55,  speed: 104, damage: 17, radius: 15, gem: 2, knockResist: 0,    mixStart: 85,  mixCap: 0.13 },
+  splitter: { hp: 70,  speed: 92,  damage: 15, radius: 18, gem: 3, knockResist: 0,    mixStart: 155, mixCap: 0.09 },
+  spitter:  { hp: 62,  speed: 110, damage: 13, radius: 15, gem: 3, knockResist: 0,    mixStart: 170, mixCap: 0.09 },
+  aegis:    { hp: 150, speed: 106, damage: 18, radius: 17, gem: 3, knockResist: 0.7,  mixStart: 225, mixCap: 0.09 },
+  summoner: { hp: 115, speed: 112, damage: 13, radius: 16, gem: 3, knockResist: 0,    mixStart: 270, mixCap: 0.05 },
   small:    { hp: 8,   speed: 208, damage: 8,  radius: 9,  gem: 1, knockResist: 0,    mixStart: Infinity, mixCap: 0 },
   boss:     { hp: 112000, speed: 66, damage: 30, radius: 64, gem: 200, knockResist: 1,  mixStart: Infinity, mixCap: 0 },
 };
@@ -129,14 +150,24 @@ export const EVOLVED = {
   gravity: { dps: 160, radius: 235 },
 };
 
+// 被动/填充/跳过/护盾数值单数据源：sim 消费、catalog 与 i18n 文案同引此处，禁止各写一份。
+export const PASSIVE_EFFECTS = {
+  ampMul: 1.14, hasteMul: 0.93, spreadMul: 1.12,
+  critChance: 0.07, critDamage: 0.35, fieldMagnetMul: 1.30, fieldXp: 0.04,
+};
+export const FILLER_EFFECTS = { heal: 32, stardust: 12, xpFrac: 0.3 };
+export const SKIP_STARDUST = 10;
+export const GUARDIAN_SHIELD_SECONDS = 15;
+export const GUARDIAN_SHIELD_AWAKENED_SECONDS = 10;
+
 export interface PassiveDef { title: string; desc: string; max: number; weightMul: number; }
 export const PASSIVES: Record<PassiveId, PassiveDef> = {
-  amp:    { title: '增幅镜片', desc: '全部伤害 ×1.14', max: 5, weightMul: 1 },
-  haste:  { title: '急速星核', desc: '全部冷却 ×0.93', max: 5, weightMul: 1 },
-  spread: { title: '扩散透镜', desc: '全部范围 ×1.12', max: 5, weightMul: 1 },
+  amp:    { title: '增幅镜片', desc: `全部伤害 ×${PASSIVE_EFFECTS.ampMul}`, max: 5, weightMul: 1 },
+  haste:  { title: '急速星核', desc: `全部冷却 ×${PASSIVE_EFFECTS.hasteMul}`, max: 5, weightMul: 1 },
+  spread: { title: '扩散透镜', desc: `全部范围 ×${PASSIVE_EFFECTS.spreadMul}`, max: 5, weightMul: 1 },
   split:  { title: '分裂棱镜', desc: '吃数量武器 +1 弹道/个数', max: 2, weightMul: 0.45 },
-  crit:   { title: '致命星辉', desc: '暴击率 +7%，暴伤 +35%', max: 5, weightMul: 0.7 },
-  field:  { title: '引力场', desc: '磁吸半径 ×1.30，宝石经验 +4%', max: 5, weightMul: 1 },
+  crit:   { title: '致命星辉', desc: `暴击率 +${Math.round(PASSIVE_EFFECTS.critChance*100)}%，暴伤 +${Math.round(PASSIVE_EFFECTS.critDamage*100)}%`, max: 5, weightMul: 0.7 },
+  field:  { title: '引力场', desc: `磁吸半径 ×${PASSIVE_EFFECTS.fieldMagnetMul}，宝石经验 +${Math.round(PASSIVE_EFFECTS.fieldXp*100)}%`, max: 5, weightMul: 1 },
 };
 
 export const INITIAL_WEAPONS: WeaponId[] = ['cannon', 'blades', 'nova', 'chain'];
@@ -176,4 +207,10 @@ export function lerp(a: number, b: number, f: number): number { return a + (b - 
 // 武器数值按等级插值（Lv.1..5）
 export function weaponStat(pair: [number, number], level: number): number {
   return lerp(pair[0], pair[1], (Math.min(5, Math.max(1, level)) - 1) / 4);
+}
+// 武器伤害实际曲线（sim 结算与升级卡显示共用一处，禁止 UI 用 weaponStat 线性估）：
+// 后段陡峭，Lv.2 只有全程增量的约 18%。
+export function weaponDamageAt(def: WeaponDef, level: number): number {
+  const f = (Math.min(5, Math.max(1, level)) - 1) / 4;
+  return lerp(def.damage[0], def.damage[1], Math.pow(f, 1.25));
 }

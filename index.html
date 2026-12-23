@@ -424,6 +424,48 @@
     font-family:ui-monospace,monospace;display:none;pointer-events:none;
     text-shadow:0 1px 3px #000;white-space:pre}
 
+  /* 剧情横幅 / 增益 HUD / NPC 抉择 / 语言按钮 */
+  #story-banner{position:fixed;top:64px;left:50%;transform:translate(-50%,-14px);z-index:24;
+    width:min(92vw,620px);text-align:center;pointer-events:none;opacity:0;
+    transition:opacity .3s,transform .3s;background:linear-gradient(180deg,rgba(10,16,38,.88),rgba(10,16,38,.62));
+    border:1px solid rgba(255,215,93,.45);border-radius:14px;padding:10px 18px 12px;
+    box-shadow:0 8px 34px rgba(0,0,0,.5)}
+  #story-banner.show{opacity:1;transform:translate(-50%,0)}
+  #story-banner.warning{border-color:rgba(255,64,64,.65)}
+  #story-banner.event{border-color:rgba(125,255,178,.6)}
+  #story-title{font-family:var(--display);font-size:19px;letter-spacing:.14em;color:var(--gold)}
+  #story-banner.warning #story-title{color:#ff8fa3}
+  #story-banner.event #story-title{color:var(--gem)}
+  #story-text{margin-top:3px;font-size:14.5px;font-weight:700;line-height:1.5;color:var(--ink)}
+  #buff-hud{position:absolute;top:118px;left:50%;transform:translateX(-50%);display:none;
+    font-size:14px;font-weight:900;color:var(--gem);letter-spacing:.06em;white-space:nowrap;
+    text-shadow:0 0 12px rgba(125,255,178,.8),0 2px 6px rgba(0,0,0,.8)}
+  #buff-hud.on{display:block}
+  #lang-btn{position:fixed;left:14px;bottom:16px;z-index:30;min-width:52px;height:42px;border-radius:999px;
+    border:1px solid var(--panel-line);background:var(--panel);color:var(--ink);
+    font-size:15px;font-weight:900;cursor:pointer;pointer-events:auto;padding:0 14px}
+  #lang-btn:active{transform:scale(.94)}
+  #choice-overlay{background:rgba(4,7,20,.55);z-index:27}
+  #choice-title{font-family:var(--display);font-size:34px;letter-spacing:.12em;color:var(--gold);
+    text-shadow:0 0 24px rgba(255,215,93,.7)}
+  #choice-text{margin:12px auto 4px;max-width:520px;font-size:16px;font-weight:700;line-height:1.65}
+  #choice-options{display:flex;flex-direction:column;gap:11px;margin-top:18px;width:min(92vw,520px)}
+  .choice-opt{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;
+    padding:14px 18px;border-radius:15px;cursor:pointer;text-align:left;color:var(--ink);
+    background:rgba(16,24,54,.92);border:2px solid var(--panel-line);
+    transition:transform .12s,border-color .12s,box-shadow .12s}
+  .choice-opt:hover{transform:translateY(-2px);border-color:var(--gold);
+    box-shadow:0 0 20px rgba(255,215,93,.35)}
+  .choice-opt-label{font-size:19px;font-weight:900;color:var(--player)}
+  .choice-opt-desc{font-size:14px;font-weight:700;color:var(--ink-dim);line-height:1.5}
+  .choice-opt .c-key{position:absolute;top:12px;right:14px}
+  .c-main{display:flex;flex-direction:column;align-items:center;min-width:0}
+  .c-delta{margin-top:7px;font-size:12.5px;font-weight:900;color:var(--gem);
+    font-variant-numeric:tabular-nums;line-height:1.45}
+  #death-cause{margin-top:10px;font-size:15px;font-weight:900;color:#ff8fa3}
+  #next-unlock-gap{margin-top:6px;font-size:13.5px;font-weight:700;color:var(--ink-dim)}
+  #death-overlay .panel{max-height:94dvh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+
   @media (max-width:700px){
     h1.title{font-size:54px}
     .tagline{font-size:14px}
@@ -434,12 +476,20 @@
     .char-art{height:84px}
     .char-rule{min-height:0}
     .diff-row{flex-direction:column;gap:8px}
-    #cards{flex-direction:column;gap:11px}
-    .card{width:min(82vw,330px);padding:13px 16px;flex-direction:row;text-align:left;gap:14px}
+    #cards{flex-direction:column;gap:11px;width:min(94vw,430px)}
+    .card{width:100%;padding:13px 16px;flex-direction:row;text-align:left;gap:14px;align-items:center}
+    .c-rarity{position:absolute;top:8px;right:14px}
     .c-icon{width:56px;height:56px;margin-top:0;flex:none}
+    .c-main{align-items:flex-start;flex:1}
     .c-title{margin-top:0;font-size:19px}
     .c-desc{min-height:0}
     .c-key{display:none}
+    #story-banner{top:104px;padding:8px 14px 10px}
+    #story-title{font-size:16px}
+    #story-text{font-size:13px}
+    #buff-hud{top:150px;font-size:12.5px}
+    #choice-title{font-size:27px}
+    .panel{max-height:94dvh}
     .panel{padding:22px 18px}
     .stat-grid{gap:24px}
     .stat .v{font-size:31px}
@@ -479,7 +529,7 @@
   </div>
   <div class="hud-tc"><div id="timer">00:00</div></div>
   <div class="hud-tr">
-    <div id="kills"><span class="lbl">击杀</span><span id="kills-num">0</span></div>
+    <div id="kills"><span class="lbl" id="kills-label">击杀</span><span id="kills-num">0</span></div>
     <div id="best-hud"></div>
     <div id="stardust-hud">✦ <span id="stardust-num">0</span></div>
   </div>
@@ -499,23 +549,26 @@
     <div id="dash-label">冲刺</div>
     <div id="dash-track"><div id="dash-fill"></div></div>
   </div>
+  <div id="buff-hud"></div>
   <div id="xp-wrap"><div id="xp-fill"></div></div>
 </div>
 
+<div id="story-banner"><div id="story-title"></div><div id="story-text"></div></div>
 <div id="banner"></div>
 <div id="big-text"></div>
 <div id="toast"></div>
 <div id="ach-toast"></div>
 <div id="joy-base"><div id="joy-knob"></div></div>
 <button id="mute-btn" aria-label="静音">🔊</button>
+<button id="lang-btn" aria-label="Language">EN</button>
 <div id="debug"></div>
 
 <!-- 标题屏：信息层顶 / 装饰层场景中 / 操作层底 -->
 <div id="start-overlay" class="overlay on">
   <div class="title-block">
-    <h1 class="title">星尘守卫</h1>
-    <div class="subtitle">STARDUST GUARDIAN</div>
-    <p class="tagline">移动走位 · 自动开火 · 拼构筑进化 · 8:00 击杀星蚀巨像</p>
+    <h1 class="title" id="game-title">星尘守卫</h1>
+    <div class="subtitle" id="game-subtitle">STARDUST GUARDIAN</div>
+    <p class="tagline" id="game-tagline">移动走位 · 自动开火 · 拼构筑进化 · 8:00 击杀星蚀巨像</p>
   </div>
   <div class="start-bottom">
     <div id="start-balance">✦ 星尘 0</div>
@@ -529,7 +582,7 @@
     </div>
     <div id="start-best" class="best-line"></div>
     <button id="start-btn" class="big-btn">开始守卫</button>
-    <div class="key-hint">WASD/摇杆移动 · 空格/双击冲刺 · 1/2/3 选卡 · Esc 暂停 · M 静音</div>
+    <div class="key-hint" id="key-hint">WASD/摇杆移动 · 空格/双击冲刺 · 1/2/3 选卡 · Esc 暂停 · M 静音</div>
   </div>
 </div>
 
@@ -550,9 +603,17 @@
   <div class="levelup-actions">
     <button id="reroll-btn" class="ghost-btn">⚄ 重随（1）</button>
     <button id="banish-btn" class="ghost-btn">✕ 放逐（0）</button>
-    <button id="skip-btn" class="ghost-btn">跳过 +15 星尘</button>
+    <button id="skip-btn" class="ghost-btn">跳过 +10 星尘</button>
   </div>
   <div id="levelup-hint"></div>
+</div>
+
+<div id="choice-overlay" class="overlay">
+  <div class="panel">
+    <div id="choice-title"></div>
+    <div id="choice-text"></div>
+    <div id="choice-options"></div>
+  </div>
 </div>
 
 <div id="revive-overlay" class="overlay">
@@ -572,10 +633,12 @@
     <div id="death-head">星尘熄灭</div>
     <div id="record-badge" class="record-badge">★ 新纪录！★</div>
     <div class="stat-grid">
-      <div class="stat"><div class="v" id="d-time">00:00</div><div class="k">存活</div></div>
-      <div class="stat"><div class="v" id="d-kills">0</div><div class="k">击杀</div></div>
-      <div class="stat"><div class="v" id="d-level">1</div><div class="k">等级</div></div>
+      <div class="stat"><div class="v" id="d-time">00:00</div><div class="k" id="d-time-label">存活</div></div>
+      <div class="stat"><div class="v" id="d-kills">0</div><div class="k" id="d-kills-label">击杀</div></div>
+      <div class="stat"><div class="v" id="d-level">1</div><div class="k" id="d-level-label">等级</div></div>
     </div>
+    <div id="death-cause"></div>
+    <div id="next-unlock-gap"></div>
     <div id="build-list"></div>
     <div id="stardust-detail"></div>
     <div id="new-unlocks"></div>
@@ -586,14 +649,14 @@
       <button id="share-btn" class="ghost-btn">分享战绩</button>
       <button id="title-btn" class="ghost-btn">回标题</button>
     </div>
-    <div class="key-hint">回车 / 空格重开</div>
+    <div class="key-hint" id="restart-hint">回车 / 空格重开</div>
   </div>
 </div>
 
 <div id="pause-overlay" class="overlay">
-  <div class="pause-head">已暂停</div>
+  <div class="pause-head" id="pause-head">已暂停</div>
   <button id="resume-btn" class="big-btn">继续战斗</button>
-  <div class="key-hint">Esc / P 继续</div>
+  <div class="key-hint" id="resume-hint">Esc / P 继续</div>
 </div>
 
 <script type="module" src="/src/main.ts"></script>

@@ -1,0 +1,38 @@
+{
+  "file": "demo-11s.wav",
+  "note": "tap at master gain, pre-compressor; actual output post-compressor slightly louder",
+  "scenario": "0-4s intensity 0.12->0.85 combat(fire/hit/kill-streak/gem); 4.6 levelup; 5.8 bossSpawn+intensity1; 7.0 eliteKill; 8.6 bossKill; 9.3 evolution; 10.1 victory",
+  "sampleRate": 44100,
+  "seconds": 11.33,
+  "peak_dBFS": -5.67,
+  "rms_dBFS": -23.26,
+  "crest_dB": 17.59,
+  "clippedSamples": 0,
+  "perSecondRMS_dBFS": [
+    -33.57,
+    -26.49,
+    -29.38,
+    -23.79,
+    -23.9,
+    -22.17,
+    -23.35,
+    -22.37,
+    -19.71,
+    -20.52,
+    -23.38
+  ],
+  "bandEnergyPct_baseLayer_1s": {
+    "sub20-120": 60.1,
+    "low120-500": 38.6,
+    "mid500-2k": 1.2,
+    "high2k-8k": 0.0,
+    "air8k-16k": 0.0
+  },
+  "bandEnergyPct_bossFull_7s": {
+    "sub20-120": 19.0,
+    "low120-500": 37.9,
+    "mid500-2k": 20.7,
+    "high2k-8k": 22.0,
+    "air8k-16k": 0.2
+  }
+}

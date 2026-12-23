@@ -1,6 +1,13 @@
 // DOM 面板：标题（信息层/装饰层/操作层分离）/ 角色选择 / 难度选择 / 商店 /
 // 图鉴 / 解锁链与成就 / 升级三选一 / 宝箱奖励 / 复活弹窗 / 结算 / 暂停。
-import { adsAvailable } from './ads';
+import {
+  adsAvailable,
+  buildShareText,
+  downloadResultCard,
+  shareResultText,
+  type ShareCardData,
+  type ShareOutcome,
+} from './ads';
 import {
   ACHIEVEMENTS,
   CHARACTERS,
@@ -8,7 +15,6 @@ import {
   ENEMY_CODEX,
   PASSIVES,
   RARITY_COLOR,
-  RARITY_NAME,
   SHOP_NODES,
   UNLOCKS,
   WEAPONS,
@@ -25,6 +31,15 @@ import {
   type StardustBreakdown,
   type WeaponView,
 } from './contract';
+import {
+  achievementCond, achievementName, breakdownLabel, characterName, characterRule,
+  characterStats, characterUnlock, deathCauseName, difficultyDesc, difficultyName,
+  difficultyUnlock, enemyDesc, enemyName, enemyWeakness, getLang, npcOption, npcText,
+  colon, paren, passiveDesc, passiveName, quote, rarityName, shopDesc, shopName,
+  shopUnlock, skipLabel, t, unknownName,
+  unlockChange, unlockCond, unlockReward, weaponClue, weaponDesc, weaponEvoDesc,
+  weaponEvoName, weaponName,
+} from './i18n';
 import {
   characterUnlocked,
   difficultyUnlocked,
@@ -60,6 +75,8 @@ export interface PanelsCallbacks {
   onRestart: () => void;
   onToTitle: () => void;
   onResume: () => void;
+  onChoiceOption: (optionId: string) => void;
+  onToggleLang: () => void;
 }
 
 export interface SettlementData {
@@ -77,6 +94,8 @@ export interface SettlementData {
   prevBest: BestRecord | null;
   doubleAvailable: boolean; // 可看广告/分享双倍
   doubleUsed: boolean;
+  deathCause: string;
+  nextUnlockText: string; // 差多少解锁下一件（main 算好，含本地化）
 }
 
 export class Panels {
@@ -85,6 +104,7 @@ export class Panels {
   private deathOverlay = el('death-overlay');
   private pauseOverlay = el('pause-overlay');
   private reviveOverlay = el('revive-overlay');
+  private choiceOverlay = el('choice-overlay');
   private sheetOverlay = el('sheet-overlay');
   private sheetTitle = el('sheet-title');
   private sheetBody = el('sheet-body');
@@ -93,6 +113,20 @@ export class Panels {
   private banishMode = false;
   private reviveTimer = 0;
   private unlockPopTimers: number[] = [];
+  // 分享闭环状态：进行中防连点，已发奖防刷（每局复活 1 次由 main/sim 的 adReviveUsed 再兜底）
+  private reviveOnTimeout: (() => void) | null = null;
+  private reviveShareData: ShareCardData | null = null;
+  private reviveBusy = false;
+  private reviveShareDone = false;
+  private settlement: SettlementData | null = null;
+  private settlementBusy = false;
+  private reviveStatus!: HTMLElement;
+  private reviveManual!: HTMLElement;
+  private reviveManualText!: HTMLTextAreaElement;
+  private deathStatus!: HTMLElement;
+  private deathManual!: HTMLElement;
+  private deathManualText!: HTMLTextAreaElement;
+  private manualConfirm: (() => void) | null = null;
 
   constructor(private cb: PanelsCallbacks) {
     el('start-btn').addEventListener('click', () => cb.onStart());
@@ -100,22 +134,21 @@ export class Panels {
     el('title-btn').addEventListener('click', () => cb.onToTitle());
     el('resume-btn').addEventListener('click', () => cb.onResume());
     el('sheet-close').addEventListener('click', () => this.hideSheet());
-    el('revive-btn').addEventListener('click', () => {
-      this.stopReviveCountdown();
-      cb.onReviveAd();
-    });
+    this.buildShareUi();
+    el('revive-btn').addEventListener('click', () => void this.onReviveClick());
     el('revive-skip-btn').addEventListener('click', () => {
+      if (this.reviveBusy) return;
       this.stopReviveCountdown();
       cb.onReviveDecline();
     });
-    el('double-btn').addEventListener('click', () => cb.onDoubleStardust());
-    el('share-btn').addEventListener('click', () => cb.onShare());
+    el('double-btn').addEventListener('click', () => void this.onDoubleClick());
+    el('share-btn').addEventListener('click', () => void this.onShareClick());
     el('reroll-btn').addEventListener('click', () => cb.onReroll());
     el('banish-btn').addEventListener('click', () => {
       this.banishMode = !this.banishMode;
       el('banish-btn').classList.toggle('armed', this.banishMode);
       el('levelup-hint').textContent = this.banishMode
-        ? '点一张卡把它放逐出本局选项池'
+        ? t('banishHint')
         : '';
     });
     el('skip-btn').addEventListener('click', () => cb.onSkip());
@@ -124,6 +157,257 @@ export class Panels {
     el('nav-shop').addEventListener('click', () => this.profile && this.showShop(this.profile));
     el('nav-codex').addEventListener('click', () => this.profile && this.showCodex(this.profile));
     el('nav-unlocks').addEventListener('click', () => this.profile && this.showUnlocks(this.profile));
+    el('lang-btn').addEventListener('click', () => cb.onToggleLang());
+  }
+
+  /** index.html 静态文案按当前语言刷新（标题/按钮/HUD 标签/结算表头等）。 */
+  applyStaticText(): void {
+    const set = (id: string, text: string) => { const n = document.getElementById(id); if (n) n.textContent = text; };
+    const setHtml = (id: string, html: string) => { const n = document.getElementById(id); if (n) n.innerHTML = html; };
+    set('game-title', t('gameTitle'));
+    set('game-subtitle', t('gameSubtitle'));
+    set('game-tagline', t('tagline'));
+    set('start-btn', t('start'));
+    set('key-hint', t('keyHint'));
+    set('lang-btn', t('langBtn'));
+    setHtml('nav-character', `${t('navCharacter')}<span class="nav-sub">${t('navCharacterSub')}</span>`);
+    setHtml('nav-shop', `${t('navShop')}<span class="nav-sub">${t('navShopSub')}</span>`);
+    setHtml('nav-codex', `${t('navCodex')}<span class="nav-sub">${t('navCodexSub')}</span>`);
+    setHtml('nav-unlocks', `${t('navUnlocks')}<span class="nav-sub" id="unlock-count"></span>`);
+    set('kills-label', t('kills'));
+    set('dash-label', t('dash'));
+    set('boss-name', t('bossName'));
+    const shield = document.getElementById('shield-badge');
+    if (shield) shield.title = t('shield');
+    const sheetClose = document.getElementById('sheet-close');
+    if (sheetClose) sheetClose.setAttribute('aria-label', t('close'));
+    const mute = document.getElementById('mute-btn');
+    if (mute) mute.setAttribute('aria-label', t('mute'));
+    set('skip-btn', skipLabel());
+    set('revive-skip-btn', t('giveUp'));
+    set('restart-btn', t('again'));
+    set('share-btn', t('shareResult'));
+    set('title-btn', t('toTitle'));
+    set('restart-hint', t('restartHint'));
+    set('record-badge', t('newRecord'));
+    set('d-time-label', t('survived'));
+    set('d-kills-label', t('kills'));
+    set('d-level-label', t('level'));
+    set('resume-btn', t('resume'));
+    set('resume-hint', t('resumeHint'));
+    const pauseHead = document.getElementById('pause-head');
+    if (pauseHead) pauseHead.textContent = t('paused');
+    // 分享闭环动态注入的按钮文案同步刷新
+    const rd = document.getElementById('revive-download-btn');
+    if (rd) rd.textContent = t('downloadCardNoShare');
+    const dd = document.getElementById('download-card-btn');
+    if (dd) dd.textContent = t('downloadCard');
+    document.querySelectorAll('[data-manual-confirm]').forEach((b) => { b.textContent = t('manualCopyConfirm'); });
+    document.querySelectorAll('.manual-copy-title').forEach((b) => { b.textContent = t('manualCopyTitle'); });
+    if (this.profile && this.startVisible) this.showStart(this.profile);
+  }
+
+  // ---------- 分享闭环 UI（动态注入，不改 index.html） ----------
+  private buildShareUi(): void {
+    const mk = (html: string): HTMLElement => {
+      const d = document.createElement('div');
+      d.innerHTML = html;
+      return d.firstElementChild as HTMLElement;
+    };
+    const statusStyle =
+      'margin-top:12px;font-size:15px;font-weight:700;color:#ffd75d;min-height:20px;text-align:center';
+    const manualHtml = (id: string) =>
+      `<div id="${id}" style="display:none;margin-top:10px;text-align:center">
+         <div class="manual-copy-title" style="font-size:14px;font-weight:700;color:#eaf6ff;margin-bottom:6px">${t('manualCopyTitle')}</div>
+         <textarea readonly rows="3" style="width:100%;box-sizing:border-box;background:#0a1030;color:#eaf6ff;border:1px solid #ffd75d;border-radius:8px;padding:8px;font-size:13px"></textarea>
+         <button class="big-btn" data-manual-confirm style="margin-top:8px">${t('manualCopyConfirm')}</button>
+       </div>`;
+    // 复活弹窗：状态行 + 手动复制框 + 独立下载战绩卡按钮
+    const revivePanel = this.reviveOverlay.querySelector('.revive-panel')!;
+    this.reviveStatus = mk(`<div id="revive-share-status" style="${statusStyle}"></div>`);
+    this.reviveManual = mk(manualHtml('revive-manual'));
+    this.reviveManualText = this.reviveManual.querySelector('textarea')!;
+    const reviveDownload = mk(
+      `<button id="revive-download-btn" class="ghost-btn" style="margin-top:10px">${t('downloadCardNoShare')}</button>`,
+    );
+    revivePanel.append(this.reviveStatus, this.reviveManual, reviveDownload);
+    reviveDownload.addEventListener('click', () => {
+      if (this.reviveShareData) downloadResultCard(this.reviveShareData);
+      this.reviveStatus.textContent = t('cardDownloadedRevive');
+    });
+    // 结算面板：状态行 + 手动复制框 + 独立下载战绩卡按钮
+    const deathPanel = el('death-panel');
+    this.deathStatus = mk(`<div id="death-share-status" style="${statusStyle}"></div>`);
+    this.deathManual = mk(manualHtml('death-manual'));
+    this.deathManualText = this.deathManual.querySelector('textarea')!;
+    const deathDownload = mk(
+      `<button id="download-card-btn" class="ghost-btn">${t('downloadCard')}</button>`,
+    );
+    el('share-btn').after(deathDownload);
+    deathPanel.append(this.deathStatus, this.deathManual);
+    deathDownload.addEventListener('click', () => {
+      const data = this.settlementShareData();
+      if (data) downloadResultCard(data);
+      this.deathStatus.textContent = t('cardDownloaded');
+    });
+    for (const box of [this.reviveManual, this.deathManual]) {
+      box.querySelector('[data-manual-confirm]')!.addEventListener('click', () => {
+        box.style.display = 'none';
+        const confirm = this.manualConfirm;
+        this.manualConfirm = null;
+        confirm?.();
+      });
+    }
+  }
+
+  private setToast(text: string): void {
+    const toast = document.getElementById('toast');
+    if (!toast) return;
+    toast.textContent = text;
+    toast.classList.add('show');
+    window.setTimeout(() => toast.classList.remove('show'), 2600);
+  }
+
+  /** 复活时刻的战绩快照：读 HUD（存活/击杀/等级）+ 当前角色难度 + 构筑槽位。 */
+  private snapshotShareData(): ShareCardData {
+    const slots = document.querySelectorAll('#weapon-slots .slot, #passive-slots .slot');
+    const build = Array.from(slots).map((s) => (s as HTMLElement).title).filter(Boolean).join(' / ');
+    return {
+      victory: false,
+      timeText: document.getElementById('timer')?.textContent?.trim() || '00:00',
+      kills: Number(document.getElementById('kills-num')?.textContent) || 0,
+      level: Number((document.getElementById('level-badge')?.textContent ?? '').replace(/\D/g, '')) || 1,
+      buildText: build || weaponName('cannon'),
+      difficultyName: this.profile ? difficultyName(this.profile.difficultyId) : '',
+      characterName: this.profile ? characterName(this.profile.characterId) : '',
+    };
+  }
+
+  private settlementShareData(): ShareCardData | null {
+    const d = this.settlement;
+    if (!d) return null;
+    return {
+      victory: d.victory,
+      timeText: formatTime(d.time),
+      kills: d.kills,
+      level: d.level,
+      buildText:
+        [...d.weapons.map(weaponLabel), ...d.passives.map(passiveLabel)].join(' / ') || weaponName('cannon'),
+      difficultyName: this.profile ? difficultyName(this.profile.difficultyId) : '',
+      characterName: this.profile ? characterName(this.profile.characterId) : '',
+    };
+  }
+
+  /**
+   * 分享门：shared/copied 直接成功；manual 弹手动复制框、点确认才成功；
+   * cancelled 返回 false（不发奖，留在原弹窗可重试）。
+   */
+  private async runShareGate(
+    data: ShareCardData,
+    status: HTMLElement,
+    manual: HTMLElement,
+    manualText: HTMLTextAreaElement,
+  ): Promise<ShareOutcome | 'manual-confirmed' | 'cancelled'> {
+    const outcome = await shareResultText(data);
+    if (outcome === 'cancelled') {
+      status.textContent = t('shareCancelledRevive');
+      return 'cancelled';
+    }
+    if (outcome === 'manual') {
+      manualText.value = buildShareText(data);
+      manual.style.display = '';
+      manualText.focus();
+      manualText.select();
+      status.textContent = t('manualCopyStatus');
+      return new Promise((resolve) => {
+        this.manualConfirm = () => resolve('manual-confirmed');
+      });
+    }
+    return outcome;
+  }
+
+  private async onReviveClick(): Promise<void> {
+    if (this.reviveBusy || this.reviveShareDone) return;
+    this.stopReviveCountdown(); // 分享面板可能停留超过倒计时，先停表
+    el('revive-count').style.visibility = 'hidden';
+    if (adsAvailable()) {
+      this.cb.onReviveAd();
+      return;
+    }
+    const data = this.reviveShareData ?? this.snapshotShareData();
+    this.reviveBusy = true;
+    const btn = el<HTMLButtonElement>('revive-btn');
+    btn.disabled = true;
+    btn.textContent = t('sharing');
+    try {
+      const result = await this.runShareGate(
+        data, this.reviveStatus, this.reviveManual, this.reviveManualText,
+      );
+      if (result === 'cancelled') {
+        // 不复活，留在复活弹窗可重试；给 10 秒重试窗口，超时走原结算
+        btn.disabled = false;
+        btn.textContent = t('reviveShareBtn');
+        this.startReviveCountdown(10);
+        return;
+      }
+      this.reviveShareDone = true; // 每局只发一次
+      this.cb.onReviveAd(); // main 无广告分支只做复活（下载已移除）
+      const msg = t(result === 'copied' ? 'copiedRevive' : result === 'manual-confirmed' ? 'manualRevive' : 'sharedRevive');
+      window.setTimeout(() => this.setToast(msg), 700); // 延后，防被复活/解锁提示覆盖
+    } finally {
+      this.reviveBusy = false;
+      btn.disabled = false;
+    }
+  }
+
+  private async onDoubleClick(): Promise<void> {
+    if (adsAvailable()) {
+      this.cb.onDoubleStardust();
+      return;
+    }
+    if (this.settlementBusy) return;
+    const data = this.settlementShareData();
+    if (!data) return;
+    this.settlementBusy = true;
+    const btn = el<HTMLButtonElement>('double-btn');
+    btn.disabled = true;
+    try {
+      const result = await this.runShareGate(
+        data, this.deathStatus, this.deathManual, this.deathManualText,
+      );
+      if (result === 'cancelled') {
+        this.deathStatus.textContent = t('shareCancelledDouble');
+        btn.disabled = false;
+        return;
+      }
+      this.cb.onDoubleStardust();
+      const msg = t(result === 'copied' ? 'copiedDouble' : result === 'manual-confirmed' ? 'manualDouble' : 'sharedDouble');
+      this.deathStatus.textContent = msg;
+      this.setToast(msg);
+    } finally {
+      this.settlementBusy = false;
+    }
+  }
+
+  private async onShareClick(): Promise<void> {
+    if (this.settlementBusy) return;
+    const data = this.settlementShareData();
+    if (!data) return;
+    this.settlementBusy = true;
+    try {
+      const result = await this.runShareGate(
+        data, this.deathStatus, this.deathManual, this.deathManualText,
+      );
+      if (result === 'cancelled') {
+        this.deathStatus.textContent = t('shareCancelled');
+      } else {
+        const msg = t(result === 'copied' ? 'copiedShare' : result === 'manual-confirmed' ? 'manualShare' : 'sharedOk');
+        this.deathStatus.textContent = msg;
+        this.setToast(msg);
+      }
+    } finally {
+      this.settlementBusy = false;
+    }
   }
 
   get startVisible(): boolean {
@@ -142,6 +426,7 @@ export class Panels {
       this.levelupVisible ||
       this.pauseOverlay.classList.contains('on') ||
       this.reviveOverlay.classList.contains('on') ||
+      this.choiceOverlay.classList.contains('on') ||
       this.sheetOverlay.classList.contains('on')
     );
   }
@@ -153,23 +438,23 @@ export class Panels {
     this.startOverlay.classList.add('on');
     const character = characterById(profile.characterId);
     const difficulty = difficultyById(profile.difficultyId);
-    el('start-balance').textContent = `✦ 星尘 ${profile.stardust}`;
+    el('start-balance').textContent = `✦ ${t('stardust')} ${profile.stardust}`;
     el('title-character').innerHTML =
-      `<span style="color:${character.color}">${character.name}</span> · ${weaponById(character.startWeapon)?.name ?? ''}`;
+      `<span style="color:${character.color}">${characterName(character.id, character.name)}</span> · ${weaponName(character.startWeapon)}`;
     el('title-difficulty').innerHTML =
-      `<span style="color:${difficulty.color}">${difficulty.name}难度</span> · 星尘 ×${difficulty.stardustMul}`;
+      `<span style="color:${difficulty.color}">${difficultyName(difficulty.id, difficulty.name)}${t('difficultyWord')}</span> · ${t('stardust')} ×${difficulty.stardustMul}`;
     const rec = profile.records[profile.difficultyId] ?? profile.best;
     el('start-best').textContent = rec
       ? rec.victory
-        ? `★ 已通关 ${difficulty.name} · 最佳 ${formatTime(rec.time)} · 击杀 ${rec.kills}`
-        : `最佳纪录 ${formatTime(rec.time)} · 击杀 ${rec.kills} · Lv.${rec.level}`
-      : '撑到 8:00，击杀星蚀巨像';
-    // 下一条解锁进度提示
+        ? `★ ${t('cleared')} ${difficultyName(difficulty.id, difficulty.name)} · ${t('best')} ${formatTime(rec.time)} · ${t('kills')} ${rec.kills}`
+        : `${t('bestRecord')} ${formatTime(rec.time)} · ${t('kills')} ${rec.kills} · Lv.${rec.level}`
+      : t('surviveGoal');
     const next = UNLOCKS.find((u) => !hasUnlock(profile, u.id));
     el('next-unlock').textContent = next
-      ? `下一解锁 #${next.id}「${next.reward}」— ${next.condition}`
-      : '解锁链全部完成 ★';
-    el('unlock-count').textContent = `解锁 ${profile.unlocks.length}/30`;
+      ? `${t('nextUnlock')} #${next.id} ${quote(unlockReward(next.id, next.reward))}— ${unlockCond(next.id, next.condition)}`
+      : t('allUnlocked');
+    const uc = document.getElementById('unlock-count');
+    if (uc) uc.textContent = `${t('unlocksCount')} ${profile.unlocks.length}/30`;
   }
   hideStart(): void {
     this.startOverlay.classList.remove('on');
@@ -202,16 +487,16 @@ export class Panels {
         <div class="char-art">
           <img src="assets/${c.sprite}.png" alt="" onerror="this.remove()"
             style="height:100%;aspect-ratio:1/1;object-fit:cover;object-position:0% 50%${unlocked ? '' : ';filter:brightness(0.14) saturate(0.35)'}">
-          <span class="char-fallback">${unlocked ? c.name.slice(0, 1) : '?'}</span>
+          <span class="char-fallback">${unlocked ? characterName(c.id, c.name).slice(0, 1) : '?'}</span>
         </div>
-        <div class="char-name">${unlocked ? c.name : '？？？'}</div>
-        <div class="char-en">${c.en}</div>
+        <div class="char-name">${unlocked ? characterName(c.id, c.name) : unknownName()}</div>
+        <div class="char-en">${getLang() === 'zh' ? c.en : ''}</div>
         ${unlocked
-          ? `<div class="char-rule">${c.rule}</div>
-             <div class="char-stats">${c.stats} · 起始：${weaponById(c.startWeapon)?.name ?? ''}</div>
-             <div class="char-rec">${wins > 0 ? `★ 通关 ${wins} 次` : rec ? `最佳 ${formatTime(rec.time)}` : '尚未出战'}</div>`
-          : `<div class="char-lock">🔒 ${c.unlockText}</div>`}
-        ${selected ? '<div class="char-selected">出战中</div>' : ''}
+          ? `<div class="char-rule">${characterRule(c.id, c.rule)}</div>
+             <div class="char-stats">${characterStats(c.id)} · ${t('starting')}${colon()}${weaponName(c.startWeapon)}</div>
+             <div class="char-rec">${wins > 0 ? `★ ${t('wins')} ${wins} ${t('times')}` : rec ? `${t('best')} ${formatTime(rec.time)}` : t('notYet')}</div>`
+          : `<div class="char-lock">🔒 ${characterUnlock(c.id, c.unlockText)}</div>`}
+        ${selected ? `<div class="char-selected">${t('inBattle')}</div>` : ''}
       </button>`;
     }).join('');
 
@@ -221,8 +506,8 @@ export class Panels {
       const preview = d.id === 'surge' && !unlocked && hasUnlock(profile, 8);
       return `<button class="diff-btn${selected ? ' selected' : ''}${unlocked ? '' : ' locked'}"
         data-diff="${d.id}" ${unlocked ? '' : 'disabled'} style="--slot:${d.color}">
-        <span class="diff-name">${d.name}${preview ? '（预告）' : ''}</span>
-        <span class="diff-desc">${unlocked ? d.desc : `🔒 ${d.unlockText}`}</span>
+        <span class="diff-name">${difficultyName(d.id, d.name)}${preview ? t('preview') : ''}</span>
+        <span class="diff-desc">${unlocked ? difficultyDesc(d.id) : `🔒 ${difficultyUnlock(d.id, d.unlockText)}`}</span>
       </button>`;
     }).join('');
 
@@ -230,20 +515,20 @@ export class Panels {
     if (hasUnlock(profile, 12)) {
       const character = characterById(profile.characterId);
       const current = profile.startWeaponId ?? character.startWeapon;
-      startWeaponHtml = `<div class="sheet-section">起始武器自选</div><div class="start-weapon-row">${WEAPONS.filter(
+      startWeaponHtml = `<div class="sheet-section">${t('startWeaponPick')}</div><div class="start-weapon-row">${WEAPONS.filter(
         (w) => w.unlockId === null || hasUnlock(profile, w.unlockId),
       )
         .map(
           (w) => `<button class="start-weapon${current === w.id ? ' selected' : ''}" data-start-weapon="${w.id}" style="--slot:${w.color}">
-            <img src="assets/${w.icon}.png" alt="" onerror="this.remove()"><span>${w.name}</span></button>`,
+            <img src="assets/${w.icon}.png" alt="" onerror="this.remove()"><span>${weaponName(w.id, w.name)}</span></button>`,
         )
         .join('')}</div>`;
     }
 
     this.showSheet(
-      '选择守卫与难度',
+      t('chooseGuardian'),
       `<div class="char-grid">${cards}</div>
-       <div class="sheet-section">难度</div>
+       <div class="sheet-section">${t('difficulty')}</div>
        <div class="diff-row">${diffs}</div>
        ${startWeaponHtml}`,
     );
@@ -278,8 +563,8 @@ export class Panels {
       if (!visible) {
         return `<div class="node locked">
           <div class="n-icon">?</div>
-          <div class="n-title">？？？</div>
-          <div class="n-desc">🔒 ${def.unlockText ?? ''}</div>
+          <div class="n-title">${unknownName()}</div>
+          <div class="n-desc">🔒 ${shopUnlock(def.id, def.unlockText ?? '')}</div>
         </div>`;
       }
       const pips = Array.from({ length: def.max }, (_, i) =>
@@ -287,16 +572,16 @@ export class Panels {
       ).join('');
       return `<button class="node${afford ? ' afford' : ''}" data-node="${def.id}" ${maxed || !afford ? 'disabled' : ''}>
         <div class="n-icon">${def.icon}</div>
-        <div class="n-title">${def.name}</div>
-        <div class="n-desc">${def.desc}</div>
+        <div class="n-title">${shopName(def.id, def.name)}</div>
+        <div class="n-desc">${shopDesc(def.id, def.desc)}</div>
         <div class="n-pips">${pips}</div>
-        <div class="n-price${!maxed && !afford ? ' cant' : ''}">${maxed ? '已满级 ★' : `✦ ${price}`}</div>
+        <div class="n-price${!maxed && !afford ? ' cant' : ''}">${maxed ? t('maxed') : `✦ ${price}`}</div>
       </button>`;
     }).join('');
     this.showSheet(
-      `星尘商店 · 余额 ✦ ${profile.stardust}`,
+      `${t('shopTitle')} · ${t('balance')} ✦ ${profile.stardust}`,
       `<div class="shop-grid">${nodes}</div>
-       <div class="sheet-note">只给数值的进商店；改变打法的走解锁链。</div>`,
+       <div class="sheet-note">${t('shopNote')}</div>`,
     );
     this.sheetBody.querySelectorAll('[data-node]').forEach((b) =>
       b.addEventListener('click', () => this.cb.onBuy((b as HTMLElement).dataset.node!)),
@@ -306,10 +591,7 @@ export class Panels {
   showCodex(profile: Profile): void {
     this.profile = profile;
     if (!hasUnlock(profile, 3) && profile.codexWeapons.length === 0) {
-      this.showSheet(
-        '图鉴',
-        `<div class="sheet-note big">🔒 打开第 1 个宝箱后解锁图鉴。<br>进化配方藏在宝箱里。</div>`,
-      );
+      this.showSheet(t('codex'), `<div class="sheet-note big">${t('codexLocked')}</div>`);
       return;
     }
     const allClues = hasUnlock(profile, 15);
@@ -320,47 +602,47 @@ export class Panels {
       if (!seen) {
         return `<div class="codex-card locked">
           <div class="codex-icon">?</div>
-          <div class="codex-name">？？？</div>
-          <div class="codex-desc">尚未获得这把武器</div></div>`;
+          <div class="codex-name">${unknownName()}</div>
+          <div class="codex-desc">${t('notObtained')}</div></div>`;
       }
       return `<div class="codex-card${evolved ? ' evolved' : ''}" style="--slot:${w.color}">
-        <div class="codex-icon"><img src="assets/${w.icon}.png" alt="" onerror="this.remove()"><span>${w.name.slice(0, 1)}</span></div>
-        <div class="codex-name">${w.name}${evolved ? ' ★' : ''}</div>
-        <div class="codex-desc">${w.desc}</div>
+        <div class="codex-icon"><img src="assets/${w.icon}.png" alt="" onerror="this.remove()"><span>${weaponName(w.id, w.name).slice(0, 1)}</span></div>
+        <div class="codex-name">${weaponName(w.id, w.name)}${evolved ? ' ★' : ''}</div>
+        <div class="codex-desc">${weaponDesc(w.id, w.desc)}</div>
         ${w.evoName
           ? evolved
-            ? `<div class="codex-evo">进化形态「${w.evoName}」：${w.evoDesc}</div>`
-            : `<div class="codex-clue">进化线索：「${w.clue}」${allClues && passive ? `<br>配方：${w.name} Lv.5 + ${passive.name} + 开宝箱` : ''}</div>`
-          : '<div class="codex-clue">无进化形态，靠数值与数量堆叠。</div>'}
+            ? `<div class="codex-evo">${t('evoForm')} ${quote(weaponEvoName(w.id, w.evoName))}${colon()}${weaponEvoDesc(w.id)}</div>`
+            : `<div class="codex-clue">${t('evoClue')}${colon()}${quote(weaponClue(w.id, w.clue ?? ''))}${allClues && passive ? `<br>${t('recipe')}${colon()}${weaponName(w.id, w.name)} Lv.5 + ${passiveName(passive.id, passive.name)} + ${t('openChest')}` : ''}</div>`
+          : `<div class="codex-clue">${t('noEvo')}</div>`}
       </div>`;
     }).join('');
 
     const passivePages = PASSIVES.map((p) => {
       const unlocked = p.unlockId === null || hasUnlock(profile, p.unlockId);
       return `<div class="codex-card small${unlocked ? '' : ' locked'}" style="--slot:${p.color}">
-        <div class="codex-icon"><img src="assets/${p.icon}.png" alt="" onerror="this.remove()"><span>${unlocked ? p.name.slice(0, 1) : '?'}</span></div>
-        <div class="codex-name">${unlocked ? p.name : '？？？'}</div>
-        <div class="codex-desc">${unlocked ? `${p.desc}（上限 ${p.max} 层）` : '尚未解锁'}</div>
+        <div class="codex-icon"><img src="assets/${p.icon}.png" alt="" onerror="this.remove()"><span>${unlocked ? passiveName(p.id, p.name).slice(0, 1) : '?'}</span></div>
+        <div class="codex-name">${unlocked ? passiveName(p.id, p.name) : unknownName()}</div>
+        <div class="codex-desc">${unlocked ? `${passiveDesc(p.id)} ${paren(`${t('cap')} ${p.max} ${t('layers')}`)}` : t('notUnlocked')}</div>
       </div>`;
     }).join('');
 
     const weaknessUnlocked = hasUnlock(profile, 25);
     const enemyPages = ENEMY_CODEX.map(
       (e) => `<div class="codex-card small" style="--slot:${e.color}">
-        <div class="codex-icon"><img src="assets/${e.sprite}.png" alt="" onerror="this.remove()" style="object-fit:cover;object-position:0% 50%"><span>${e.name.slice(0, 1)}</span></div>
-        <div class="codex-name">${e.name}</div>
-        <div class="codex-desc">${e.desc}</div>
-        ${weaknessUnlocked ? `<div class="codex-clue">弱点：${e.weakness}</div>` : ''}
+        <div class="codex-icon"><img src="assets/${e.sprite}.png" alt="" onerror="this.remove()" style="object-fit:cover;object-position:0% 50%"><span>${enemyName(e.kind, e.name).slice(0, 1)}</span></div>
+        <div class="codex-name">${enemyName(e.kind, e.name)}</div>
+        <div class="codex-desc">${enemyDesc(e.kind, e.desc)}</div>
+        ${weaknessUnlocked ? `<div class="codex-clue">${t('weakness')}${colon()}${enemyWeakness(e.kind, e.weakness)}</div>` : ''}
       </div>`,
     ).join('');
 
     this.showSheet(
-      '图鉴',
-      `<div class="sheet-section">武器与进化（${profile.counters.evolvedWeapons.length}/6 已进化）</div>
+      t('codex'),
+      `<div class="sheet-section">${t('codexWeapons')} ${paren(`${profile.counters.evolvedWeapons.length}/6 ${t('evolvedCount')}`)}</div>
        <div class="codex-grid">${weaponPages}</div>
-       <div class="sheet-section">被动</div>
+       <div class="sheet-section">${t('passives')}</div>
        <div class="codex-grid">${passivePages}</div>
-       <div class="sheet-section">敌人${weaknessUnlocked ? '与弱点' : ''}</div>
+       <div class="sheet-section">${t('enemies')}${weaknessUnlocked ? t('andWeakness') : ''}</div>
        <div class="codex-grid">${enemyPages}</div>`,
     );
   }
@@ -372,8 +654,8 @@ export class Panels {
       return `<div class="unlock-row${done ? ' done' : ''}">
         <span class="unlock-id">#${u.id}</span>
         <span class="unlock-main">
-          <span class="unlock-reward">${done ? '★' : '🔒'} ${u.reward}</span>
-          <span class="unlock-cond">${u.condition} · ${u.change}</span>
+          <span class="unlock-reward">${done ? '★' : '🔒'} ${unlockReward(u.id, u.reward)}</span>
+          <span class="unlock-cond">${unlockCond(u.id, u.condition)} · ${unlockChange(u.id, u.change)}</span>
         </span>
       </div>`;
     }).join('');
@@ -382,22 +664,22 @@ export class Panels {
       return `<div class="unlock-row${done ? ' done' : ''}">
         <span class="unlock-id">🏆</span>
         <span class="unlock-main">
-          <span class="unlock-reward">${a.name} <span class="ach-reward">+${a.reward} 星尘</span></span>
-          <span class="unlock-cond">${a.condition}</span>
+          <span class="unlock-reward">${achievementName(a.id, a.name)} <span class="ach-reward">+${a.reward} ${t('stardust')}</span></span>
+          <span class="unlock-cond">${achievementCond(a.id, a.condition)}</span>
         </span>
       </div>`;
     }).join('');
     this.showSheet(
-      `解锁链 ${profile.unlocks.length}/30 · 成就 ${profile.achievements.length}/20`,
-      `<div class="sheet-section">解锁链（每条都改变下一局打法）</div>
+      `${t('unlockChain')} ${profile.unlocks.length}/30 · ${t('achievements')} ${profile.achievements.length}/20`,
+      `<div class="sheet-section">${t('unlockSection')}</div>
        <div class="unlock-list">${unlockRows}</div>
-       <div class="sheet-section">成就（只给星尘与展示）</div>
+       <div class="sheet-section">${t('achSection')}</div>
        <div class="unlock-list">${achRows}</div>`,
     );
   }
 
   // ---------- 升级三选一 ----------
-  showLevelUp(choices: ChoiceView[], rerollsLeft: number, banishesLeft: number, headText = '✦ 升级 ✦'): void {
+  showLevelUp(choices: ChoiceView[], rerollsLeft: number, banishesLeft: number, headText = t('levelUp')): void {
     this.banishMode = false;
     el('banish-btn').classList.remove('armed');
     el('levelup-hint').textContent = '';
@@ -407,12 +689,15 @@ export class Panels {
       .map((c) => {
         const rarityColor = RARITY_COLOR[c.rarity];
         return `<button class="card rarity-${c.rarity}" data-index="${c.index}" style="--rarity:${rarityColor};--slot:${c.color}">
-          ${c.evoHint ? '<span class="evo-badge">进化线索</span>' : ''}
-          <span class="c-rarity">${RARITY_NAME[c.rarity]}</span>
+          ${c.evoHint ? `<span class="evo-badge">${t('evoBadge')}</span>` : ''}
+          <span class="c-rarity">${rarityName(c.rarity)}</span>
           <span class="c-icon"><img src="assets/${c.icon}.png" alt="" onerror="this.remove()"><span>${c.title.slice(0, 1)}</span></span>
-          <span class="c-title">${c.title}</span>
-          <span class="c-level">${c.levelText}</span>
-          <span class="c-desc">${c.desc}</span>
+          <span class="c-main">
+            <span class="c-title">${c.title}</span>
+            <span class="c-level">${c.levelText}</span>
+            <span class="c-desc">${c.desc}</span>
+            ${c.delta ? `<span class="c-delta">${c.delta}</span>` : ''}
+          </span>
           <span class="c-key">${c.index + 1}</span>
         </button>`;
       })
@@ -431,10 +716,10 @@ export class Panels {
       });
     });
     const rerollBtn = el<HTMLButtonElement>('reroll-btn');
-    rerollBtn.textContent = `⚄ 重随（${rerollsLeft}）`;
+    rerollBtn.textContent = `⚄ ${t('reroll')} ${paren(rerollsLeft)}`;
     rerollBtn.disabled = rerollsLeft <= 0;
     const banishBtn = el<HTMLButtonElement>('banish-btn');
-    banishBtn.textContent = `✕ 放逐（${banishesLeft}）`;
+    banishBtn.textContent = `✕ ${t('banish')} ${paren(banishesLeft)}`;
     banishBtn.disabled = banishesLeft <= 0;
     this.levelupOverlay.classList.add('on');
   }
@@ -442,17 +727,53 @@ export class Panels {
     this.levelupOverlay.classList.remove('on');
   }
 
-  // ---------- 复活弹窗（激励视频，5 秒倒计时） ----------
+  // ---------- NPC 抉择面板 ----------
+  showChoice(pending: { id: string; title: string; text: string; options: { id: string; label: string; desc: string }[] }): void {
+    const head = npcText(pending.id, pending.title, pending.text);
+    el('choice-title').textContent = head.title;
+    el('choice-text').textContent = head.text;
+    const box = el('choice-options');
+    box.innerHTML = pending.options.map((o, i) => {
+      const loc = npcOption(o.id, o.label, o.desc);
+      return `<button class="choice-opt" data-option="${o.id}">
+        <span class="choice-opt-label">${loc.label}</span>
+        <span class="choice-opt-desc">${loc.desc}</span>
+        <span class="c-key">${i + 1}</span>
+      </button>`;
+    }).join('');
+    box.querySelectorAll('[data-option]').forEach((b) =>
+      b.addEventListener('click', () => this.cb.onChoiceOption((b as HTMLElement).dataset.option!)),
+    );
+    this.choiceOverlay.classList.add('on');
+  }
+  hideChoice(): void {
+    this.choiceOverlay.classList.remove('on');
+  }
+  get choiceVisible(): boolean {
+    return this.choiceOverlay.classList.contains('on');
+  }
+
+  // ---------- 复活弹窗（激励视频/真分享，5 秒倒计时） ----------
   showReviveOffer(onTimeout: () => void): void {
     const hasAds = adsAvailable();
-    el('revive-title').textContent = hasAds ? '看广告复活？' : '星尘未熄？';
-    el('revive-desc').textContent = hasAds
-      ? '回 60% 血 + 清屏冲击波，每局 1 次'
-      : '回 60% 血 + 清屏冲击波（分享战绩后复活）';
-    el('revive-btn').textContent = hasAds ? '▶ 看广告复活' : '分享战绩并复活';
+    this.reviveOnTimeout = onTimeout;
+    this.reviveShareData = this.snapshotShareData();
+    this.reviveBusy = false;
+    this.reviveShareDone = false;
+    this.reviveStatus.textContent = '';
+    this.reviveManual.style.display = 'none';
+    el('revive-title').textContent = t(hasAds ? 'reviveAdTitle' : 'reviveShareTitle');
+    el('revive-desc').textContent = t(hasAds ? 'reviveAdDesc' : 'reviveShareDesc');
+    const btn = el<HTMLButtonElement>('revive-btn');
+    btn.disabled = false;
+    btn.textContent = t(hasAds ? 'reviveAdBtn' : 'reviveShareBtn');
     this.reviveOverlay.classList.add('on');
-    let left = 5;
+    this.startReviveCountdown(5);
+  }
+  private startReviveCountdown(seconds: number): void {
+    let left = seconds;
     const countEl = el('revive-count');
+    countEl.style.visibility = '';
     countEl.textContent = String(left);
     this.stopReviveCountdown();
     this.reviveTimer = window.setInterval(() => {
@@ -461,7 +782,7 @@ export class Panels {
       if (left <= 0) {
         this.stopReviveCountdown();
         this.hideReviveOffer();
-        onTimeout();
+        this.reviveOnTimeout?.();
       }
     }, 1000);
   }
@@ -476,11 +797,17 @@ export class Panels {
 
   // ---------- 结算（死亡/胜利共用） ----------
   showSettlement(data: SettlementData): void {
+    this.settlement = data;
+    this.settlementBusy = false;
+    this.deathStatus.textContent = '';
+    this.deathManual.style.display = 'none';
     this.unlockPopTimers.forEach((t) => window.clearTimeout(t));
     this.unlockPopTimers = [];
     const panel = el('death-panel');
     panel.classList.toggle('victory', data.victory);
-    el('death-head').textContent = data.victory ? '星尘未熄' : '星尘熄灭';
+    el('death-head').textContent = t(data.victory ? 'victoryHead' : 'defeatHead');
+    el('death-cause').textContent = data.victory ? '' : `${t('deathCause')}${colon()}${deathCauseName(data.deathCause)}`;
+    el('next-unlock-gap').textContent = data.nextUnlockText;
     el('record-badge').classList.toggle('on', data.isRecord);
     el('d-time').textContent = formatTime(data.time);
     el('d-kills').textContent = String(data.kills);
@@ -494,30 +821,32 @@ export class Panels {
         (p) => `<span class="build-chip" style="--slot:${passiveById(p.id)?.color ?? '#cfd6e4'}">${passiveLabel(p)}</span>`,
       ),
     ].join('');
-    el('build-list').innerHTML = buildHtml || '<span class="build-chip">无构筑</span>';
+    el('build-list').innerHTML = buildHtml || `<span class="build-chip">${t('noBuild')}</span>`;
 
     const b = data.breakdown;
     const rows: [string, number][] = [
-      ['击杀', b.kills],
-      ['存活', b.survival],
-      ['精英', b.elites],
-      ['Boss', b.boss],
-      ['跳过选择', b.skips],
-      ['保底/首局加成', b.bonus],
+      [breakdownLabel('kills'), b.kills],
+      [breakdownLabel('survival'), b.survival],
+      [breakdownLabel('elites'), b.elites],
+      [breakdownLabel('boss'), b.boss],
+      [breakdownLabel('skips'), b.skips],
+      [breakdownLabel('bonus'), b.bonus],
     ];
     el('stardust-detail').innerHTML =
       rows
         .filter(([, v]) => v > 0)
         .map(([k, v]) => `<div class="sd-row"><span>${k}</span><span>+${v}</span></div>`)
         .join('') +
-      `<div class="sd-row total"><span>本局星尘</span><span>✦ ${b.total}</span></div>
-       <div class="sd-row"><span>余额</span><span>✦ ${data.balance}</span></div>`;
+      `<div class="sd-row total"><span>${t('runStardust')}</span><span>✦ ${b.total}</span></div>
+       <div class="sd-row"><span>${t('balance')}</span><span>✦ ${data.balance}</span></div>`;
 
     const diffText =
       !data.victory && data.prevBest && !data.isRecord
-        ? `差 ${Math.ceil(data.prevBest.time - data.time)} 秒破纪录（最佳 ${formatTime(data.prevBest.time)}）`
+        ? (getLang() === 'zh'
+          ? `差 ${Math.ceil(data.prevBest.time - data.time)} 秒破纪录（最佳 ${formatTime(data.prevBest.time)}）`
+          : `${Math.ceil(data.prevBest.time - data.time)}s short of the record (best ${formatTime(data.prevBest.time)})`)
         : data.isRecord
-          ? '★ 新纪录！'
+          ? t('newRecord')
           : '';
     el('death-best').textContent = diffText;
 
@@ -525,22 +854,22 @@ export class Panels {
     const unlockEl = el('new-unlocks');
     unlockEl.innerHTML = '';
     const pops = [
-      ...data.newUnlocks.map((u) => `🔓 新解锁 #${u.id}「${u.reward}」`),
-      ...data.newAchievements.map((a) => `🏆 成就「${a.name}」 +${a.reward} 星尘`),
+      ...data.newUnlocks.map((u) => `🔓 ${t('newUnlock')} #${u.id} ${quote(u.reward)}`),
+      ...data.newAchievements.map((a) => `🏆 ${t('achievement')} ${quote(a.name)} +${a.reward} ${t('stardust')}`),
     ];
     pops.forEach((text, i) => {
-      const t = window.setTimeout(() => {
+      const timer = window.setTimeout(() => {
         const div = document.createElement('div');
         div.className = 'unlock-pop';
         div.textContent = text;
         unlockEl.appendChild(div);
       }, 350 + i * 450);
-      this.unlockPopTimers.push(t);
+      this.unlockPopTimers.push(timer);
     });
 
     const doubleBtn = el<HTMLButtonElement>('double-btn');
     doubleBtn.style.display = data.doubleAvailable && !data.doubleUsed ? '' : 'none';
-    doubleBtn.textContent = adsAvailable() ? '▶ 看广告星尘 ×2' : '分享战绩图';
+    doubleBtn.textContent = t(adsAvailable() ? 'doubleAd' : 'doubleShare');
     doubleBtn.disabled = false;
 
     this.deathOverlay.classList.add('on');

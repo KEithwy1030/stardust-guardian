@@ -1,6 +1,7 @@
 // DOM HUD：血条/等级/计时/击杀/武器被动槽/Boss 血条/连杀/冲刺/星尘/经验条
 // + 横幅/toast/大字/成就 toast。只读状态快照，HUD 层不吃后处理（DOM 天然隔离）。
 import { passiveById, weaponById } from './catalog';
+import { passiveName, quote, t, weaponName } from './i18n';
 import { readStateEx, type StateEx } from './contract';
 import { formatTime, type BestRecord } from './storage';
 
@@ -43,6 +44,11 @@ export class Hud {
   private bossFill = el('boss-fill');
   private bossName = el('boss-name');
   private banner = el('banner');
+  private storyBanner = el('story-banner');
+  private storyTitle = el('story-title');
+  private storyText = el('story-text');
+  private buffHud = el('buff-hud');
+  private storyTimer = 0;
   private bigText = el('big-text');
   private toast = el('toast');
   private achToast = el('ach-toast');
@@ -74,7 +80,7 @@ export class Hud {
   }
   setBest(best: BestRecord | null): void {
     this.best = best;
-    this.bestHud.textContent = best ? `最佳 ${formatTime(best.time)}` : '';
+    this.bestHud.textContent = best ? `${t('best')} ${formatTime(best.time)}` : '';
   }
 
   update(state: unknown): void {
@@ -101,7 +107,7 @@ export class Hud {
 
     if (ex.combo >= 2 && ex.comboTimer > 0) {
       this.comboWrap.classList.add('on');
-      this.comboNum.textContent = `${ex.combo} 连杀`;
+      this.comboNum.textContent = `${ex.combo} ${t('combo')}`;
       this.comboBar.style.width = `${(ex.comboTimer / ex.comboWindow) * 100}%`;
     } else {
       this.comboWrap.classList.remove('on');
@@ -122,11 +128,19 @@ export class Hud {
       this.bossWrap.classList.remove('on');
     }
 
+    // 双倍经验 / 星尘喷泉倒计时 HUD
+    const raw = state as { doubleXpUntil?: number; eventPickup?: { expiresAt: number } | null };
+    const buffs: string[] = [];
+    if ((raw.doubleXpUntil ?? 0) > ex.time) buffs.push(`${t('doubleXpHud')} ${Math.ceil((raw.doubleXpUntil ?? 0) - ex.time)}s`);
+    if (raw.eventPickup) buffs.push(`${t('fountainHud')} ${Math.max(0, Math.ceil(raw.eventPickup.expiresAt - ex.time))}s`);
+    this.buffHud.textContent = buffs.join('  ·  ');
+    this.buffHud.classList.toggle('on', buffs.length > 0);
+
     this.updateSlots(ex);
   }
 
   private updateSlots(ex: StateEx): void {
-    const key =
+    const key = document.documentElement.lang + '|' +
       ex.weapons.map((w) => `${w.id}:${w.level}:${w.evolved ? 1 : 0}`).join(',') +
       '|' +
       ex.passives.map((p) => `${p.id}:${p.level}`).join(',');
@@ -137,9 +151,10 @@ export class Hud {
         const def = weaponById(w.id);
         const color = def?.color ?? '#cfd6e4';
         const label = w.evolved ? '★' : `Lv.${w.level}`;
-        return `<div class="slot weapon${w.evolved ? ' evolved' : ''}" style="--slot:${color}" title="${def?.name ?? w.id}">
+        const wName = weaponName(w.id, def?.name ?? w.id);
+        return `<div class="slot weapon${w.evolved ? ' evolved' : ''}" style="--slot:${color}" title="${wName}">
           <img src="assets/${def?.icon ?? ''}.png" alt="" onerror="this.remove()">
-          <span class="slot-fallback">${(def?.name ?? w.id).slice(0, 1)}</span>
+          <span class="slot-fallback">${wName.slice(0, 1)}</span>
           <span class="slot-lv">${label}</span></div>`;
       })
       .join('');
@@ -147,9 +162,10 @@ export class Hud {
       .map((p) => {
         const def = passiveById(p.id);
         const color = def?.color ?? '#cfd6e4';
-        return `<div class="slot passive" style="--slot:${color}" title="${def?.name ?? p.id}">
+        const pName = passiveName(p.id, def?.name ?? p.id);
+        return `<div class="slot passive" style="--slot:${color}" title="${pName}">
           <img src="assets/${def?.icon ?? ''}.png" alt="" onerror="this.remove()">
-          <span class="slot-fallback">${(def?.name ?? p.id).slice(0, 1)}</span>
+          <span class="slot-fallback">${pName.slice(0, 1)}</span>
           <span class="slot-lv">${p.level}</span></div>`;
       })
       .join('');
@@ -195,8 +211,17 @@ export class Hud {
     this.toastTimer = window.setTimeout(() => this.toast.classList.remove('show'), 2400);
   }
 
+  /** 剧情/随机事件顶部横幅：几秒自动消失，pointer-events:none 不挡战斗。 */
+  showStory(title: string, text: string, kind: 'story' | 'warning' | 'event' = 'story'): void {
+    this.storyTitle.textContent = title;
+    this.storyText.textContent = text;
+    this.storyBanner.className = `show ${kind}`;
+    window.clearTimeout(this.storyTimer);
+    this.storyTimer = window.setTimeout(() => { this.storyBanner.className = ''; }, kind === 'warning' ? 3200 : 4200);
+  }
+
   showAchievement(name: string, reward: number): void {
-    this.achQueue.push(`🏆 成就「${name}」 +${reward} 星尘`);
+    this.achQueue.push(`🏆 ${t('achievement')} ${quote(name)} +${reward} ${t('stardust')}`);
     if (!this.achShowing) this.nextAchievement();
   }
 

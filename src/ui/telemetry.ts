@@ -23,7 +23,11 @@ export type TelemetryEventType =
   | 'shop_buy'
   | 'ad_offer'
   | 'ad_complete'
-  | 'd1_return';
+  | 'd1_return'
+  | 'story'
+  | 'random_event'
+  | 'npc_choice'
+  | 'lang_switch';
 
 interface QueuedEvent {
   type: TelemetryEventType;

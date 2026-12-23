@@ -77,6 +77,8 @@ function randomChooseFactory(seed) {
 
 function runOne(kind, seed) {
   const sim = createSim(seed, { firstRun: true });
+  let choiceSeed = (seed * 2654435761) >>> 0;
+  const choiceRnd = () => { choiceSeed = (choiceSeed + 0x6d2b79f5) >>> 0; let t = Math.imul(choiceSeed ^ (choiceSeed >>> 15), 1 | choiceSeed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const choose = kind === 'serious' ? greedyChoose : randomChooseFactory(seed * 31 + 7);
   const dt = 1 / 30;
   let held = { moveX: 1, moveY: 0, dash: false };
@@ -87,6 +89,11 @@ function runOne(kind, seed) {
   while (sim.state.time < 660 && guard++ < 660 * 30 + 5000) {
     const s = sim.state;
     if (s.phase === 'levelup') { choose(sim); continue; }
+    if (s.phase === 'choice') {
+      const opts = s.pendingEventChoice?.options ?? [];
+      if (opts.length) sim.applyChoice(opts[Math.floor(choiceRnd() * opts.length)].id);
+      continue;
+    }
     if (s.phase === 'dead' || s.phase === 'victory') break;
     let input;
     if (kind === 'novice') {
@@ -112,7 +119,8 @@ const N = Number(process.argv[2] ?? 100);
 const shard = Number(process.argv[3] ?? 0);
 const shards = Number(process.argv[4] ?? 1);
 const results = [];
-for (const kind of ['serious', 'novice', 'random']) {
+const onlyKind = process.argv[5];
+for (const kind of ['serious', 'novice', 'random'].filter((k) => !onlyKind || k === onlyKind)) {
   for (let i = 0; i < N; i++) {
     if (i % shards !== shard) continue;
     results.push(runOne(kind, 100000 + i * 137 + kind.length * 7919));
@@ -120,7 +128,7 @@ for (const kind of ['serious', 'novice', 'random']) {
 }
 if (shards > 1) { console.log(JSON.stringify(results)); process.exit(0); }
 
-for (const kind of ['serious', 'novice', 'random']) {
+for (const kind of ['serious', 'novice', 'random'].filter((k) => !onlyKind || k === onlyKind)) {
   const rs = results.filter((r) => r.kind === kind);
   const times = rs.map((r) => r.time).sort((a, b) => a - b);
   const med = times[Math.floor(times.length / 2)];
