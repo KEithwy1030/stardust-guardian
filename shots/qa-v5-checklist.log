@@ -1,0 +1,19 @@
+BASE http://127.0.0.1:37069 buildHash fd0a85cbb5457d94 OUT /home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/qa-v5/2026-12-24T09-59-25/
+[PASS] title 标题屏出现且开始按钮可见 — title=星尘守卫 start=开始守卫 loadMs=16849
+标题屏可点清单: [{"id":"nav-character","cls":"nav-btn","text":"守卫与难度4 角色 · 3 难度","disabled":false},{"id":"nav-shop","cls":"nav-btn","text":"星尘商店永久强化","disabled":false},{"id":"nav-codex","cls":"nav-btn","text":"图鉴武器 · 进化线索","disabled":false},{"id":"nav-unlocks","cls":"nav-btn","text":"解锁与成就解锁 0/30","disabled":false},{"id":"start-btn","cls":"big-btn","text":"开始守卫","disabled":false}]
+[PASS] mute-btn 静音按钮真点后图标变化 — 🔊 -> 🔇
+[PASS] lang-btn 语言切换真点后开始按钮文案变化 — 开始守卫 -> START
+[PASS] nav-character 抽屉「守卫与难度」打开 — sheetTitle=选择守卫与难度 内部可点=7 [守 守卫 Guardian 星尘护盾：每 15 秒获得一层护盾，抵挡一次任意伤害 | ? ？？？ Comet Hunter 🔒 单局击杀 900 | ? ？？？ Gravity Priest 🔒 单局拾取宝石 1500 | ? ？？？ Ember Berserk
+  抽屉内点击无可见状态变化: 守 守卫 Guardian 星尘护盾：每 15 秒获得一层护盾，抵挡一次任意伤害（可能只是选中态）
+  抽屉内点击无可见状态变化: 标准 刷怪 ×1 · 星尘 ×1（可能只是选中态）
+[PASS] nav-character-items 抽屉「守卫与难度」内部按钮逐个真点 — 可点总数=7 启用=2 已真点=2 点不到=0 破坏性跳过=0
+[FAIL] nav-character-close 抽屉「守卫与难度」以 esc 关闭
+[PASS] nav-shop 抽屉「星尘商店」打开 — sheetTitle=星尘商店 · 余额 ✦ 99999 内部可点=11 [✦ 星尘火力 全部伤害 +4%（乘算） ✦ 60 | ♥ 星壳体魄 血量上限 +12 ✦ 50 | ➤ 疾风轨迹 移速 +3% ✦ 70 | ◎ 引力亲和 磁吸半径 +18% ✦ 45 | ◆ 悟性 宝石经验 +4% ✦ 80 | ◐ 急速星核
+[PASS] nav-shop-items 抽屉「星尘商店」内部按钮逐个真点 — 可点总数=11 启用=11 已真点=11 点不到=0 破坏性跳过=0
+[FAIL] human-path-crash 真人路径阶段异常中断 — page.evaluate: Target page, context or browser has been closed
+[FAIL] mobile-crash 手机触摸阶段异常中断 — browserContext.newPage: Target page, context or browser has been closed
+Browser logs:
+
+<launching> /home/hatch/.cache/ms-playwright/chromium-1260/chrome-linux64
+SUMMARY {"pass":7,"fail":3,"skip":0,"uncovered":[],"passRate":70,"consoleErrorCount":42,"failedRequestCount":42}
+REPORT /home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/qa-v5/2026-12-24T09-59-25/report.md

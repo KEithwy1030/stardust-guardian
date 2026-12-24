@@ -23,6 +23,7 @@ import {
   passiveById,
   weaponById,
 } from './catalog';
+import { buildIdentity, chaseFor, chaseHtml, choiceRoute, nearestChase, nextConditionalText } from './chase';
 import {
   passiveLabel,
   weaponLabel,
@@ -95,7 +96,8 @@ export interface SettlementData {
   doubleAvailable: boolean; // 可看广告/分享双倍
   doubleUsed: boolean;
   deathCause: string;
-  nextUnlockText: string; // 差多少解锁下一件（main 算好，含本地化）
+  nextUnlockText: string; // 旧差额文案（兜底）
+  maxCombo?: number; gemsPicked?: number; // 追赶条单局口径
 }
 
 export class Panels {
@@ -134,7 +136,20 @@ export class Panels {
     el('title-btn').addEventListener('click', () => cb.onToTitle());
     el('resume-btn').addEventListener('click', () => cb.onResume());
     el('sheet-close').addEventListener('click', () => this.hideSheet());
+    // 抽屉另两条关法（qa-v5 实测缺失）：点遮罩（点到 overlay 本身、非抽屉内）关闭；
+    // Esc 关闭且截停冒泡，防 Input 的 Esc→暂停在标题屏误触发。
+    this.sheetOverlay.addEventListener('click', (e) => {
+      if (e.target === this.sheetOverlay) this.hideSheet();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && this.sheetVisible) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.hideSheet();
+      }
+    }, { capture: true });
     this.buildShareUi();
+    this.buildChaseUi();
     el('revive-btn').addEventListener('click', () => void this.onReviveClick());
     el('revive-skip-btn').addEventListener('click', () => {
       if (this.reviveBusy) return;
@@ -205,6 +220,49 @@ export class Panels {
     document.querySelectorAll('[data-manual-confirm]').forEach((b) => { b.textContent = t('manualCopyConfirm'); });
     document.querySelectorAll('.manual-copy-title').forEach((b) => { b.textContent = t('manualCopyTitle'); });
     if (this.profile && this.startVisible) this.showStart(this.profile);
+  }
+
+
+  // 追赶条/路线行/构筑条样式与 DOM（动态注入，不改 index.html）
+  private buildStrip!: HTMLElement;
+  private buildChaseUi(): void {
+    const style = document.createElement('style');
+    style.textContent = `
+      .chase{display:inline-flex;flex-direction:column;gap:3px;align-items:center;max-width:min(92vw,560px);
+        background:rgba(7,11,26,.72);border:1px solid rgba(255,215,93,.35);border-radius:14px;padding:7px 16px;
+        backdrop-filter:blur(4px)}
+      .chase-line{font-size:13.5px;font-weight:900;color:var(--ink)}
+      .chase-line b{color:var(--gold)}
+      .chase-num{color:var(--player);font-variant-numeric:tabular-nums}
+      .chase-gap{color:#ff8fa3}
+      .chase.hot .chase-gap{color:var(--gold);animation:chasePulse .7s ease-in-out infinite alternate}
+      @keyframes chasePulse{from{opacity:.65}to{opacity:1;text-shadow:0 0 12px rgba(255,215,93,.9)}}
+      .chase-bar{display:block;width:min(72vw,340px);height:8px;border-radius:999px;overflow:hidden;
+        background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.22)}
+      .chase-fill{display:block;height:100%;border-radius:999px;
+        background:linear-gradient(90deg,var(--player),var(--gem),var(--gold));transition:width .5s ease}
+      .chase-change{font-size:12px;font-weight:700;color:var(--ink-dim)}
+      .unlock-bar{display:block;margin-top:4px;width:180px;max-width:60vw;height:6px;border-radius:999px;
+        overflow:hidden;background:rgba(255,255,255,.12)}
+      .unlock-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--player),var(--gold))}
+      #build-strip{margin:-8px 0 14px;display:flex;gap:7px;flex-wrap:wrap;justify-content:center;align-items:center;
+        max-width:min(94vw,720px)}
+      .build-identity{font-size:14px;font-weight:900;color:var(--gold);
+        border:1px solid rgba(255,215,93,.55);border-radius:999px;padding:3px 13px;
+        background:rgba(80,58,10,.45)}
+      .build-mini{font-size:12px;font-weight:800;color:var(--ink-dim);
+        border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:3px 10px}
+      .build-mini b{color:var(--slot,#eaf6ff)}
+      .c-route{margin-top:9px;font-size:12px;font-weight:900;line-height:1.45;color:var(--player);
+        border-top:1px dashed rgba(255,255,255,.22);padding-top:8px}
+      .c-route.hot{color:var(--gold);text-shadow:0 0 10px rgba(255,215,93,.8)}
+      .c-route.warn{color:#ff8fa3}
+      .build-chip.identity{color:var(--gold);border-color:rgba(255,215,93,.6);background:rgba(80,58,10,.5)}
+    `;
+    document.head.appendChild(style);
+    this.buildStrip = document.createElement('div');
+    this.buildStrip.id = 'build-strip';
+    el('cards').before(this.buildStrip);
   }
 
   // ---------- 分享闭环 UI（动态注入，不改 index.html） ----------
@@ -280,6 +338,7 @@ export class Panels {
       buildText: build || weaponName('cannon'),
       difficultyName: this.profile ? difficultyName(this.profile.difficultyId) : '',
       characterName: this.profile ? characterName(this.profile.characterId) : '',
+      characterSprite: this.profile ? characterById(this.profile.characterId).sprite : 'player-guardian',
     };
   }
 
@@ -295,6 +354,7 @@ export class Panels {
         [...d.weapons.map(weaponLabel), ...d.passives.map(passiveLabel)].join(' / ') || weaponName('cannon'),
       difficultyName: this.profile ? difficultyName(this.profile.difficultyId) : '',
       characterName: this.profile ? characterName(this.profile.characterId) : '',
+      characterSprite: this.profile ? characterById(this.profile.characterId).sprite : 'player-guardian',
     };
   }
 
@@ -449,10 +509,8 @@ export class Panels {
         ? `★ ${t('cleared')} ${difficultyName(difficulty.id, difficulty.name)} · ${t('best')} ${formatTime(rec.time)} · ${t('kills')} ${rec.kills}`
         : `${t('bestRecord')} ${formatTime(rec.time)} · ${t('kills')} ${rec.kills} · Lv.${rec.level}`
       : t('surviveGoal');
-    const next = UNLOCKS.find((u) => !hasUnlock(profile, u.id));
-    el('next-unlock').textContent = next
-      ? `${t('nextUnlock')} #${next.id} ${quote(unlockReward(next.id, next.reward))}— ${unlockCond(next.id, next.condition)}`
-      : t('allUnlocked');
+    const chase = nearestChase(profile);
+    el('next-unlock').innerHTML = chase ? chaseHtml(chase) : nextConditionalText(profile);
     const uc = document.getElementById('unlock-count');
     if (uc) uc.textContent = `${t('unlocksCount')} ${profile.unlocks.length}/30`;
   }
@@ -651,11 +709,13 @@ export class Panels {
     this.profile = profile;
     const unlockRows = UNLOCKS.map((u) => {
       const done = hasUnlock(profile, u.id);
+      const ch = done ? null : chaseFor(profile, u.id);
       return `<div class="unlock-row${done ? ' done' : ''}">
         <span class="unlock-id">#${u.id}</span>
         <span class="unlock-main">
-          <span class="unlock-reward">${done ? '★' : '🔒'} ${unlockReward(u.id, u.reward)}</span>
-          <span class="unlock-cond">${unlockCond(u.id, u.condition)} · ${unlockChange(u.id, u.change)}</span>
+          <span class="unlock-reward">${done ? '★' : '🔒'} ${unlockReward(u.id, u.reward)}${ch ? ` <span class="chase-num">${ch.haveText}/${ch.needText}</span>` : ''}</span>
+          <span class="unlock-cond">${unlockCond(u.id, u.condition)} · ${unlockChange(u.id, u.change)}${ch ? ` · ${ch.gapText}` : ''}</span>
+          ${ch ? `<span class="unlock-bar"><i style="width:${Math.round(ch.frac * 100)}%"></i></span>` : ''}
         </span>
       </div>`;
     }).join('');
@@ -679,11 +739,21 @@ export class Panels {
   }
 
   // ---------- 升级三选一 ----------
-  showLevelUp(choices: ChoiceView[], rerollsLeft: number, banishesLeft: number, headText = t('levelUp')): void {
+  showLevelUp(choices: ChoiceView[], rerollsLeft: number, banishesLeft: number, headText = t('levelUp'), build?: { weapons: WeaponView[]; passives: PassiveView[] }): void {
     this.banishMode = false;
     el('banish-btn').classList.remove('armed');
     el('levelup-hint').textContent = '';
     el('levelup-head').textContent = headText;
+    if (build) {
+      const minis = [
+        ...build.weapons.map((w) => `<span class="build-mini" style="--slot:${weaponById(w.id)?.color ?? '#cfd6e4'}"><b>${weaponLabel(w)}</b></span>`),
+        ...build.passives.map((pp) => `<span class="build-mini" style="--slot:${passiveById(pp.id)?.color ?? '#cfd6e4'}"><b>${passiveLabel(pp)}</b></span>`),
+      ].join('');
+      this.buildStrip.innerHTML = `<span class="build-identity">${buildIdentity(build.weapons, build.passives)}</span>${minis}`;
+      this.buildStrip.style.display = '';
+    } else {
+      this.buildStrip.style.display = 'none';
+    }
     const cardsEl = el('cards');
     cardsEl.innerHTML = choices
       .map((c) => {
@@ -697,6 +767,7 @@ export class Panels {
             <span class="c-level">${c.levelText}</span>
             <span class="c-desc">${c.desc}</span>
             ${c.delta ? `<span class="c-delta">${c.delta}</span>` : ''}
+            ${build ? (() => { const r = choiceRoute(c, build.weapons, build.passives); return r ? `<span class="c-route${r.hot ? ' hot' : ''}${r.warn ? ' warn' : ''}">${r.text}</span>` : ''; })() : ''}
           </span>
           <span class="c-key">${c.index + 1}</span>
         </button>`;
@@ -727,21 +798,43 @@ export class Panels {
     this.levelupOverlay.classList.remove('on');
   }
 
-  // ---------- NPC 抉择面板 ----------
+  // ---------- NPC 抉择面板（立绘 + 台词气泡 + 图标选项 + 代价/收益 chips） ----------
   showChoice(pending: { id: string; title: string; text: string; options: { id: string; label: string; desc: string }[] }): void {
     const head = npcText(pending.id, pending.title, pending.text);
-    el('choice-title').textContent = head.title;
-    el('choice-text').textContent = head.text;
-    const box = el('choice-options');
-    box.innerHTML = pending.options.map((o, i) => {
-      const loc = npcOption(o.id, o.label, o.desc);
-      return `<button class="choice-opt" data-option="${o.id}">
-        <span class="choice-opt-label">${loc.label}</span>
-        <span class="choice-opt-desc">${loc.desc}</span>
-        <span class="c-key">${i + 1}</span>
-      </button>`;
-    }).join('');
-    box.querySelectorAll('[data-option]').forEach((b) =>
+    // 立绘用现有素材顶替（不生图）：商人=召唤者（斗篷法杖），受伤守卫者=守卫
+    const portrait = pending.id === 'wounded' ? 'player-guardian/01' : 'enemy-summoner/01';
+    const accent = pending.id === 'wounded' ? '#6ee7ff' : '#b45dff';
+    const optIcon: Record<string, string> = {
+      'merchant:buy': 'icon-passive-amplify',
+      'merchant:blood': 'fx-shield-ring',
+      'wounded:rescue': 'icon-passive-magnet',
+      'wounded:leave': 'icon-stardust',
+    };
+    const panel = this.choiceOverlay.querySelector('.panel') as HTMLElement;
+    panel.classList.add('npc-panel');
+    panel.style.setProperty('--npc', accent);
+    panel.innerHTML = `
+      <div class="npc-head">
+        <div class="npc-portrait">
+          <img src="assets/${portrait}.png" alt="" onerror="this.remove()">
+          <span class="npc-nameplate" id="choice-title">${head.title}</span>
+        </div>
+        <div class="npc-speech" id="choice-text">${head.text}</div>
+      </div>
+      <div id="choice-options">${pending.options.map((o, i) => {
+        const loc = npcOption(o.id, o.label, o.desc);
+        const icon = optIcon[o.id];
+        return `<button class="choice-opt" data-option="${o.id}">
+          <span class="choice-opt-icon">${icon
+            ? `<img src="assets/${icon}.png" alt="" onerror="this.remove()">`
+            : '<span class="choice-opt-glyph">👋</span>'}</span>
+          <span class="choice-opt-label">${loc.label}</span>
+          <span class="choice-chips">${loc.chips.map((c) =>
+            `<span class="chip ${c.kind}">${c.text}</span>`).join('')}</span>
+          <span class="c-key">${i + 1}</span>
+        </button>`;
+      }).join('')}</div>`;
+    panel.querySelectorAll('[data-option]').forEach((b) =>
       b.addEventListener('click', () => this.cb.onChoiceOption((b as HTMLElement).dataset.option!)),
     );
     this.choiceOverlay.classList.add('on');
@@ -807,7 +900,10 @@ export class Panels {
     panel.classList.toggle('victory', data.victory);
     el('death-head').textContent = t(data.victory ? 'victoryHead' : 'defeatHead');
     el('death-cause').textContent = data.victory ? '' : `${t('deathCause')}${colon()}${deathCauseName(data.deathCause)}`;
-    el('next-unlock-gap').textContent = data.nextUnlockText;
+    const chase = this.profile
+      ? nearestChase(this.profile, { time: data.time, kills: data.kills, level: data.level, maxCombo: data.maxCombo ?? 0, gemsPicked: data.gemsPicked ?? 0 })
+      : null;
+    el('next-unlock-gap').innerHTML = chase ? chaseHtml(chase) : data.nextUnlockText;
     el('record-badge').classList.toggle('on', data.isRecord);
     el('d-time').textContent = formatTime(data.time);
     el('d-kills').textContent = String(data.kills);
@@ -821,7 +917,7 @@ export class Panels {
         (p) => `<span class="build-chip" style="--slot:${passiveById(p.id)?.color ?? '#cfd6e4'}">${passiveLabel(p)}</span>`,
       ),
     ].join('');
-    el('build-list').innerHTML = buildHtml || `<span class="build-chip">${t('noBuild')}</span>`;
+    el('build-list').innerHTML = `<span class="build-chip identity">${buildIdentity(data.weapons, data.passives)}</span>` + (buildHtml || `<span class="build-chip">${t('noBuild')}</span>`);
 
     const b = data.breakdown;
     const rows: [string, number][] = [
@@ -854,7 +950,7 @@ export class Panels {
     const unlockEl = el('new-unlocks');
     unlockEl.innerHTML = '';
     const pops = [
-      ...data.newUnlocks.map((u) => `🔓 ${t('newUnlock')} #${u.id} ${quote(u.reward)}`),
+      ...data.newUnlocks.map((u) => `🔓 ${t('newUnlock')} ${quote(u.reward)} — ${unlockChange(u.id, UNLOCKS.find((x) => x.id === u.id)?.change ?? '')}`),
       ...data.newAchievements.map((a) => `🏆 ${t('achievement')} ${quote(a.name)} +${a.reward} ${t('stardust')}`),
     ];
     pops.forEach((text, i) => {

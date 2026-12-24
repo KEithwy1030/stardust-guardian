@@ -328,7 +328,7 @@ function refreshChoicePanel(context: string): void {
     return;
   }
   const head = t(context === 'chest' ? 'chestReward' : context === 'free' ? 'openingPick' : 'levelUp');
-  panels.showLevelUp(ex.choices, ex.rerollsLeft, ex.banishesLeft, head);
+  panels.showLevelUp(ex.choices, ex.rerollsLeft, ex.banishesLeft, head, { weapons: ex.weapons, passives: ex.passives });
   refreshInputGate();
 }
 
@@ -758,6 +758,8 @@ function settleRun(victory: boolean): void {
       .map((a) => ({ name: achievementName(a.id, a.name), reward: a.reward })),
     deathCause: ex.runStats.deathCause,
     nextUnlockText: nextUnlockGapText(ex),
+    maxCombo: ex.runStats.maxCombo,
+    gemsPicked: ex.runStats.gemsPicked,
     isRecord,
     prevBest,
     doubleAvailable: earned > 0 && !doubledByFirst,

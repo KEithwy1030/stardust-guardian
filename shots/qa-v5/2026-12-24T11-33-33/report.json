@@ -1,0 +1,326 @@
+{
+  "when": "2026-12-24T11:33:39.001Z",
+  "base": "http://127.0.0.1:42377",
+  "buildHash": "097dca797059fe4a",
+  "seed": 424242,
+  "renderer": "canvas",
+  "dsf": 0.5,
+  "checklist": [
+    {
+      "id": "title",
+      "label": "标题屏出现且开始按钮可见",
+      "status": "pass",
+      "detail": "title=星尘守卫 start=开始守卫 loadMs=4015"
+    },
+    {
+      "id": "mute-btn",
+      "label": "静音按钮真点后图标变化",
+      "status": "pass",
+      "detail": "🔊 -> 🔇"
+    },
+    {
+      "id": "lang-btn",
+      "label": "语言切换真点后开始按钮文案变化",
+      "status": "pass",
+      "detail": "开始守卫 -> START"
+    },
+    {
+      "id": "nav-character",
+      "label": "抽屉「守卫与难度」打开",
+      "status": "pass",
+      "detail": "sheetTitle=选择守卫与难度 内部可点=7 [守 守卫 Guardian 星尘护盾：每 15 秒获得一层护盾，抵挡一次任意伤害 | ? ？？？ Comet Hunter 🔒 单局击杀 900 | ? ？？？ Gravity Priest 🔒 单局拾取宝石 1500 | ? ？？？ Ember Berserker 🔒 血量 <20% 状态下累计击杀 | 标准 刷怪 ×1 · 星尘 ×1 | 狂潮 \ud83d]"
+    },
+    {
+      "id": "nav-character-items",
+      "label": "抽屉「守卫与难度」内部按钮逐个真点",
+      "status": "pass",
+      "detail": "可点总数=7 启用=2 已真点=2 点不到=0 破坏性跳过=0"
+    },
+    {
+      "id": "nav-character-close",
+      "label": "抽屉「守卫与难度」以 esc 关闭",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "nav-shop",
+      "label": "抽屉「星尘商店」打开",
+      "status": "pass",
+      "detail": "sheetTitle=星尘商店 · 余额 ✦ 99999 内部可点=11 [✦ 星尘火力 全部伤害 +4%（乘算） ✦ 60 | ♥ 星壳体魄 血量上限 +12 ✦ 50 | ➤ 疾风轨迹 移速 +3% ✦ 70 | ◎ 引力亲和 磁吸半径 +18% ✦ 45 | ◆ 悟性 宝石经验 +4% ✦ 80 | ◐ 急速星核·外 全部冷却 ×0.98 ✦ 110 | ✧ 致命星辉·外 暴击率 +2% ✦ 90 | ⬢ 暗物质镀层 受伤 ×]"
+    },
+    {
+      "id": "nav-shop-items",
+      "label": "抽屉「星尘商店」内部按钮逐个真点",
+      "status": "pass",
+      "detail": "可点总数=11 启用=11 已真点=11 点不到=0 破坏性跳过=0"
+    },
+    {
+      "id": "nav-shop-close",
+      "label": "抽屉「星尘商店」以 backdrop 关闭",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "nav-codex",
+      "label": "抽屉「图鉴」打开",
+      "status": "pass",
+      "detail": "sheetTitle=图鉴 内部可点=0 []"
+    },
+    {
+      "id": "nav-codex-items",
+      "label": "抽屉「图鉴」内部按钮逐个真点",
+      "status": "pass",
+      "detail": "可点总数=0 启用=0 已真点=0 点不到=0 破坏性跳过=0"
+    },
+    {
+      "id": "nav-codex-close",
+      "label": "抽屉「图鉴」以 close 关闭",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "nav-unlocks",
+      "label": "抽屉「解锁与成就」打开",
+      "status": "pass",
+      "detail": "sheetTitle=解锁链 0/30 · 成就 0/20 内部可点=0 []"
+    },
+    {
+      "id": "nav-unlocks-items",
+      "label": "抽屉「解锁与成就」内部按钮逐个真点",
+      "status": "pass",
+      "detail": "可点总数=0 启用=0 已真点=0 点不到=0 破坏性跳过=0"
+    },
+    {
+      "id": "nav-unlocks-close",
+      "label": "抽屉「解锁与成就」以 close 关闭",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "opening-draft",
+      "label": "开局免费三选一真点选卡进战斗",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "start-btn",
+      "label": "开始按钮真点进入战斗",
+      "status": "pass",
+      "detail": "{\"t\":0.3,\"phase\":\"playing\",\"kills\":0,\"level\":1,\"hp\":112,\"maxHp\":112,\"stardust\":60,\"enemies\":16,\"near\":16,\"pos\":[0,0],\"dashCd\":0,\"overlays\":[]}"
+    },
+    {
+      "id": "timescale",
+      "label": "无头环境时间流速（基线环境数，非游戏判定）",
+      "status": "pass",
+      "detail": "scale=0.459"
+    },
+    {
+      "id": "keyboard-move",
+      "label": "真键盘 WASD 移动位移",
+      "status": "pass",
+      "detail": "dist=339 [0,0]->[240,-240]"
+    },
+    {
+      "id": "dash",
+      "label": "空格冲刺真按键（冷却或位移证据）",
+      "status": "pass",
+      "detail": "dashCd=0 dashWindowDist=910"
+    },
+    {
+      "id": "pause-esc",
+      "label": "Esc 打开暂停弹窗",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "resume-btn",
+      "label": "继续战斗按钮真点恢复",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "pause-esc-close",
+      "label": "暂停弹窗 Esc 关闭",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "reroll-btn",
+      "label": "重随真点后卡面或次数变化",
+      "status": "pass",
+      "detail": "⚄ 重随 （1） -> ⚄ 重随 （0）"
+    },
+    {
+      "id": "card-key-2",
+      "label": "键盘 2 选卡关弹窗",
+      "status": "pass",
+      "detail": "level 4 -> 4"
+    },
+    {
+      "id": "skip-btn",
+      "label": "跳过真点关弹窗且跳过明细+10",
+      "status": "pass",
+      "detail": "skipsDetail 0 -> 10 total 77 -> 77 closed=true"
+    },
+    {
+      "id": "banish-btn",
+      "label": "放逐按钮（次数为 0 时禁用态）",
+      "status": "skip",
+      "detail": "{\"text\":\"✕ 放逐 （0）\",\"disabled\":true}"
+    },
+    {
+      "id": "card-click",
+      "label": "升级卡真点选卡关弹窗",
+      "status": "pass",
+      "detail": "level 7 -> 7"
+    },
+    {
+      "id": "kills",
+      "label": "真人路径击杀数增长",
+      "status": "pass",
+      "detail": "kills=175"
+    },
+    {
+      "id": "choice-opt",
+      "label": "NPC 抉择选项真点关弹窗",
+      "status": "pass",
+      "detail": "options=3 [\"星核碎片 ✦-45⚔+9% 1\",\"护符 ❤-18🛡受伤-15% 2\",\"👋 离开 — 3\"]"
+    },
+    {
+      "id": "revive-skip-btn",
+      "label": "复活弹窗「放弃」真点",
+      "status": "pass",
+      "detail": "title=星尘未熄？"
+    },
+    {
+      "id": "settlement",
+      "label": "结算弹窗出现且数字与状态对账",
+      "status": "pass",
+      "detail": "head=星尘熄灭 d-kills=196 stateKills=196 d-time=03:37"
+    },
+    {
+      "id": "share-btn",
+      "label": "分享战绩真点触发 share 或反馈",
+      "status": "pass",
+      "detail": "shareCalls=1 toast=分享成功！"
+    },
+    {
+      "id": "double-btn",
+      "label": "星尘×2 真点后有状态变化（数值/文案/禁用）",
+      "status": "pass",
+      "detail": "分享战绩，星尘 ×2 -> 分享战绩，星尘 ×2 disabled=false detail: 击杀+8存活+36跳过选择+10保底/首局加成+167本局星尘✦ 221\n       余额✦ 98650 -> 击杀+8存活+36跳过选择+10保底/首局加成+167本局星尘✦ 442\n       余额✦ 98871"
+    },
+    {
+      "id": "title-btn",
+      "label": "回标题真点",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "revive-btn",
+      "label": "复活按钮真点后复活（hp>0 且复活弹窗关）",
+      "status": "pass",
+      "detail": "after={\"t\":2.4,\"phase\":\"levelup\",\"kills\":24,\"level\":3,\"hp\":67,\"maxHp\":112,\"stardust\":2,\"enemies\":0,\"near\":0,\"pos\":[0,0],\"dashCd\":0,\"overlays\":[\"levelup-overlay\"]} reviveOverlayOn=false btn=分享中…"
+    },
+    {
+      "id": "restart-btn",
+      "label": "再来一局真点重开（计时重置）",
+      "status": "pass",
+      "detail": "{\"t\":0,\"phase\":\"levelup\",\"kills\":0,\"level\":1,\"hp\":112,\"maxHp\":112,\"stardust\":0,\"enemies\":14,\"near\":14,\"pos\":[0,0],\"dashCd\":0,\"overlays\":[\"levelup-overlay\"]}"
+    },
+    {
+      "id": "mobile-start",
+      "label": "手机尺寸触摸点开始进入战斗",
+      "status": "pass",
+      "detail": "startBtnH=64px"
+    },
+    {
+      "id": "mobile-joystick",
+      "label": "手机摇杆拖动真触摸移动位移",
+      "status": "pass",
+      "detail": "dist=208 [0,0]->[197,-66]"
+    }
+  ],
+  "blind": null,
+  "consoleErrors": [
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED"
+  ],
+  "failedRequests": [
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests"
+  ],
+  "summary": {
+    "pass": 38,
+    "fail": 0,
+    "skip": 1,
+    "uncovered": [],
+    "passRate": 100,
+    "consoleErrorCount": 33,
+    "failedRequestCount": 33,
+    "failedExternalCount": 33,
+    "failedLocalCount": 0
+  }
+}

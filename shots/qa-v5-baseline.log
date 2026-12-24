@@ -1,0 +1,15 @@
+BASE http://127.0.0.1:46141 buildHash 88e80ee05d485041 OUT /home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/qa-v5/2026-12-24T09-52-37/
+[PASS] title 标题屏出现且开始按钮可见 — title=星尘守卫 start=开始守卫 loadMs=23227
+标题屏可点清单: [{"id":"nav-character","cls":"nav-btn","text":"守卫与难度4 角色 · 3 难度","disabled":false},{"id":"nav-shop","cls":"nav-btn","text":"星尘商店永久强化","disabled":false},{"id":"nav-codex","cls":"nav-btn","text":"图鉴武器 · 进化线索","disabled":false},{"id":"nav-unlocks","cls":"nav-btn","text":"解锁与成就解锁 0/30","disabled":false},{"id":"start-btn","cls":"big-btn","text":"开始守卫","disabled":false}]
+[PASS] mute-btn 静音按钮真点后图标变化 — 🔊 -> 🔇
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+page.waitForTimeout: Target page, context or browser has been closed
+    at humanPathAndButtons (/home/hatch/workspace/research/ai-game-factory/stardust-guardian/tools/qa-v5.mjs:190:14)
+    at async file:///home/hatch/workspace/research/ai-game-factory/stardust-guardian/tools/qa-v5.mjs:676:5 {
+  log: []
+}
+
+Node.js v24.22.1

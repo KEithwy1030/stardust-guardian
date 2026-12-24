@@ -9,6 +9,7 @@ import {
   PASSIVE_EFFECTS,
   SKIP_STARDUST,
 } from '../sim/config';
+import { NPC_EFFECTS, RANDOM_EFFECTS } from '../sim/events';
 
 export type Lang = 'zh' | 'en';
 let current: Lang = 'zh';
@@ -110,8 +111,8 @@ const UI: Record<string, [string, string]> = {
   evoBadge: ['进化线索', 'Evo clue'],
   reviveAdTitle: ['看广告复活？', 'Watch an ad to revive?'],
   reviveShareTitle: ['星尘未熄？', 'The stardust still burns?'],
-  reviveAdDesc: ['回 60% 血 + 清屏冲击波，每局 1 次', 'Restore 60% HP + screen-clearing shockwave, once per run'],
-  reviveShareDesc: ['回 60% 血 + 清屏冲击波，每局 1 次。分享成功（或复制战绩）后复活，取消不复活', 'Restore 60% HP + shockwave, once per run. Share (or copy) your result to revive; canceling means no revive'],
+  reviveAdDesc: ['❤+60% · 💥清屏 · 每局 1 次', '❤+60% · 💥 Shockwave · once per run'],
+  reviveShareDesc: ['❤+60% · 💥清屏 · 每局 1 次（分享成功后复活）', '❤+60% · 💥 Shockwave · once per run (share to revive)'],
   reviveAdBtn: ['▶ 看广告复活', '▶ Watch ad & revive'],
   reviveShareBtn: ['分享战绩并复活', 'Share result & revive'],
   giveUp: ['放弃', 'Give up'],
@@ -173,9 +174,12 @@ const UI: Record<string, [string, string]> = {
   shareToast: ['战绩图已下载，文案已复制', 'Result card downloaded, text copied'],
   doubleXpHud: ['✦ 双倍经验', '✦ DOUBLE XP'],
   fountainHud: ['✦ 星尘喷泉', '✦ Stardust Fountain'],
-  fountainPicked: ['✦ 喷泉拾取：经验+治疗+星尘', '✦ Fountain claimed: XP + heal + stardust'],
+  fountainPicked: [`✦ ❤+${RANDOM_EFFECTS.fountainHeal} ✦+${RANDOM_EFFECTS.fountainDust} 经验+${Math.round(RANDOM_EFFECTS.fountainXpFrac * 100)}%`, `✦ ❤+${RANDOM_EFFECTS.fountainHeal} ✦+${RANDOM_EFFECTS.fountainDust} XP+${Math.round(RANDOM_EFFECTS.fountainXpFrac * 100)}%`],
   deathCause: ['死因', 'Cause of death'],
   nextUnlockGap: ['差多少解锁下一件', 'Next unlock progress'],
+  chaseDone: ['已达成，结算解锁！', 'Done — unlocks at settlement!'],
+  routeReady: ['选它，开箱即进化！', 'Pick it, then open a chest to evolve!'],
+  buildForming: ['构筑成型中…', 'Build forming…'],
   langBtn: ['EN', '中文'],
 };
 export function t(key: string): string {
@@ -406,54 +410,105 @@ export const enemyName = (kind: string, fb: string): string => (current === 'en'
 export const enemyDesc = (kind: string, fb: string): string => (current === 'en' ? ENEMY_EN[kind]?.desc ?? fb : fb);
 export const enemyWeakness = (kind: string, fb: string): string => (current === 'en' ? ENEMY_EN[kind]?.weakness ?? fb : fb);
 
-// ---------- 剧情 / NPC / 随机事件（按 id 映射，sim 文案只作中文兜底） ----------
-const STORY_EN: Record<string, { title: string; text: string }> = {
-  prologue: { title: 'Prologue · The Stardust Core', text: 'Before the core went dark it left one line: hold it, and the tide will break. Guardian — draw your blade.' },
-  tide: { title: 'Act II · The Star Tide', text: 'The tide spills over the line and the core dims again. No retreat left — only forward, through them.' },
-  preBoss: { title: 'Finale · Beyond the Tide', text: 'The tide suddenly goes quiet. Something enormous is opening its eyes in the dark.' },
+// ---------- 剧情 / NPC / 随机事件（游戏 UI：图标+短句+数值，数值引 sim/events 单数据源） ----------
+const STORY_TEXT: Record<string, { title: [string, string]; text: [string, string] }> = {
+  prologue: { title: ['✦ 序章', '✦ PROLOGUE'], text: ['守住核心，星潮会退。', 'Hold the core. The tide will break.'] },
+  tide: { title: ['🌊 第二幕 · 星潮', '🌊 ACT II · STAR TIDE'], text: ['退无可退，往前杀。', 'No retreat. Cut forward.'] },
+  preBoss: { title: ['☠ 终幕', '☠ FINALE'], text: ['黑暗里，有东西睁眼了。', 'Something vast opens its eyes.'] },
 };
-export const storyText = (id: string, title: string, text: string): { title: string; text: string } =>
-  current === 'en' && STORY_EN[id] ? STORY_EN[id] : { title, text };
-
-const NPC_EN: Record<string, { title: string; text: string }> = {
-  merchant: { title: 'Wandering Merchant', text: 'A figure in a star-chart cloak steps out of the tide: "Guardian, I make only one deal."' },
-  wounded: { title: 'Wounded Guardian', text: 'The previous guardian lies in the stardust, gripping your hand: "The core… don\'t let it die."' },
+export const storyText = (id: string, title: string, text: string): { title: string; text: string } => {
+  const s = STORY_TEXT[id];
+  return s ? { title: pick(s.title[0], s.title[1]), text: pick(s.text[0], s.text[1]) } : { title, text };
 };
-export const npcText = (id: string, title: string, text: string): { title: string; text: string } =>
-  current === 'en' && NPC_EN[id] ? NPC_EN[id] : { title, text };
 
-const NPC_OPTION_EN: Record<string, { label: string; desc: string }> = {
-  'merchant:buy': { label: 'Buy the core shard', desc: 'Pay 45 stardust; +9% all damage this run' },
-  'merchant:blood': { label: 'Trade blood for a charm', desc: 'Pay 18 HP; take 15% less damage this run' },
-  'merchant:decline': { label: 'Decline and leave', desc: 'Nothing happens; keep fighting' },
-  'wounded:rescue': { label: 'Help him up', desc: 'Pay 15 HP; he shows the way: +8% speed, +40% magnet this run' },
-  'wounded:leave': { label: 'Take his stardust', desc: 'Gain 35 stardust, but his grudge draws a stronger wave (60s)' },
+const NPC_TEXT: Record<string, { title: [string, string]; text: [string, string] }> = {
+  merchant: { title: ['流浪商人', 'Wandering Merchant'], text: ['「只做一笔生意。」', '"One deal only."'] },
+  wounded: { title: ['受伤的守卫者', 'Wounded Guardian'], text: ['「核心……别让它熄了。」', '"The core… don\'t let it die."'] },
 };
-export const npcOption = (id: string, label: string, desc: string): { label: string; desc: string } =>
-  current === 'en' && NPC_OPTION_EN[id] ? NPC_OPTION_EN[id] : { label, desc };
-
-const RESOLVED_EN: Record<string, string> = {
-  'merchant:buy': 'The shard melts into your weapon. Your firepower surges.',
-  'merchant:blood': 'The charm settles on your chest; the tide sounds farther away.',
-  'merchant:decline': 'The merchant shrugs and vanishes into the tide.',
-  'wounded:rescue': 'He stands with your help and points to a brighter path.',
-  'wounded:leave': 'Stardust in hand — but the tide behind you sounds angrier.',
+export const npcText = (id: string, title: string, text: string): { title: string; text: string } => {
+  const n = NPC_TEXT[id];
+  return n ? { title: pick(n.title[0], n.title[1]), text: pick(n.text[0], n.text[1]) } : { title, text };
 };
-export const choiceResolvedText = (optionId: string, fb: string): string =>
-  current === 'en' ? RESOLVED_EN[optionId] ?? fb : fb;
 
-const RANDOM_EN: Record<string, { title: string; warning: string; text: string }> = {
-  meteorShower: { title: 'Meteor Shower', warning: 'The sky cracks — a meteor shower is coming. Lead it into the pack!', text: 'Meteors fall, stardust flies!' },
-  fountain: { title: 'Stardust Fountain', warning: 'Stardust is surging nearby, for a limited time.', text: 'A stardust fountain erupts — reach it within 20s!' },
-  hunter: { title: 'Elite Hunter', warning: 'Something is watching you from the dark…', text: 'The Elite Hunter appears — kill it for rich rewards!' },
-  doubleXp: { title: 'Starlight Resonance', warning: 'The core\'s light is growing brighter…', text: 'Starlight Resonance: double XP for 20s!' },
+/** 选项 = 短标签 + 代价/收益 chips（图标+数字），不再写句子。 */
+export interface NpcChip { text: string; kind: 'cost' | 'gain' | 'warn' | 'none' }
+export interface NpcOptionView { label: string; chips: NpcChip[] }
+const pct = (mul: number): string => `${mul >= 1 ? '+' : '-'}${Math.abs(Math.round((mul - 1) * 100))}%`;
+export function npcOption(id: string, label: string, _desc: string): NpcOptionView {
+  const e = NPC_EFFECTS;
+  switch (id) {
+    case 'merchant:buy':
+      return { label: pick('星核碎片', 'Core Shard'), chips: [
+        { text: `✦${e.merchantBuyDust}`, kind: 'cost' },
+        { text: `⚔${pct(e.merchantBuyDamageMul)}`, kind: 'gain' },
+      ] };
+    case 'merchant:blood':
+      return { label: pick('护符', 'Charm'), chips: [
+        { text: `❤-${e.merchantBloodHp}`, kind: 'cost' },
+        { text: pick(`🛡受伤${pct(e.merchantBloodTakenMul)}`, `🛡Taken ${pct(e.merchantBloodTakenMul)}`), kind: 'gain' },
+      ] };
+    case 'merchant:decline':
+      return { label: pick('离开', 'Leave'), chips: [{ text: '—', kind: 'none' }] };
+    case 'wounded:rescue':
+      return { label: pick('扶起他', 'Help Him'), chips: [
+        { text: `❤-${e.woundedRescueHp}`, kind: 'cost' },
+        { text: `👟${pct(e.woundedSpeedMul)}`, kind: 'gain' },
+        { text: `🧲${pct(e.woundedMagnetMul)}`, kind: 'gain' },
+      ] };
+    case 'wounded:leave':
+      return { label: pick('拿走星尘', 'Take Stardust'), chips: [
+        { text: `✦+${e.woundedLeaveDust}`, kind: 'gain' },
+        { text: `👹×${e.curseSpawnMul} · ${e.curseSeconds}s`, kind: 'warn' },
+      ] };
+    default:
+      return { label, chips: [] };
+  }
+}
+
+export function choiceResolvedText(optionId: string, fb: string): string {
+  const e = NPC_EFFECTS;
+  switch (optionId) {
+    case 'merchant:buy': return `⚔${pct(e.merchantBuyDamageMul)}`;
+    case 'merchant:blood': return pick(`🛡受伤${pct(e.merchantBloodTakenMul)}`, `🛡Taken ${pct(e.merchantBloodTakenMul)}`);
+    case 'merchant:decline': return pick('👋 商人消失', '👋 Merchant gone');
+    case 'wounded:rescue': return `👟${pct(e.woundedSpeedMul)} 🧲${pct(e.woundedMagnetMul)}`;
+    case 'wounded:leave': return `✦+${e.woundedLeaveDust} ⚠${e.curseSeconds}s`;
+    default: return fb;
+  }
+}
+
+const RANDOM_TEXT: Record<string, { title: [string, string]; warning: [string, string]; text: [string, string] }> = {
+  meteorShower: {
+    title: ['☄ 陨星雨', '☄ METEOR SHOWER'],
+    warning: ['⚠ 引向怪群！', '⚠ Lure it into the pack!'],
+    text: [`☄ ${RANDOM_EFFECTS.meteorSeconds}s 砸落！`, `☄ ${RANDOM_EFFECTS.meteorSeconds}s of impact!`],
+  },
+  fountain: {
+    title: ['✦ 星尘喷泉', '✦ STARDUST FOUNTAIN'],
+    warning: ['⚠ 附近喷涌', '⚠ Surging nearby'],
+    text: [
+      `⏱${RANDOM_EFFECTS.fountainSeconds}s ❤+${RANDOM_EFFECTS.fountainHeal} ✦+${RANDOM_EFFECTS.fountainDust} 经验+${Math.round(RANDOM_EFFECTS.fountainXpFrac * 100)}%`,
+      `⏱${RANDOM_EFFECTS.fountainSeconds}s ❤+${RANDOM_EFFECTS.fountainHeal} ✦+${RANDOM_EFFECTS.fountainDust} XP+${Math.round(RANDOM_EFFECTS.fountainXpFrac * 100)}%`,
+    ],
+  },
+  hunter: {
+    title: ['👹 精英猎手', '👹 ELITE HUNTER'],
+    warning: ['⚠ 被盯上了……', '⚠ It is watching you…'],
+    text: [`☠ 击杀 → 💎+${RANDOM_EFFECTS.hunterGem} ✦+${RANDOM_EFFECTS.hunterDust}`, `☠ Kill → 💎+${RANDOM_EFFECTS.hunterGem} ✦+${RANDOM_EFFECTS.hunterDust}`],
+  },
+  doubleXp: {
+    title: ['⭐ 星辉共鸣', '⭐ STARLIGHT'],
+    warning: ['⚠ 核心变亮……', '⚠ The core brightens…'],
+    text: [`经验 ×2 · ${RANDOM_EFFECTS.doubleXpSeconds}s`, `XP ×2 · ${RANDOM_EFFECTS.doubleXpSeconds}s`],
+  },
 };
 export const randomEventText = (
   id: string, title: string, text: string, warning: boolean,
 ): { title: string; text: string } => {
-  if (current !== 'en' || !RANDOM_EN[id]) return { title, text };
-  const r = RANDOM_EN[id];
-  return { title: r.title, text: warning ? r.warning : r.text };
+  const r = RANDOM_TEXT[id];
+  if (!r) return { title, text };
+  const line = warning ? r.warning : r.text;
+  return { title: pick(r.title[0], r.title[1]), text: pick(line[0], line[1]) };
 };
 
 // ---------- 结算明细 / 分享 ----------

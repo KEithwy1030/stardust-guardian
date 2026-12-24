@@ -1,0 +1,68 @@
+BASE http://127.0.0.1:35665 buildHash b16d6e7d0f5eb865 OUT /home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/qa-v5/2026-12-24T11-20-40/
+[PASS] title 标题屏出现且开始按钮可见 — title=星尘守卫 start=开始守卫 loadMs=8648
+标题屏可点清单: [{"id":"nav-character","cls":"nav-btn","text":"守卫与难度4 角色 · 3 难度","disabled":false},{"id":"nav-shop","cls":"nav-btn","text":"星尘商店永久强化","disabled":false},{"id":"nav-codex","cls":"nav-btn","text":"图鉴武器 · 进化线索","disabled":false},{"id":"nav-unlocks","cls":"nav-btn","text":"解锁与成就解锁 0/30","disabled":false},{"id":"start-btn","cls":"big-btn","text":"开始守卫","disabled":false}]
+[PASS] mute-btn 静音按钮真点后图标变化 — 🔊 -> 🔇
+[PASS] lang-btn 语言切换真点后开始按钮文案变化 — 开始守卫 -> START
+[PASS] nav-character 抽屉「守卫与难度」打开 — sheetTitle=选择守卫与难度 内部可点=7 [守 守卫 Guardian 星尘护盾：每 15 秒获得一层护盾，抵挡一次任意伤害 | ? ？？？ Comet Hunter 🔒 单局击杀 900 | ? ？？？ Gravity Priest 🔒 单局拾取宝石 1500 | ? ？？？ Ember Berserk
+  真点 [守卫与难度] 守 守卫 Guardian 星尘护盾：每 15 （无可见状态变化，可能只是选中态）
+  真点 [守卫与难度] 标准 刷怪 ×1 · 星尘 ×1（无可见状态变化，可能只是选中态）
+[PASS] nav-character-items 抽屉「守卫与难度」内部按钮逐个真点 — 可点总数=7 启用=2 已真点=2 点不到=0 破坏性跳过=0
+[FAIL] nav-character-close 抽屉「守卫与难度」以 esc 关闭
+[PASS] nav-shop 抽屉「星尘商店」打开 — sheetTitle=星尘商店 · 余额 ✦ 99999 内部可点=11 [✦ 星尘火力 全部伤害 +4%（乘算） ✦ 60 | ♥ 星壳体魄 血量上限 +12 ✦ 50 | ➤ 疾风轨迹 移速 +3% ✦ 70 | ◎ 引力亲和 磁吸半径 +18% ✦ 45 | ◆ 悟性 宝石经验 +4% ✦ 80 | ◐ 急速星核
+  真点 [星尘商店] ✦ 星尘火力 全部伤害 +4%（乘算） ✦ 60
+  真点 [星尘商店] ♥ 星壳体魄 血量上限 +12 ✦ 50
+  真点 [星尘商店] ➤ 疾风轨迹 移速 +3% ✦ 70
+  真点 [星尘商店] ◎ 引力亲和 磁吸半径 +18% ✦ 45
+  真点 [星尘商店] ◆ 悟性 宝石经验 +4% ✦ 80
+  真点 [星尘商店] ◐ 急速星核·外 全部冷却 ×0.98 ✦ 11
+  真点 [星尘商店] ✧ 致命星辉·外 暴击率 +2% ✦ 90
+  真点 [星尘商店] ⬢ 暗物质镀层 受伤 ×0.96（总减伤上限 4
+  真点 [星尘商店] ✿ 恒星呼吸 每秒回复 +0.35 血 ✦ 75
+  真点 [星尘商店] ♻ 星尘复活 每局复活 1 次回 50% 血 ✦
+  真点 [星尘商店] ☄ 先行者 开局免费三选一 +1 次 ✦ 400
+[PASS] nav-shop-items 抽屉「星尘商店」内部按钮逐个真点 — 可点总数=11 启用=11 已真点=11 点不到=0 破坏性跳过=0
+[FAIL] nav-shop-close 抽屉「星尘商店」以 backdrop 关闭
+[PASS] nav-codex 抽屉「图鉴」打开 — sheetTitle=图鉴 内部可点=0 []
+[PASS] nav-codex-items 抽屉「图鉴」内部按钮逐个真点 — 可点总数=0 启用=0 已真点=0 点不到=0 破坏性跳过=0
+[PASS] nav-codex-close 抽屉「图鉴」以 close 关闭
+[PASS] nav-unlocks 抽屉「解锁与成就」打开 — sheetTitle=解锁链 0/30 · 成就 0/20 内部可点=0 []
+[PASS] nav-unlocks-items 抽屉「解锁与成就」内部按钮逐个真点 — 可点总数=0 启用=0 已真点=0 点不到=0 破坏性跳过=0
+[PASS] nav-unlocks-close 抽屉「解锁与成就」以 close 关闭
+[PASS] opening-draft 开局免费三选一真点选卡进战斗
+[PASS] start-btn 开始按钮真点进入战斗 — {"t":0.1,"phase":"playing","kills":0,"level":1,"hp":112,"maxHp":112,"stardust":60,"enemies":16,"near":16,"pos":[0,0],"dashCd":0,"overlays":[]}
+timeScale(游戏秒/墙钟秒)= 0.174
+[PASS] timescale 无头环境时间流速（基线环境数，非游戏判定） — scale=0.174
+[PASS] keyboard-move 真键盘 WASD 移动位移 — dist=763 [0,0]->[545,-534]
+[PASS] dash 空格冲刺真按键（冷却或位移证据） — dashCd=0 dashWindowDist=605
+[PASS] pause-esc Esc 打开暂停弹窗
+[PASS] resume-btn 继续战斗按钮真点恢复
+[PASS] pause-esc-close 暂停弹窗 Esc 关闭
+升级弹窗可点: [{"id":"","cls":"card rarity-rare","text":"稀有 新 新星脉冲 新武器 Lv.1 以自身为中心周期爆发，推开并伤害一圈。 伤","disabled":false},{"id":"","cls":"card rarity-rare","text":"稀有 引 引力场 新被动 Lv.1 磁吸半径 ×1.3，宝石经验 +4% 磁吸 ","disabled":false},{"id":"","cls":"card rarity-common","text":"普通 星 星尘炮 Lv.1 → Lv.2 朝最近敌人连射星弹，穿透成串。 伤害 ","disabled":false},{"id":"reroll-btn","cls":"ghost-btn","text":"⚄ 重随 （1）","disabled":false},{"id":"banish-btn","cls":"ghost-btn","text":"✕ 放逐 （0）","disabled":true},{"id":"skip-btn","cls":"ghost-btn","text":"跳过 +10 星尘","disabled":false}]
+[PASS] reroll-btn 重随真点后卡面或次数变化 — ⚄ 重随 （1） -> ⚄ 重随 （0）
+[PASS] card-key-2 键盘 2 选卡关弹窗 — level 3 -> 3
+升级弹窗可点: [{"id":"","cls":"card rarity-rare","text":"稀有 连 连锁闪电 新武器 Lv.1 打最近敌人并跳跃传导。 伤害 32 · 冷","disabled":false},{"id":"","cls":"card rarity-common","text":"普通 星 星尘炮 Lv.1 → Lv.2 朝最近敌人连射星弹，穿透成串。 伤害 ","disabled":false},{"id":"","cls":"card rarity-rare","text":"稀有 新 新星脉冲 新武器 Lv.1 以自身为中心周期爆发，推开并伤害一圈。 伤","disabled":false},{"id":"reroll-btn","cls":"ghost-btn","text":"⚄ 重随 （0）","disabled":true},{"id":"banish-btn","cls":"ghost-btn","text":"✕ 放逐 （0）","disabled":true},{"id":"skip-btn","cls":"ghost-btn","text":"跳过 +10 星尘","disabled":false}]
+[PASS] skip-btn 跳过真点关弹窗且跳过明细+10 — skipsDetail 0 -> 10 total 73 -> 74 closed=true
+升级弹窗可点: [{"id":"","cls":"card rarity-rare","text":"稀有 扩 扩散透镜 Lv.1 → Lv.2 全部范围/半径 ×1.12 范围 ×","disabled":false},{"id":"","cls":"card rarity-rare","text":"稀有 增 增幅镜片 新被动 Lv.1 全部伤害 ×1.14 伤害 ×1 → ×1","disabled":false},{"id":"","cls":"card rarity-rare","text":"稀有 连 连锁闪电 新武器 Lv.1 打最近敌人并跳跃传导。 伤害 32 · 冷","disabled":false},{"id":"reroll-btn","cls":"ghost-btn","text":"⚄ 重随 （0）","disabled":true},{"id":"banish-btn","cls":"ghost-btn","text":"✕ 放逐 （0）","disabled":true},{"id":"skip-btn","cls":"ghost-btn","text":"跳过 +10 星尘","disabled":false}]
+[SKIP] banish-btn 放逐按钮（次数为 0 时禁用态） — {"text":"✕ 放逐 （0）","disabled":true}
+升级等待中 {"t":17.2,"phase":"levelup","kills":82,"level":5,"hp":66,"maxHp":112,"stardust":76,"enemies":14,"near":14,"pos":[761,-991],"dashCd":0.42,"overlays":["levelup-overlay"]}
+升级弹窗可点: [{"id":"","cls":"card rarity-rare","text":"稀有 引 引力场 新被动 Lv.1 磁吸半径 ×1.3，宝石经验 +4% 磁吸 ","disabled":false},{"id":"","cls":"card rarity-common","text":"普通 环 环绕星刃 Lv.1 → Lv.2 星刃绕身旋转，切割贴身怪群，强击退。","disabled":false},{"id":"","cls":"card rarity-rare","text":"稀有 连 连锁闪电 新武器 Lv.1 打最近敌人并跳跃传导。 伤害 32 · 冷","disabled":false},{"id":"reroll-btn","cls":"ghost-btn","text":"⚄ 重随 （0）","disabled":true},{"id":"banish-btn","cls":"ghost-btn","text":"✕ 放逐 （0）","disabled":true},{"id":"skip-btn","cls":"ghost-btn","text":"跳过 +10 星尘","disabled":false}]
+[PASS] card-click 升级卡真点选卡关弹窗 — level 6 -> 6
+[PASS] kills 真人路径击杀数增长 — kills=120
+[PASS] choice-opt NPC 抉择选项真点关弹窗 — options=3 ["星核碎片 ✦-45⚔+9% 1","护符 ❤-18🛡受伤-15% 2","👋 离开 — 3"]
+WAIT TIMEOUT revive
+[PASS] revive-skip-btn 复活弹窗「放弃」真点 — title=星尘未熄？
+[PASS] settlement 结算弹窗出现且数字与状态对账 — head=星尘熄灭 d-kills=125 stateKills=125 d-time=03:37
+结算可点清单: [{"id":"restart-btn","cls":"big-btn","text":"再来一局","disabled":false},{"id":"double-btn","cls":"ghost-btn","text":"分享战绩，星尘 ×2","disabled":false},{"id":"share-btn","cls":"ghost-btn","text":"分享战绩","disabled":false},{"id":"download-card-btn","cls":"ghost-btn","text":"下载战绩卡","disabled":false},{"id":"title-btn","cls":"ghost-btn","text":"回标题","disabled":false}]
+[PASS] share-btn 分享战绩真点触发 share 或反馈 — shareCalls=1 toast=分享成功！
+[PASS] double-btn 星尘×2 真点后有状态变化（数值/文案/禁用） — 分享战绩，星尘 ×2 -> 分享战绩，星尘 ×2 disabled=false detail: 击杀+5存活+36跳过选择+10保底/首局加成+170本局星尘✦ 221
+       余额✦ 98570 -> 击杀+5存活+36跳过选择+10保底/首局加成+170本局星尘✦ 442
+       余额✦ 98791
+[PASS] title-btn 回标题真点
+WAIT TIMEOUT revive2
+[PASS] revive-btn 复活按钮真点后复活（hp>0 且复活弹窗关） — after={"t":2.1,"phase":"levelup","kills":24,"level":3,"hp":67,"maxHp":112,"stardust":1,"enemies":0,"near":0,"pos":[0,0],"dashCd":0,"overlays":["levelup-overlay"
+WAIT TIMEOUT restart
+[FAIL] restart-btn 再来一局真点重开（计时重置） — {"t":0,"phase":"levelup","kills":0,"level":1,"hp":112,"maxHp":112,"stardust":0,"enemies":14,"near":14,"pos":[0,0],"dashCd":0,"overlays":["levelup-overlay"]}
+[PASS] mobile-start 手机尺寸触摸点开始进入战斗 — startBtnH=64px
+[PASS] mobile-joystick 手机摇杆拖动真触摸移动位移 — dist=225 [0,0]->[214,-71]
+SUMMARY {"pass":35,"fail":3,"skip":1,"uncovered":[],"passRate":92.1,"consoleErrorCount":27,"failedRequestCount":27,"failedExternalCount":27,"failedLocalCount":0}
+REPORT /home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/qa-v5/2026-12-24T11-20-40/report.md

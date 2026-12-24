@@ -1,0 +1,55 @@
+BASE http://127.0.0.1:46243 buildHash b16d6e7d0f5eb865 OUT /home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/qa-v5/2026-12-24T10-21-33/
+[PASS] title 标题屏出现且开始按钮可见 — title=星尘守卫 start=开始守卫 loadMs=6937
+标题屏可点清单: [{"id":"nav-character","cls":"nav-btn","text":"守卫与难度4 角色 · 3 难度","disabled":false},{"id":"nav-shop","cls":"nav-btn","text":"星尘商店永久强化","disabled":false},{"id":"nav-codex","cls":"nav-btn","text":"图鉴武器 · 进化线索","disabled":false},{"id":"nav-unlocks","cls":"nav-btn","text":"解锁与成就解锁 0/30","disabled":false},{"id":"start-btn","cls":"big-btn","text":"开始守卫","disabled":false}]
+[PASS] mute-btn 静音按钮真点后图标变化 — 🔊 -> 🔇
+[PASS] lang-btn 语言切换真点后开始按钮文案变化 — 开始守卫 -> START
+[PASS] nav-character 抽屉「守卫与难度」打开 — sheetTitle=选择守卫与难度 内部可点=7 [守 守卫 Guardian 星尘护盾：每 15 秒获得一层护盾，抵挡一次任意伤害 | ? ？？？ Comet Hunter 🔒 单局击杀 900 | ? ？？？ Gravity Priest 🔒 单局拾取宝石 1500 | ? ？？？ Ember Berserk
+  真点 [守卫与难度] 守 守卫 Guardian 星尘护盾：每 15 （无可见状态变化，可能只是选中态）
+  真点 [守卫与难度] 标准 刷怪 ×1 · 星尘 ×1（无可见状态变化，可能只是选中态）
+[PASS] nav-character-items 抽屉「守卫与难度」内部按钮逐个真点 — 可点总数=7 启用=2 已真点=2 点不到=0 破坏性跳过=0
+[FAIL] nav-character-close 抽屉「守卫与难度」以 esc 关闭
+[PASS] nav-shop 抽屉「星尘商店」打开 — sheetTitle=星尘商店 · 余额 ✦ 99999 内部可点=11 [✦ 星尘火力 全部伤害 +4%（乘算） ✦ 60 | ♥ 星壳体魄 血量上限 +12 ✦ 50 | ➤ 疾风轨迹 移速 +3% ✦ 70 | ◎ 引力亲和 磁吸半径 +18% ✦ 45 | ◆ 悟性 宝石经验 +4% ✦ 80 | ◐ 急速星核
+  真点 [星尘商店] ✦ 星尘火力 全部伤害 +4%（乘算） ✦ 60
+  真点 [星尘商店] ♥ 星壳体魄 血量上限 +12 ✦ 50
+  真点 [星尘商店] ➤ 疾风轨迹 移速 +3% ✦ 70
+  真点 [星尘商店] ◎ 引力亲和 磁吸半径 +18% ✦ 45
+  真点 [星尘商店] ◆ 悟性 宝石经验 +4% ✦ 80
+  真点 [星尘商店] ◐ 急速星核·外 全部冷却 ×0.98 ✦ 11
+  真点 [星尘商店] ✧ 致命星辉·外 暴击率 +2% ✦ 90
+  真点 [星尘商店] ⬢ 暗物质镀层 受伤 ×0.96（总减伤上限 4
+  真点 [星尘商店] ✿ 恒星呼吸 每秒回复 +0.35 血 ✦ 75
+  真点 [星尘商店] ♻ 星尘复活 每局复活 1 次回 50% 血 ✦
+  真点 [星尘商店] ☄ 先行者 开局免费三选一 +1 次 ✦ 400
+[PASS] nav-shop-items 抽屉「星尘商店」内部按钮逐个真点 — 可点总数=11 启用=11 已真点=11 点不到=0 破坏性跳过=0
+[FAIL] nav-shop-close 抽屉「星尘商店」以 backdrop 关闭
+[PASS] nav-codex 抽屉「图鉴」打开 — sheetTitle=图鉴 内部可点=0 []
+[PASS] nav-codex-items 抽屉「图鉴」内部按钮逐个真点 — 可点总数=0 启用=0 已真点=0 点不到=0 破坏性跳过=0
+[PASS] nav-codex-close 抽屉「图鉴」以 close 关闭
+[PASS] nav-unlocks 抽屉「解锁与成就」打开 — sheetTitle=解锁链 0/30 · 成就 0/20 内部可点=0 []
+[PASS] nav-unlocks-items 抽屉「解锁与成就」内部按钮逐个真点 — 可点总数=0 启用=0 已真点=0 点不到=0 破坏性跳过=0
+[PASS] nav-unlocks-close 抽屉「解锁与成就」以 close 关闭
+WAIT TIMEOUT playing
+[FAIL] start-btn 开始按钮真点进入战斗 — {"t":0,"phase":"levelup","kills":0,"level":1,"hp":112,"maxHp":112,"stardust":60,"enemies":14,"near":14,"pos":[0,0],"dashCd":0,"overlays":["levelup-overlay"]}
+timeScale(游戏秒/墙钟秒)= 0
+[PASS] timescale 无头环境时间流速（基线环境数，非游戏判定） — scale=0
+[FAIL] keyboard-move 真键盘 WASD 移动位移 — dist=0 [0,0]->[0,0]
+[FAIL] dash 空格冲刺真按键（冷却或位移证据） — dashCd=0 dashWindowDist=0
+WAIT TIMEOUT pause
+[FAIL] pause-esc Esc 打开暂停弹窗
+升级弹窗可点: [{"id":"","cls":"card rarity-rare","text":"稀有 扩 扩散透镜 新被动 Lv.1 全部范围/半径 ×1.12 范围 ×1 →","disabled":false},{"id":"","cls":"card rarity-rare","text":"稀有 引 引力场 新被动 Lv.1 磁吸半径 ×1.3，宝石经验 +4% 磁吸 ","disabled":false},{"id":"","cls":"card rarity-rare","text":"稀有 连 连锁闪电 新武器 Lv.1 打最近敌人并跳跃传导。 伤害 32 · 冷","disabled":false},{"id":"reroll-btn","cls":"ghost-btn","text":"⚄ 重随 （1）","disabled":false},{"id":"banish-btn","cls":"ghost-btn","text":"✕ 放逐 （0）","disabled":true},{"id":"skip-btn","cls":"ghost-btn","text":"跳过 +10 星尘","disabled":false}]
+[PASS] reroll-btn 重随真点后卡面或次数变化 — ⚄ 重随 （1） -> ⚄ 重随 （0）
+[PASS] card-key-2 键盘 2 选卡关弹窗 — level 1 -> 1
+[UNCOVERED] levelup-skip 升级弹窗 skip 未覆盖（等待预算内没等到足够升级） — state={"t":3.4,"phase":"playing","kills":10,"level":1,"hp":97,"maxHp":112,"stardust":63,"enemies":16,"near":16,"pos":[-767,0],"dashCd":0,"overlays":[]}
+[UNCOVERED] levelup-banish 升级弹窗 banish 未覆盖（等待预算内没等到足够升级） — state={"t":3.4,"phase":"playing","kills":10,"level":1,"hp":97,"maxHp":112,"stardust":63,"enemies":16,"near":16,"pos":[-767,0],"dashCd":0,"overlays":[]}
+[UNCOVERED] levelup-cardClick 升级弹窗 cardClick 未覆盖（等待预算内没等到足够升级） — state={"t":3.4,"phase":"playing","kills":10,"level":1,"hp":97,"maxHp":112,"stardust":63,"enemies":16,"near":16,"pos":[-767,0],"dashCd":0,"overlays":[]}
+[PASS] kills 真人路径击杀数增长 — kills=10
+[PASS] choice-opt NPC 抉择选项真点关弹窗 — options=3 ["星核碎片 ✦-45⚔+9% 1","护符 ❤-18🛡受伤-15% 2","👋 离开 — 3"]
+[FAIL] human-path-crash 真人路径阶段异常中断 — page.waitForTimeout: Target page, context or browser has been closed
+[FAIL] mobile-crash 手机触摸阶段异常中断 — browserContext.newPage: Target page, context or browser has been closed
+Browser logs:
+
+<launching> /home/hatch/.cache/ms-playwright/chromium-1260/chrome-linux64
+[盲测模拟 s0] 异常中断: browser.newContext: Target page, context or browser has been closed
+[盲测模拟 s1] 异常中断: browser.newContext: Target page, context or browser has been closed
+SUMMARY {"pass":18,"fail":8,"skip":0,"uncovered":["levelup-skip","levelup-banish","levelup-cardClick"],"passRate":69.2,"consoleErrorCount":94,"failedRequestCount":94}
+REPORT /home/hatch/workspace/research/ai-game-factory/stardust-guardian/shots/qa-v5/2026-12-24T10-21-33/report.md

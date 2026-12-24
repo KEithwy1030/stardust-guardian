@@ -70,19 +70,50 @@ def collect(base, skip_dirs=(), skip_files=()):
 
 
 def push_tree(owner, files, branch, message):
-    tree_items = []
-    for rel, full in files:
-        with open(full, "rb") as f:
-            content = base64.b64encode(f.read()).decode()
-        blob = call("POST", f"/repos/{owner}/{REPO}/git/blobs",
-                    {"content": content, "encoding": "base64"})
-        tree_items.append({"path": rel, "mode": "100644",
-                           "type": "blob", "sha": blob["sha"]})
-    tree = call("POST", f"/repos/{owner}/{REPO}/git/trees",
-                {"tree": tree_items})
+    # blob 复用（2026-12-24）：全量逐文件上传 657 文件/130MB 被超时杀掉、gh-pages 没轮到。
+    # 先拉分支现有 tree，本地算 git blob sha，未变文件直接引用已有 sha，只上传变更/新增。
     ref = call("GET", f"/repos/{owner}/{REPO}/git/ref/heads/{branch}",
                ok_codes=(404,))
     parents = [ref["object"]["sha"]] if ref.get("object") else []
+    existing = {}
+    if parents:
+        commit0 = call("GET", f"/repos/{owner}/{REPO}/git/commits/{parents[0]}")
+        tree0 = call("GET", f"/repos/{owner}/{REPO}/git/trees/"
+                     f"{commit0['tree']['sha']}?recursive=1")
+        existing = {i["path"]: i["sha"] for i in tree0.get("tree", [])
+                    if i.get("type") == "blob"}
+    import hashlib
+    tree_items = []
+    uploaded = 0
+    seen = set()
+    for rel, full in files:
+        seen.add(rel)
+        with open(full, "rb") as f:
+            raw = f.read()
+        sha = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+        if existing.get(rel) == sha:
+            continue  # 未变：base_tree 里已有，不进增量清单
+        blob = call("POST", f"/repos/{owner}/{REPO}/git/blobs",
+                    {"content": base64.b64encode(raw).decode(),
+                     "encoding": "base64"})
+        uploaded += 1
+        tree_items.append({"path": rel, "mode": "100644",
+                           "type": "blob", "sha": blob["sha"]})
+    # 本地已删文件：增量 tree 里 sha=null 表示删除
+    for rel in existing:
+        if rel not in seen:
+            tree_items.append({"path": rel, "mode": "100644",
+                               "type": "blob", "sha": None})
+    print(f"{branch}: {len(files)} files, {uploaded} blobs uploaded, "
+          f"{len(tree_items)} tree changes", flush=True)
+    if parents and not tree_items:
+        print(f"{branch}: no changes, already at {parents[0][:10]}", flush=True)
+        return
+    # 增量建 tree（base_tree+变更项）：全量 655 项建 tree 实测 422 超时
+    payload = {"tree": tree_items}
+    if parents:
+        payload["base_tree"] = commit0["tree"]["sha"]
+    tree = call("POST", f"/repos/{owner}/{REPO}/git/trees", payload)
     commit = call("POST", f"/repos/{owner}/{REPO}/git/commits",
                   {"message": message, "tree": tree["sha"], "parents": parents})
     if parents:
@@ -103,14 +134,17 @@ def main():
              ok_codes=(422,))
     print("repo:", "created" if r.get("id") else "already exists")
 
-    source = collect(ROOT, skip_dirs=("node_modules", "dist", "assets-raw", "__pycache__"),
+    # 先推构建上线，再推源码：源码推送出问题不许挡住站点更新。
+    # crazygames-single 是构建产物（8.7MB 单文件），不进源码树。
+    dist = collect(os.path.join(ROOT, "dist"))
+    push_tree(owner, dist, "gh-pages", "Stardust Guardian build")
+
+    source = collect(ROOT, skip_dirs=("node_modules", "dist", "assets-raw",
+                                      "__pycache__", "crazygames-single"),
                      skip_files=("deploy.py",))
     # deploy.py itself belongs in source too
     source.append(("deploy.py", os.path.join(ROOT, "deploy.py")))
     push_tree(owner, source, "main", "Stardust Guardian source")
-
-    dist = collect(os.path.join(ROOT, "dist"))
-    push_tree(owner, dist, "gh-pages", "Stardust Guardian build")
 
     pages = call("POST", f"/repos/{owner}/{REPO}/pages",
                  {"source": {"branch": "gh-pages", "path": "/"}},

@@ -6,7 +6,8 @@
 // BGM 分层：氛围垫+低音脉冲常开，鼓点/琶音/主旋律随 setIntensity(0..1)
 // 平滑淡入；setBossMode(true) 切调式（A 自然小调→A 小调/Bb/E 压迫进行）
 // 与节奏（96→134 BPM），在小节边界生效。奖励永远比惩罚响，
-// 总线过压缩器防爆音，同类音效限频 + 复音上限防糊。
+// 防破音：发声数上限+优先级抢占（重要音挤掉垫/琶音/开火）、密度增益（越密每声越轻）、
+// 主总线胶水压缩→限幅→软天花板（峰值 ≤-1dB 硬保证），同类音效限频/合并。
 import { readEventEx } from './contract';
 import { loadMuted, saveMuted } from './storage';
 
@@ -40,12 +41,21 @@ interface ToneOpts {
   /** 泛音层强度 0..1，默认 0.5；0 关闭 */
   partials?: number;
   filterFreq?: number; filterTo?: number;
-  dest?: GainNode; send?: number; echo?: number; vibrato?: number;
+  dest?: GainNode; send?: number; echo?: number; vibrato?: number; prio?: number;
 }
+interface Voice {
+  startAt: number; endAt: number; prio: number; music: boolean;
+  gain: GainNode; sources: AudioScheduledSourceNode[]; left: number; dead: boolean;
+}
+const MASTER_GAIN = 1.15;
+const CAP_TOTAL = 48; // 同时发声上限（tone/noise 计 1 声，泛音不另计）
+const CAP_SFX = 26;
+const CAP_MUSIC = 32;
+
 interface NoiseOpts {
   dur: number; gain: number; filterFreq: number; filterTo?: number;
   type?: BiquadFilterType; q?: number; delay?: number; at?: number;
-  attack?: number; dest?: GainNode; send?: number; echo?: number;
+  attack?: number; dest?: GainNode; send?: number; echo?: number; prio?: number;
 }
 
 export class AudioEngine {
@@ -59,6 +69,8 @@ export class AudioEngine {
   muted: boolean;
 
   private voices = 0;
+  private voiceList: Voice[] = [];
+  private prioHint = 3; // 当前音效优先级：0 垫 1 琶音 2 开火/命中/宝石 3 鼓/贝斯/主旋律 4 击杀 5 精英/升级 6 进化/Boss/胜负
   private lastAt = new Map<string, number>();
   private gemStreak = 0;
   private lastGemAt = 0;
@@ -93,17 +105,35 @@ export class AudioEngine {
     const ctx = new AC();
     this.ctx = ctx;
 
-    // 总线：master → 压缩器 → 输出（防爆音）
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.knee.value = 18;
-    comp.ratio.value = 6;
-    comp.attack.value = 0.003;
-    comp.release.value = 0.24;
-    comp.connect(ctx.destination);
+    // 总线：master → 胶水压缩 → 限幅 → 软天花板 → 输出。
+    // 旧单压缩器 attack 3ms 挡不住击杀/底鼓瞬态（峰值冲到 -0.8dB），
+    // 且无发声上限时并发 200+ 声源把音频线程压到爆音。限幅管瞬态，
+    // 软天花板（0.75 以下线性、渐近 0.89）给峰值 ≤-1dB 的硬保证。
+    const glue = ctx.createDynamicsCompressor();
+    glue.threshold.value = -16;
+    glue.knee.value = 14;
+    glue.ratio.value = 4;
+    glue.attack.value = 0.002;
+    glue.release.value = 0.18;
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -3.2;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.001;
+    limiter.release.value = 0.07;
+    const ceil = ctx.createWaveShaper();
+    const curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) {
+      const x = (i / 511.5) - 1;
+      const a = Math.abs(x);
+      curve[i] = Math.sign(x) * (a <= 0.75 ? a : 0.75 + 0.14 * Math.tanh((a - 0.75) / 0.14));
+    }
+    ceil.curve = curve;
+    ceil.oversample = '2x';
+    glue.connect(limiter).connect(ceil).connect(ctx.destination);
     this.master = ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 1.0;
-    this.master.connect(comp);
+    this.master.gain.value = this.muted ? 0 : MASTER_GAIN;
+    this.master.connect(glue);
 
     this.sfxBus = ctx.createGain();
     this.sfxBus.connect(this.master);
@@ -115,7 +145,7 @@ export class AudioEngine {
     const verb = ctx.createConvolver();
     verb.buffer = this.makeImpulse(2.4, 2.6);
     const verbWet = ctx.createGain();
-    verbWet.gain.value = 0.55;
+    verbWet.gain.value = 0.48;
     verb.connect(verbWet).connect(this.master);
     this.reverbIn = ctx.createGain();
     this.reverbIn.connect(verb);
@@ -130,7 +160,7 @@ export class AudioEngine {
     fbLp.frequency.value = 2400;
     delay.connect(fb).connect(fbLp).connect(delay);
     const delayWet = ctx.createGain();
-    delayWet.gain.value = 0.5;
+    delayWet.gain.value = 0.44;
     delay.connect(delayWet).connect(this.master);
     delay.connect(this.reverbIn); // 回声尾巴进混响，空间连成一片
     this.delayIn = ctx.createGain();
@@ -181,7 +211,7 @@ export class AudioEngine {
     this.muted = !this.muted;
     saveMuted(this.muted);
     if (this.ctx && this.master) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 1.0, this.ctx.currentTime, 0.02);
+      this.master.gain.setTargetAtTime(this.muted ? 0 : MASTER_GAIN, this.ctx.currentTime, 0.02);
     }
     return this.muted;
   }
@@ -285,7 +315,54 @@ export class AudioEngine {
     this.lastAt.set(key, now);
     return true;
   }
-  private crowded(): boolean { return this.voices > 34; }
+  private activeVoices(): Voice[] {
+    const now = (this.ctx as AudioContext).currentTime;
+    return this.voiceList.filter((v) => !v.dead && v.endAt > now && v.startAt <= now + 0.03);
+  }
+  private crowded(): boolean {
+    return this.activeVoices().filter((v) => !v.music).length >= 20;
+  }
+  /** 密度增益：同时响的音效越多，每声越轻（重要音效地板更高），爽感靠音高/层次不靠叠音量。 */
+  private densityScale(prio: number): number {
+    const n = this.activeVoices().filter((v) => !v.music).length;
+    return prio >= 5
+      ? Math.max(0.65, Math.min(1, Math.sqrt(14 / Math.max(14, n))))
+      : Math.max(0.38, Math.min(1, Math.sqrt(9 / Math.max(9, n))));
+  }
+  private steal(v: Voice, now: number): void {
+    v.dead = true;
+    this.voiceList = this.voiceList.filter((x) => x !== v);
+    v.gain.gain.setTargetAtTime(0, now, 0.003); // 6ms 级淡出防咔哒
+    for (const src of v.sources) { try { src.stop(now + 0.04); } catch { /* 已停 */ } }
+  }
+  /** 发声准入：超上限时抢占最低优先级（垫/琶音/开火先让位），抢不到就丢弃本声。 */
+  private admit(prio: number, music: boolean, startAt: number, endAt: number, gain: GainNode): Voice | null {
+    const now = (this.ctx as AudioContext).currentTime;
+    this.voiceList = this.voiceList.filter((v) => !v.dead && v.endAt > now);
+    const active = this.activeVoices();
+    const mus = active.filter((v) => v.music).length;
+    const overTotal = active.length >= CAP_TOTAL;
+    const overSub = music ? mus >= CAP_MUSIC : active.length - mus >= CAP_SFX;
+    if (overTotal || overSub) {
+      const pool = active.filter((v) =>
+        (!overTotal || overSub ? v.music === music : true) &&
+        (v.prio < prio || (v.prio === prio && prio >= 5)));
+      if (!pool.length) return null;
+      pool.sort((a, b) => a.prio - b.prio || a.startAt - b.startAt);
+      this.steal(pool[0], now);
+    }
+    const voice: Voice = { startAt, endAt, prio, music, gain, sources: [], left: 0, dead: false };
+    this.voiceList.push(voice);
+    this.voices = this.activeVoices().length;
+    return voice;
+  }
+  private release(v: Voice): void {
+    if (v.dead) return;
+    if (--v.left <= 0) {
+      v.dead = true;
+      this.voiceList = this.voiceList.filter((x) => x !== v);
+    }
+  }
 
   // ---------- 合成原语（全部人性化） ----------
   private route(g: GainNode, dest: GainNode | undefined, send: number, echo: number): void {
@@ -304,17 +381,24 @@ export class AudioEngine {
   private tone(o: ToneOpts): void {
     if (!this.ctx) return;
     const ctx = this.ctx;
+    const music = o.dest !== undefined;
+    const prio = o.prio ?? this.prioHint;
     const hum = o.humanize ?? 0.045;
     const pitchMul = 1 + rand(-hum, hum);
-    const t0 = (o.at ?? ctx.currentTime + (o.delay ?? 0)) + rand(-0.002, 0.002);
+    const t0 = Math.max(ctx.currentTime,
+      (o.at ?? ctx.currentTime + (o.delay ?? 0)) + rand(-0.002, 0.002));
     const dur = o.dur * rand(0.85, 1.25);
     const attack = (o.attack ?? 0.004) * rand(0.6, 1.9);
-    const peak = o.gain * rand(0.9, 1.1);
+    const peak = o.gain * rand(0.9, 1.1) * (music ? 1 : this.densityScale(prio));
 
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, t0);
     g.gain.linearRampToValueAtTime(peak, t0 + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    const vg = ctx.createGain(); // 抢占淡出专用节点，不动包络
+    const voice = this.admit(prio, music, t0, t0 + dur + 0.05, vg);
+    if (!voice) return;
+    g.connect(vg);
     let head: AudioNode = g;
     if (o.filterFreq !== undefined) {
       const f = ctx.createBiquadFilter();
@@ -326,7 +410,7 @@ export class AudioEngine {
       f.connect(g);
       head = f;
     }
-    this.route(g, o.dest, o.send ?? 0.14, o.echo ?? 0);
+    this.route(vg, o.dest, o.send ?? 0.14, o.echo ?? 0);
 
     const mkOsc = (type: OscillatorType, freq: number, to: number | undefined,
       gainScale: number, durScale: number): void => {
@@ -353,8 +437,9 @@ export class AudioEngine {
         pg.gain.exponentialRampToValueAtTime(0.0001, t0 + dur * durScale);
         osc.connect(pg).connect(head);
       }
-      this.voices++;
-      osc.onended = () => { this.voices--; };
+      voice.sources.push(osc);
+      voice.left++;
+      osc.onended = () => this.release(voice);
       osc.start(t0);
       osc.stop(t0 + dur + 0.05);
     };
@@ -362,10 +447,12 @@ export class AudioEngine {
     mkOsc(o.type, o.from * pitchMul, o.to !== undefined ? o.to * pitchMul : undefined, 1, 1);
     // 泛音层：2/3 次谐波快速衰减，微失谐，避免纯波形的电子味
     const part = o.partials ?? 0.5;
-    if (part > 0 && o.from < 5000) {
+    const load = this.activeVoices().length;
+    // 负载高时先砍泛音层（听感损失最小，声源数立减）
+    if (part > 0 && o.from < 5000 && !(load > 38 && prio <= 4)) {
       mkOsc('sine', o.from * 2 * pitchMul * rand(0.998, 1.002),
         o.to !== undefined ? o.to * 2 * pitchMul : undefined, part * 0.32, 0.55);
-      if (o.from < 2200) {
+      if (o.from < 2200 && load <= 30) {
         mkOsc('sine', o.from * 3.01 * pitchMul, undefined, part * 0.1, 0.35);
       }
     }
@@ -374,7 +461,10 @@ export class AudioEngine {
   private noise(o: NoiseOpts): void {
     if (!this.ctx || !this.noiseBuf) return;
     const ctx = this.ctx;
-    const t0 = (o.at ?? ctx.currentTime + (o.delay ?? 0)) + rand(-0.002, 0.002);
+    const music = o.dest !== undefined;
+    const prio = o.prio ?? this.prioHint;
+    const t0 = Math.max(ctx.currentTime,
+      (o.at ?? ctx.currentTime + (o.delay ?? 0)) + rand(-0.002, 0.002));
     const dur = o.dur * rand(0.85, 1.2);
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuf;
@@ -390,12 +480,17 @@ export class AudioEngine {
     const g = ctx.createGain();
     const attack = (o.attack ?? 0.003) * rand(0.6, 1.8);
     g.gain.setValueAtTime(0, t0);
-    g.gain.linearRampToValueAtTime(o.gain * rand(0.9, 1.1), t0 + attack);
+    g.gain.linearRampToValueAtTime(
+      o.gain * rand(0.9, 1.1) * (music ? 1 : this.densityScale(prio)), t0 + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    src.connect(f).connect(g);
-    this.route(g, o.dest, o.send ?? 0.08, o.echo ?? 0);
-    this.voices++;
-    src.onended = () => { this.voices--; };
+    const vg = ctx.createGain();
+    const voice = this.admit(prio, music, t0, t0 + dur + 0.05, vg);
+    if (!voice) return;
+    src.connect(f).connect(g).connect(vg);
+    this.route(vg, o.dest, o.send ?? 0.08, o.echo ?? 0);
+    voice.sources.push(src);
+    voice.left++;
+    src.onended = () => this.release(voice);
     src.start(t0, rand(0, 0.8));
     src.stop(t0 + dur + 0.05);
   }
@@ -411,14 +506,16 @@ export class AudioEngine {
 
   // ---------- 具体音效（响度分级：进化/Boss > 升级 > 精英 > 击杀 > 宝石 > 命中/开火） ----------
   private fire(att: number): void {
-    if (this.crowded() || !this.gate('fire', 42)) return;
+    this.prioHint = 2;
+    if (this.crowded() || !this.gate('fire', 50)) return;
     const f = 880 * rand(0.94, 1.06);
     this.tone({ type: 'triangle', from: f, to: f * rand(0.5, 0.62), dur: 0.07, gain: 0.05 * att, partials: 0.35, send: 0.06 });
     this.noise({ dur: 0.03, gain: 0.02 * att, filterFreq: 3200, filterTo: 1400, send: 0.04 });
   }
 
   private hit(crit: boolean, att: number): void {
-    if (this.crowded() || !this.gate('hit', 30)) return;
+    this.prioHint = 2;
+    if (this.crowded() || !this.gate('hit', 40)) return;
     if (crit) {
       this.noise({ dur: 0.07, gain: 0.11 * att, filterFreq: 2800, filterTo: 1200, send: 0.12 });
       this.tone({ type: 'triangle', from: 1560, to: 2100, dur: 0.1, gain: 0.08 * att, send: 0.2, echo: 0.1 });
@@ -429,7 +526,8 @@ export class AudioEngine {
   }
 
   private kill(kind: string, elite: boolean, att: number): void {
-    if (!this.gate('kill', 40) && !elite) return;
+    this.prioHint = elite ? 5 : 4;
+    if (elite ? !this.gate('eliteKill', 140) : !this.gate('kill', 50)) return;
     const now = performance.now();
     if (now - this.lastKillAt > 2200) this.killStreak = 0;
     this.lastKillAt = now;
@@ -441,7 +539,7 @@ export class AudioEngine {
       this.tone({ type: 'sine', from: 150, to: 42, dur: 0.6, gain: 0.34 * att, partials: 0.25, send: 0.18 });
       this.noise({ dur: 0.5, gain: 0.2 * att, filterFreq: 900, filterTo: 160, type: 'lowpass', send: 0.15 });
       [0, 4, 7].forEach((s, i) => {
-        this.tone({ type: 'triangle', from: note * Math.pow(2, s / 12), dur: 0.34, gain: 0.11, delay: 0.04 + i * 0.06, humanize: 0.008, partials: 0.7, send: 0.3, echo: 0.14 });
+        this.tone({ type: 'triangle', from: note * Math.pow(2, s / 12), dur: 0.34, gain: 0.11 * att, delay: 0.04 + i * 0.06, humanize: 0.008, partials: 0.7, send: 0.3, echo: 0.14 });
       });
     } else if (kind === 'brute') {
       this.tone({ type: 'sine', from: 115, to: 38, dur: 0.48, gain: 0.28 * att, partials: 0.25, send: 0.14 });
@@ -456,7 +554,8 @@ export class AudioEngine {
   }
 
   private gem(att: number): void {
-    if (this.crowded() || !this.gate('gem', 34)) return;
+    this.prioHint = 2;
+    if (this.crowded() || !this.gate('gem', 45)) return;
     const now = performance.now();
     this.gemStreak = now - this.lastGemAt < 1000 ? Math.min(this.gemStreak + 1, PENTA.length - 1) : 0;
     this.lastGemAt = now;
@@ -465,6 +564,7 @@ export class AudioEngine {
   }
 
   private levelup(): void {
+    this.prioHint = 5;
     if (!this.gate('levelup', 300)) return;
     this.duckMusic(0.35, 0.5);
     [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
@@ -475,6 +575,7 @@ export class AudioEngine {
   }
 
   private evolution(): void {
+    this.prioHint = 6;
     if (!this.gate('evolution', 400)) return;
     this.duckMusic(0.5, 0.8);
     this.tone({ type: 'sine', from: 98, to: 196, dur: 0.9, gain: 0.22, attack: 0.06, humanize: 0.01, partials: 0.5, send: 0.25 });
@@ -485,18 +586,21 @@ export class AudioEngine {
   }
 
   private hurt(): void {
+    this.prioHint = 5;
     if (!this.gate('hurt', 130)) return;
     this.tone({ type: 'sine', from: 135, to: 60, dur: 0.19, gain: 0.15, partials: 0.3, send: 0.1 });
     this.noise({ dur: 0.1, gain: 0.05, filterFreq: 600, filterTo: 220, type: 'lowpass', send: 0.06 });
   }
 
   heartbeat(): void {
+    this.prioHint = 4;
     if (!this.ctx || this.muted || !this.gate('heartbeat', 380)) return;
     this.tone({ type: 'sine', from: 64, to: 44, dur: 0.15, gain: 0.15, humanize: 0.03, partials: 0.2, send: 0.06 });
     this.tone({ type: 'sine', from: 59, to: 41, dur: 0.13, gain: 0.1, delay: 0.19, humanize: 0.03, partials: 0.2, send: 0.06 });
   }
 
   private death(): void {
+    this.prioHint = 6;
     this.setBossMode(false);
     this.setIntensity(0.08);
     this.duckMusic(0.65, 1.6);
@@ -509,6 +613,7 @@ export class AudioEngine {
   }
 
   private victory(): void {
+    this.prioHint = 6;
     this.setBossMode(false);
     this.setIntensity(0.35);
     this.duckMusic(0.4, 0.9);
@@ -522,12 +627,15 @@ export class AudioEngine {
   }
 
   private dash(): void {
+    this.prioHint = 3;
     if (!this.gate('dash', 90)) return;
     this.noise({ dur: 0.2, gain: 0.08, filterFreq: 700, filterTo: 2600, q: 1.6, attack: 0.03, send: 0.16 });
     this.tone({ type: 'sine', from: 480, to: 1080, dur: 0.15, gain: 0.04, partials: 0.4, send: 0.14 });
   }
 
   private tideWarning(): void {
+    this.prioHint = 5;
+    if (!this.gate('tideWarning', 900)) return;
     [0, 0.38].forEach((d) => {
       this.tone({ type: 'triangle', from: 196, dur: 0.3, gain: 0.13, delay: d, humanize: 0.01, partials: 0.8, filterFreq: 1400, send: 0.22 });
       this.tone({ type: 'sine', from: 98, dur: 0.3, gain: 0.09, delay: d, humanize: 0.01, partials: 0.3, send: 0.15 });
@@ -535,18 +643,23 @@ export class AudioEngine {
   }
 
   private eliteSpawn(): void {
+    this.prioHint = 5;
     if (!this.gate('eliteSpawn', 250)) return;
     this.tone({ type: 'sawtooth', from: 92, to: 185, dur: 0.55, gain: 0.15, attack: 0.03, partials: 0.4, filterFreq: 700, filterTo: 1600, send: 0.25 });
     this.noise({ dur: 0.45, gain: 0.08, filterFreq: 500, filterTo: 180, type: 'lowpass', send: 0.18 });
   }
 
   private chestAppear(): void {
+    this.prioHint = 4;
+    if (!this.gate('chestAppear', 350)) return;
     [1046.5, 1318.5, 1568].forEach((f, i) => {
       this.tone({ type: 'sine', from: f, dur: 0.32, gain: 0.075, delay: i * 0.09, humanize: 0.008, partials: 0.65, send: 0.34, echo: 0.16 });
     });
   }
 
   private chestOpen(): void {
+    this.prioHint = 5;
+    if (!this.gate('chestOpen', 350)) return;
     this.duckMusic(0.3, 0.45);
     [659.25, 783.99, 1046.5, 1318.5, 1568, 2093].forEach((f, i) => {
       this.tone({ type: 'triangle', from: f, dur: 0.5, gain: 0.11, delay: i * 0.06 + rand(0, 0.01), humanize: 0.006, partials: 0.7, send: 0.34, echo: 0.14 });
@@ -555,12 +668,16 @@ export class AudioEngine {
   }
 
   private milestone(): void {
+    this.prioHint = 4;
+    if (!this.gate('milestone', 300)) return;
     [783.99, 1046.5].forEach((f, i) => {
       this.tone({ type: 'sine', from: f, dur: 0.38, gain: 0.095, delay: i * 0.1, humanize: 0.008, partials: 0.65, send: 0.32, echo: 0.14 });
     });
   }
 
   private comboMilestone(amount: number): void {
+    this.prioHint = 5;
+    if (!this.gate('comboMilestone', 300)) return;
     const base = amount >= 50 ? 880 : amount >= 25 ? 740 : 622;
     [1, 1.25, 1.5, 2].forEach((m, i) => {
       this.tone({ type: 'triangle', from: base * m, dur: 0.32, gain: 0.11, delay: i * 0.06, humanize: 0.008, partials: 0.7, send: 0.3, echo: 0.14 });
@@ -568,6 +685,8 @@ export class AudioEngine {
   }
 
   private revive(): void {
+    this.prioHint = 5;
+    if (!this.gate('revive', 600)) return;
     this.duckMusic(0.35, 0.6);
     [392, 523.25, 659.25, 783.99].forEach((f, i) => {
       this.tone({ type: 'sine', from: f, dur: 0.65, gain: 0.11, delay: i * 0.1, attack: 0.035, humanize: 0.006, partials: 0.65, send: 0.4, echo: 0.12 });
@@ -575,6 +694,8 @@ export class AudioEngine {
   }
 
   private vacuum(): void {
+    this.prioHint = 4;
+    if (!this.gate('vacuum', 700)) return;
     PENTA.slice(0, 11).forEach((semi, i) => {
       const f = 660 * Math.pow(2, semi / 12);
       this.tone({ type: 'sine', from: f, dur: 0.3, gain: 0.08, delay: i * 0.055, humanize: 0.008, partials: 0.6, send: 0.3, echo: 0.14 });
@@ -585,7 +706,8 @@ export class AudioEngine {
   }
 
   private shockwave(): void {
-    if (!this.gate('shockwave', 200)) return;
+    this.prioHint = 5;
+    if (!this.gate('shockwave', 260)) return;
     this.duckMusic(0.3, 0.35);
     this.tone({ type: 'sine', from: 220, to: 40, dur: 0.65, gain: 0.3, partials: 0.25, send: 0.2 });
     this.noise({ dur: 0.55, gain: 0.15, filterFreq: 1400, filterTo: 220, type: 'lowpass', send: 0.18 });
@@ -593,6 +715,7 @@ export class AudioEngine {
   }
 
   private bossSpawn(): void {
+    this.prioHint = 6;
     this.setBossMode(true);
     this.duckMusic(0.55, 0.9);
     // 低音铜管式咆哮 + 太鼓
@@ -604,6 +727,8 @@ export class AudioEngine {
   }
 
   private bossPhase(): void {
+    this.prioHint = 5;
+    if (!this.gate('bossPhase', 350)) return;
     [147, 110].forEach((f, i) => {
       this.tone({ type: 'sawtooth', from: f, dur: 0.34, gain: 0.13, delay: i * 0.32, attack: 0.015, humanize: 0.012, partials: 0.5, filterFreq: 1200, filterTo: 600, send: 0.24 });
     });
@@ -611,6 +736,7 @@ export class AudioEngine {
   }
 
   private bossKill(): void {
+    this.prioHint = 6;
     this.setBossMode(false);
     this.duckMusic(0.6, 1.1);
     this.tone({ type: 'sine', from: 185, to: 29, dur: 1.5, gain: 0.4, partials: 0.25, send: 0.25 });
@@ -621,13 +747,15 @@ export class AudioEngine {
   }
 
   private nova(): void {
-    if (this.crowded() || !this.gate('nova', 80)) return;
+    this.prioHint = 2;
+    if (this.crowded() || !this.gate('nova', 90)) return;
     this.noise({ dur: 0.24, gain: 0.06, filterFreq: 900, filterTo: 300, type: 'lowpass', send: 0.14 });
     this.tone({ type: 'sine', from: 330, to: 110, dur: 0.26, gain: 0.07, partials: 0.4, send: 0.14 });
   }
 
   private chainZap(): void {
-    if (this.crowded() || !this.gate('chain', 55)) return;
+    this.prioHint = 2;
+    if (this.crowded() || !this.gate('chain', 65)) return;
     this.noise({ dur: 0.09, gain: 0.05, filterFreq: 4200, filterTo: 6500, type: 'highpass', q: 2, send: 0.16, echo: 0.08 });
     this.tone({ type: 'triangle', from: rand(1800, 2600), to: rand(900, 1300), dur: 0.07, gain: 0.03, partials: 0.4, send: 0.14 });
   }
@@ -681,6 +809,7 @@ export class AudioEngine {
   }
 
   private padChord(chord: Chord, t: number, barDur: number, dest: GainNode): void {
+    this.prioHint = 0;
     // 双失谐三角波 + 低通，慢起音氛围垫
     const notes = [chord.root + 12, ...chord.tones.slice(0, 3).map((s) => chord.root + 12 + s), chord.root + 24];
     for (const m of notes) {
@@ -695,6 +824,7 @@ export class AudioEngine {
   }
 
   private bassStep(chord: Chord, s16: number, t: number, stepDur: number, dest: GainNode): void {
+    this.prioHint = 3;
     const rootHz = midiHz(chord.root);
     if (this.bossMode) {
       // 16 分驱动 + 小节尾五度/八度推进
@@ -709,6 +839,7 @@ export class AudioEngine {
   }
 
   private drumStep(s16: number, t: number, dest: GainNode): void {
+    this.prioHint = 3;
     const vel = rand(0.88, 1.08);
     if (s16 % 4 === 0 || (this.bossMode && s16 === 14)) {
       this.tone({ type: 'sine', from: 128, to: 42, dur: 0.17, gain: 0.42 * vel, at: t, attack: 0.002, humanize: 0.03, partials: 0.15, dest, send: 0.04 });
@@ -725,6 +856,7 @@ export class AudioEngine {
   }
 
   private arpStep(chord: Chord, s16: number, t: number, dest: GainNode): void {
+    this.prioHint = 1;
     const pattern = [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 2, 3, 2, 1];
     const idx = pattern[s16];
     const semi = chord.tones[idx % chord.tones.length] + (idx === 3 ? 12 : 0);
@@ -737,6 +869,7 @@ export class AudioEngine {
   }
 
   private leadPhrase(chord: Chord, t: number, stepDur: number, dest: GainNode): void {
+    this.prioHint = 3;
     // A 小调五声随机游走旋律，稀疏留白，带颤音与回声
     const scale = [69, 72, 74, 76, 79, 81, 84];
     let pos = scale.indexOf(this.leadNote);
@@ -762,11 +895,13 @@ export class AudioEngine {
 
   // ---------- UI 音 ----------
   panelPop(): void {
+    this.prioHint = 4;
     if (!this.ctx || this.muted) return;
     this.tone({ type: 'sine', from: 660, to: 990, dur: 0.17, gain: 0.07, humanize: 0.02, partials: 0.55, send: 0.2 });
   }
 
   record(): void {
+    this.prioHint = 4;
     if (!this.ctx || this.muted) return;
     [659.25, 783.99, 1046.5].forEach((f, i) => {
       this.tone({ type: 'triangle', from: f, dur: 0.32, gain: 0.075, delay: i * 0.11, humanize: 0.008, partials: 0.65, send: 0.3, echo: 0.12 });
@@ -774,17 +909,20 @@ export class AudioEngine {
   }
 
   confirm(): void {
+    this.prioHint = 4;
     if (!this.ctx || this.muted) return;
     this.tone({ type: 'triangle', from: 784, to: 1175, dur: 0.15, gain: 0.09, humanize: 0.015, partials: 0.6, send: 0.22 });
   }
 
   buy(): void {
+    this.prioHint = 4;
     if (!this.ctx || this.muted) return;
     this.tone({ type: 'sine', from: 1318.5, dur: 0.2, gain: 0.09, humanize: 0.01, partials: 0.6, send: 0.28, echo: 0.12 });
     this.tone({ type: 'sine', from: 1760, dur: 0.26, gain: 0.07, delay: 0.07, humanize: 0.01, partials: 0.6, send: 0.28, echo: 0.12 });
   }
 
   click(): void {
+    this.prioHint = 4;
     if (!this.ctx || this.muted) return;
     this.tone({ type: 'sine', from: 720, to: 540, dur: 0.065, gain: 0.05, humanize: 0.03, partials: 0.45, send: 0.12 });
   }

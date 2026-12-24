@@ -1,6 +1,6 @@
 // GameScene：薄场景。固定步长推进模拟、精灵池同步状态快照、事件驱动特效。
 // V2 画面圣经（DESIGN-V2 §6）：后处理 bloom+vignette+色彩分级（HUD 是 DOM 不吃）、
-// 三层视差星云/碎石/星点删网格、粒子预算 1500 三贴图加色、伤害数字随构筑膨胀、
+// 三层视差星云/碎石/星点删网格、粒子预算 2400 硬顶三贴图加色（优先级回收）、伤害数字分级爆发、
 // 尸体飞散+地面残留光斑、宝箱三段演出、宝石真空吸附、清屏冲击波。
 import Phaser from 'phaser';
 import type { Session } from '../session';
@@ -16,8 +16,8 @@ import { DISPLAY, ENEMY_COLOR } from './BootScene';
 
 const STEP = 1 / 60;
 const ARENA = 1200;
-const PARTICLE_BUDGET = 1500;
-const DAMAGE_CAP = 40;
+const PARTICLE_BUDGET = 2400; // 硬顶：池满按优先级回收低优先，绝不超发
+const DAMAGE_CAP = 56;
 const GEM_RENDER_CAP = 150; // 合并后同屏宝石簇上限
 const GEM_CELL = 96; // 宝石聚类网格（世界 px）
 
@@ -102,14 +102,23 @@ export class GameScene extends Phaser.Scene {
   private chainLines: { points: { x: number; y: number }[]; until: number }[] = [];
   private deathFx: { sprite: Phaser.GameObjects.Sprite; until: number; vx: number; vy: number; spin: number; grow: number }[] = [];
 
-  // 粒子池（1500，三贴图，加色，超限回收最旧）
+  // 粒子池（2400 硬顶，三贴图，加色，超限按优先级回收）
   private particles: Particle[] = [];
   private particleCursor = 0;
   private activeParticles = 0;
   private residues: Residue[] = [];
   private residueCursor = 0;
   private ringPool: Phaser.GameObjects.Image[] = [];
+  private flashPool: Phaser.GameObjects.Image[] = []; // 命中闪光池（fx-glow 加色）
+  private frameGfx!: Phaser.GameObjects.Graphics; // 全屏边框光（进化/连杀/Boss 预警）
   private damagePool: DamageSlot[] = [];
+  // 纯视觉击退：命中时把敌人精灵推开再弹回，不改 sim 位置/数值
+  private knockFx = new Map<number, { x: number; y: number }>();
+  private enemyMeta = new Map<number, { kind: string; elite: boolean }>();
+  private hitStopGate = { killAt: 0, critAt: 0, meteorAt: 0 }; // 高频顿帧节流，防慢动作糊成一团
+  private comboTierSeen = 0; // 已演出的连杀高档位（100/200/350/500，sim 只发 10/25/50 里程碑）
+  private bossChargingPrev = false;
+  private meteorWarnAt = 0;
 
   // 标题装饰
   private titleOrbiters: {
@@ -182,6 +191,7 @@ export class GameScene extends Phaser.Scene {
     this.overlay = this.add.graphics().setDepth(46);
     this.chainGfx = this.add.graphics().setDepth(48);
     this.edgeGfx = this.add.graphics().setDepth(47).setScrollFactor(0);
+    this.frameGfx = this.add.graphics().setDepth(58).setScrollFactor(0).setAlpha(0);
     this.dimRect = this.add.rectangle(0, 0, 4000, 4000, 0x02040f, 0)
       .setDepth(60).setScrollFactor(0).setOrigin(0.5);
     this.pillar = this.add.image(0, 0, 'fx-pillar')
@@ -232,7 +242,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.game.renderer || this.game.config.renderType === Phaser.CANVAS) return;
     try {
       this.bloomFx = cam.postFX.addBloom(
-        0xffffff, 1, 1, 1.1, this.isMobile() ? 0.4 : 0.55, 4,
+        0xffffff, 1, 1, 1.15, this.isMobile() ? 0.5 : 0.72, 4,
       );
       this.vignetteFx = cam.postFX.addVignette(0.5, 0.5, 0.72, 0.38);
       this.colorFx = cam.postFX.addColorMatrix();
@@ -260,20 +270,21 @@ export class GameScene extends Phaser.Scene {
     this.fpsAcc += realMs;
     this.fpsFrames++;
     this.fpsTimer += realMs;
-    if (this.fpsTimer < 2500) return;
+    if (this.fpsTimer < 2000) return;
     const avgFps = (this.fpsFrames * 1000) / Math.max(1, this.fpsAcc);
     this.fpsAcc = 0;
     this.fpsFrames = 0;
     this.fpsTimer = 0;
-    if (avgFps < 45 && this.fxLevel < 2) this.setFxLevel(this.fxLevel + 1);
+    if (avgFps < 32) this.setFxLevel(2);
+    else if (avgFps < 45 && this.fxLevel < 2) this.setFxLevel(this.fxLevel + 1);
     else if (avgFps > 57 && this.fxLevel > 0) this.setFxLevel(this.fxLevel - 1); // 帧率回来逐级恢复
   }
 
-  /** 粒子数量系数：降级档位 + 池占用双重收紧，预算 1500 硬顶不变。 */
+  /** 粒子数量系数：降级档位 + 池占用双重收紧，预算 2400 硬顶不变；prio2 演出保底不收。 */
   private fxScale(prio = 1): number {
     let scale = this.fxLevel === 0 ? 1 : this.fxLevel === 1 ? 0.65 : 0.4;
-    if (prio < 2 && this.activeParticles > 1050) scale *= 0.45;
-    else if (prio < 2 && this.activeParticles > 750) scale *= 0.7;
+    if (prio < 2 && this.activeParticles > 1750) scale *= 0.4;
+    else if (prio < 2 && this.activeParticles > 1250) scale *= 0.68;
     return scale;
   }
 
@@ -382,15 +393,20 @@ export class GameScene extends Phaser.Scene {
         sprite, vx: 0, vy: 0, life: 0, maxLife: 1, drag: 0, grow: 0, spin: 0, active: false, prio: 0,
       });
     }
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 120; i++) {
       const sprite = this.add.image(-9999, -9999, 'fx-glow')
         .setDepth(12).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
       this.residues.push({ sprite, until: 0, maxAlpha: 0.3 });
     }
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 64; i++) {
       const ring = this.add.image(-9999, -9999, 'fx-ring')
         .setDepth(44).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
       this.ringPool.push(ring);
+    }
+    for (let i = 0; i < 56; i++) {
+      const flash = this.add.image(-9999, -9999, 'fx-glow')
+        .setDepth(43).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
+      this.flashPool.push(flash);
     }
     for (let i = 0; i < DAMAGE_CAP; i++) {
       const text = this.add.text(-9999, -9999, '', {
@@ -423,9 +439,9 @@ export class GameScene extends Phaser.Scene {
     life: number, size: number, tint: number,
     opts: { drag?: number; grow?: number; spin?: number; alpha?: number; depth?: number; prio?: number } = {},
   ): void {
-    // 预算 1500 硬顶：优先占空位，其次回收低优先；低优先粒子挤不掉高优先就直接丢弃
+    // 预算 2400 硬顶：优先占空位，其次回收低优先；低优先粒子挤不掉高优先就直接丢弃
     const prio = opts.prio ?? 1;
-    if (prio === 0 && this.activeParticles > 1150) return; // 池压高先砍尾迹尘土
+    if (prio === 0 && this.activeParticles > 1850) return; // 池压高先砍尾迹尘土
     let p: Particle | null = null;
     let pIdx = -1;
     for (let i = 0; i < 64; i++) {
@@ -475,6 +491,7 @@ export class GameScene extends Phaser.Scene {
 
   private spawnRing(x: number, y: number, radius: number, tint: number, dur = 0.42, alpha = 0.55): void {
     const ring = this.ringPool.find((r) => !r.visible) ?? this.ringPool[0];
+    this.tweens.killTweensOf(ring);
     ring.setPosition(x, y).setTint(tint).setAlpha(alpha).setVisible(true)
       .setDisplaySize(30, 30);
     this.tweens.add({
@@ -485,6 +502,54 @@ export class GameScene extends Phaser.Scene {
       duration: dur * 1000,
       ease: 'Cubic.easeOut',
       onComplete: () => ring.setVisible(false),
+    });
+  }
+
+  /** 命中闪光：一团加色光晕快速胀开消散，打击感的"判定点"。 */
+  private spawnFlash(x: number, y: number, size: number, tint: number, alpha = 0.85, durMs = 130): void {
+    const f = this.flashPool.find((s) => !s.visible) ?? this.flashPool[0];
+    this.tweens.killTweensOf(f);
+    f.setPosition(x, y).setTint(tint).setAlpha(alpha).setVisible(true)
+      .setDisplaySize(size * 0.45, size * 0.45);
+    this.tweens.add({
+      targets: f, displayWidth: size, displayHeight: size, alpha: 0,
+      duration: durMs, ease: 'Cubic.easeOut',
+      onComplete: () => f.setVisible(false),
+    });
+  }
+
+  /** 收缩预警环：从外向内收拢到判定半径，Boss 技能/陨星预警用。 */
+  private spawnRingIn(x: number, y: number, fromR: number, toR: number, tint: number, dur = 0.55, alpha = 0.85): void {
+    const ring = this.ringPool.find((r) => !r.visible) ?? this.ringPool[0];
+    this.tweens.killTweensOf(ring);
+    ring.setPosition(x, y).setTint(tint).setAlpha(alpha).setVisible(true)
+      .setDisplaySize(fromR * 2, fromR * 2);
+    this.tweens.add({
+      targets: ring, displayWidth: toR * 2, displayHeight: toR * 2, alpha: alpha * 0.35,
+      duration: dur * 1000, ease: 'Cubic.easeIn',
+      onComplete: () => ring.setVisible(false),
+    });
+  }
+
+  /** 全屏边框光：四边内发光描边，进化/连杀档位/Boss 预警的"全屏级"反馈。 */
+  private frameFlash(color: number, width = 26, alpha = 0.85, durMs = 520): void {
+    const g = this.frameGfx;
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const z = this.cameras.main.zoom || 1; // scrollFactor0 仍吃相机 zoom，边框坐标须反算回屏幕内
+    g.clear();
+    for (let i = 0; i < 4; i++) {
+      const inset = 2 + i * (width / 4);
+      const x0 = w / 2 - (w / 2 - inset) / z;
+      const y0 = h / 2 - (h / 2 - inset) / z;
+      g.lineStyle(width / 3.2 / z, color, alpha * (1 - i * 0.24));
+      g.strokeRect(x0, y0, w - x0 * 2, h - y0 * 2);
+    }
+    g.setAlpha(1);
+    this.tweens.killTweensOf(g);
+    this.tweens.add({
+      targets: g, alpha: 0, duration: durMs, ease: 'Cubic.easeOut',
+      onComplete: () => g.clear(),
     });
   }
 
@@ -654,6 +719,13 @@ export class GameScene extends Phaser.Scene {
     this.vacuumFromCluster.clear();
     this.chainLines = [];
     this.flashGate.clear();
+    this.knockFx.clear();
+    this.enemyMeta.clear();
+    this.comboTierSeen = 0;
+    this.bossChargingPrev = false;
+    for (const f of this.flashPool) f.setVisible(false);
+    for (const r of this.ringPool) r.setVisible(false);
+    this.frameGfx?.clear();
     this.edgeGfx?.clear();
   }
 
@@ -874,9 +946,9 @@ export class GameScene extends Phaser.Scene {
       .setPosition(this.visualPos.x, this.visualPos.y)
       .setDisplaySize(420 * breathe * (1 + flameTier * 0.07), 420 * breathe * (1 + flameTier * 0.07))
       .setTint(flameTier >= 3 ? 0xffb03a : flameTier >= 1 ? 0xffd75d : 0x6ee7ff)
-      .setAlpha(0.17 + flameTier * 0.035);
+      .setAlpha(0.2 + flameTier * 0.04);
     if (flameTier > 0 && ex.phase === 'playing') {
-      this.flameAcc += dt * (16 + flameTier * 22) * this.fxScale(1);
+      this.flameAcc += dt * (24 + flameTier * 32) * this.fxScale(1);
       while (this.flameAcc >= 1) {
         this.flameAcc -= 1;
         const fx = this.visualPos.x + (Math.random() - 0.5) * 52;
@@ -904,7 +976,7 @@ export class GameScene extends Phaser.Scene {
 
     // 移动尘土 + 冲刺残影
     if (speed > 60 && ex.phase === 'playing') {
-      this.dustAcc += dt * 8;
+      this.dustAcc += dt * 12;
       while (this.dustAcc >= 1) {
         this.dustAcc -= 1;
         this.spawnParticle(
@@ -933,6 +1005,15 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
+    // 连杀档位升级全屏反馈（高档位）：跨档瞬间边框光+冲击波，掉档重置
+    const comboTiers = [100, 200, 350, 500];
+    const tierNow = comboTiers.filter((t) => combo >= t).length;
+    if (tierNow > this.comboTierSeen && ex.phase === 'playing') {
+      this.comboTierSeen = tierNow;
+      this.comboTierFx(tierNow);
+    } else if (tierNow < this.comboTierSeen) {
+      this.comboTierSeen = tierNow;
+    }
     this.syncEnemies(state, time, dt);
     this.syncProjectiles(state);
     this.syncGems(state, time);
@@ -1023,7 +1104,22 @@ export class GameScene extends Phaser.Scene {
         if (e.kind === 'boss') this.lastBossPos = { x: e.pos.x, y: e.pos.y };
       }
       const anim = this.enemyAnim.get(e.id)!;
-      if (e.kind === 'boss') this.lastBossPos = { x: e.pos.x, y: e.pos.y };
+      this.enemyMeta.set(e.id, { kind: e.kind, elite: e.elite });
+      if (e.kind === 'boss') {
+        this.lastBossPos = { x: e.pos.x, y: e.pos.y };
+        // Boss 蓄力→冲刺释放瞬间演出（预警在 bossSkill 事件，释放靠状态跳变判）
+        const bSpeed = Math.hypot(e.vel.x, e.vel.y);
+        if (this.bossChargingPrev && !e.charging && bSpeed > 260) {
+          this.burst(e.pos.x, e.pos.y, 80, 0xff7847, 560, 0.7, 26, 50, 2, 1.1);
+          this.burst(e.pos.x, e.pos.y, 40, 0xffffff, 380, 0.45, 17, 50, 2, 1.2);
+          this.spawnRing(e.pos.x, e.pos.y, 280, 0xff4040, 0.55, 0.9);
+          this.spawnFlash(e.pos.x, e.pos.y, 340, 0xff7847, 0.8, 200);
+          this.frameFlash(0xff4040, 30, 0.8, 460);
+          this.hitStop(34);
+          this.cameras.main.shake(280, 0.009);
+        }
+        this.bossChargingPrev = e.charging;
+      }
       const base = DISPLAY[e.kind] ?? 72;
       const size = e.elite ? base * 1.7 : base;
       // 屏外剔除：300 只怪只画看得见的，省渲染也防动画池空转
@@ -1100,9 +1196,21 @@ export class GameScene extends Phaser.Scene {
       const depth = e.kind === 'boss' ? 28.4 + e.pos.y * 0.0004
         : e.elite ? 27.6 + e.pos.y * 0.0006
         : 26 + e.pos.y * 0.001;
+      // 纯视觉击退：偏移指数弹回，sim 位置不动
+      let kbx = 0;
+      let kby = 0;
+      const kb = this.knockFx.get(e.id);
+      if (kb) {
+        kbx = kb.x;
+        kby = kb.y;
+        const decay = Math.exp(-13 * dt);
+        kb.x *= decay;
+        kb.y *= decay;
+        if (Math.abs(kb.x) < 0.4 && Math.abs(kb.y) < 0.4) this.knockFx.delete(e.id);
+      }
       sprite
-        .setPosition(e.pos.x + (jitter ? (Math.random() - 0.5) * jitter * 2 : 0),
-          e.pos.y + bobY + (jitter ? (Math.random() - 0.5) * jitter : 0))
+        .setPosition(e.pos.x + kbx + (jitter ? (Math.random() - 0.5) * jitter * 2 : 0),
+          e.pos.y + kby + bobY + (jitter ? (Math.random() - 0.5) * jitter : 0))
         .setDisplaySize(size * squashX * pop, size * squashY * pop)
         .setRotation(tilt)
         .setFlipX(anim.flip)
@@ -1113,11 +1221,26 @@ export class GameScene extends Phaser.Scene {
       else if (e.kind === 'aegis') sprite.setTint(0xa9c2ff); // 护盾者偏钢蓝，和玩家骑士拉开
       else sprite.clearTint();
       const lift = eSpeed > 16 ? Math.abs(Math.cos(ph)) : 0;
-      shadow?.setPosition(e.pos.x, e.pos.y + size * 0.36)
+      shadow?.setPosition(e.pos.x + kbx * 0.7, e.pos.y + kby * 0.7 + size * 0.36)
         .setDisplaySize(size * 0.82 * (1 - lift * 0.16) * pop, size * 0.4 * (1 - lift * 0.16) * pop)
         .setAlpha(0.3 - lift * 0.09);
       // 减速 tint 提示
       if (!flash && state.time < e.slowUntil) sprite.setTint(0x9fd8ff);
+      if (e.elite && Math.random() < 0.3 * this.fxScale(1)) {
+        this.spawnParticle(
+          e.pos.x + (Math.random() - 0.5) * size * 0.8, e.pos.y + size * 0.3,
+          (Math.random() - 0.5) * 30, -80 - Math.random() * 70,
+          0.55, 16, 0xffd75d, { alpha: 0.85, depth: 27, prio: 1 },
+        );
+      }
+      if (e.kind === 'boss' && Math.random() < 0.65) {
+        this.spawnParticle(
+          e.pos.x + (Math.random() - 0.5) * size * 0.9, e.pos.y + size * 0.34,
+          (Math.random() - 0.5) * 46, -110 - Math.random() * 110,
+          0.7, 24, Math.random() < 0.5 ? 0xff4040 : 0xff9d5c,
+          { alpha: 0.9, depth: 28, prio: 2 },
+        );
+      }
     }
     for (const [id, sprite] of this.enemySprites) {
       if (!seen.has(id)) {
@@ -1127,6 +1250,8 @@ export class GameScene extends Phaser.Scene {
         this.enemyShadows.delete(id);
         this.flashGate.delete(id);
         this.enemyAnim.delete(id);
+        this.enemyMeta.delete(id);
+        this.knockFx.delete(id);
       }
     }
     this.drawEdgeIndicators(state);
@@ -1227,13 +1352,13 @@ export class GameScene extends Phaser.Scene {
         this.projectileSprites.set(pr.id, sprite);
       }
       sprite.setPosition(pr.pos.x, pr.pos.y)
-        .setDisplaySize(def.size * 1.5, def.size)
+        .setDisplaySize(def.size * 1.72, def.size * 1.15)
         .setRotation(pr.angle);
-      if (Math.random() < 0.55) {
+      if (Math.random() < 0.88 * this.fxScale(0)) {
         this.spawnParticle(
           pr.pos.x, pr.pos.y, -pr.vel.x * 0.05, -pr.vel.y * 0.05,
-          0.22, 13, pr.kind === 'comet' || pr.kind === 'smallComet' ? 0x7dffb2 : 0xfff3c4,
-          { alpha: 0.75, depth: 37, prio: 0 },
+          0.26, 17, pr.kind === 'comet' || pr.kind === 'smallComet' ? 0x7dffb2 : 0xfff3c4,
+          { alpha: 0.85, depth: 37, prio: 0 },
         );
       }
     }
@@ -1254,8 +1379,12 @@ export class GameScene extends Phaser.Scene {
         this.enemyProjSprites.set(pr.id, sprite);
       }
       sprite.setPosition(pr.pos.x, pr.pos.y)
-        .setDisplaySize(46, 34)
+        .setDisplaySize(52, 38)
         .setRotation(Math.atan2(pr.vel.y, pr.vel.x));
+      if (Math.random() < 0.55 * this.fxScale(0)) {
+        this.spawnParticle(pr.pos.x, pr.pos.y, -pr.vel.x * 0.04, -pr.vel.y * 0.04,
+          0.24, 15, 0xff5d8f, { alpha: 0.8, depth: 37, prio: 0 });
+      }
     }
     for (const [id, sprite] of this.enemyProjSprites) {
       if (!seenE.has(id)) {
@@ -1391,13 +1520,14 @@ export class GameScene extends Phaser.Scene {
       sprite.setPosition(well.pos.x, well.pos.y)
         .setDisplaySize(well.radius * 2, well.radius * 2)
         .setRotation(time * (well.evolved ? -0.0022 : -0.0016));
-      if (Math.random() < 0.8) {
+      for (let k = 0; k < 2; k++) {
+        if (Math.random() >= 0.85 * this.fxScale(0)) continue;
         const a = Math.random() * Math.PI * 2;
         const r = well.radius * (0.7 + Math.random() * 0.4);
         this.spawnParticle(
           well.pos.x + Math.cos(a) * r, well.pos.y + Math.sin(a) * r,
-          -Math.cos(a) * 190, -Math.sin(a) * 190,
-          0.5, 15, 0x9d5dff, { alpha: 0.85, depth: 23, prio: 0 },
+          -Math.cos(a) * 230 - Math.sin(a) * 120, -Math.sin(a) * 230 + Math.cos(a) * 120,
+          0.55, 18, well.evolved ? 0xb45dff : 0x9d5dff, { alpha: 0.9, depth: 23, prio: 0 },
         );
       }
     }
@@ -1444,8 +1574,9 @@ export class GameScene extends Phaser.Scene {
         .setPosition(x, y)
         .setDisplaySize(evolved ? 62 : 54, evolved ? 62 : 54)
         .setRotation(a + time * 0.012);
-      if (Math.random() < 0.5) {
-        this.spawnParticle(x, y, 0, 0, 0.26, 14, 0x6ee7ff, { alpha: 0.7, depth: 35, prio: 0 });
+      if (Math.random() < 0.8 * this.fxScale(0)) {
+        this.spawnParticle(x, y, 0, 0, 0.3, 17, evolved ? 0xffd75d : 0x6ee7ff,
+          { alpha: 0.8, depth: 35, prio: 0 });
       }
     });
     if (evolved) {
@@ -1587,11 +1718,14 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  // ---------- 伤害数字（24 起、暴击 36 金字描边、随构筑膨胀） ----------
+  // ---------- 伤害数字爆发分级（档位拉开：字号/颜色/弹跳/感叹号全分级） ----------
+  // 普通白 24 / 大额≥180 橙 34 / 巨额≥600 红橙 44 / 暴击金 46! / 暴击大额≥600 亮金 58!!
   private showDamage(enemyId: number, x: number, y: number, damage: number, crit: boolean): void {
     const now = this.time.now;
+    // 暴击不并进普通数字槽（会被稀释），单独爆发；普通命中并进同怪槽累计
     let slot = this.damagePool.find(
-      (d) => d.enemyId === enemyId && now - d.lastAt < 250 && d.text.visible,
+      (d) => d.enemyId === enemyId && now - d.lastAt < 250 && d.text.visible
+        && (d.crit || !crit),
     );
     if (!slot) {
       slot = this.damagePool.find((d) => !d.text.visible) ??
@@ -1600,21 +1734,26 @@ export class GameScene extends Phaser.Scene {
       slot.total = 0;
       slot.crit = false;
       slot.bornAt = now;
-      slot.text.setPosition(x + (Math.random() - 0.5) * 26, y - 30);
+      slot.text.setPosition(x + (Math.random() - 0.5) * 34, y - 34)
+        .setRotation((Math.random() - 0.5) * (crit ? 0.26 : 0.14));
     }
     slot.total += damage;
     slot.crit = slot.crit || crit;
     slot.lastAt = now;
-    const magnitude = Math.log10(Math.max(10, slot.total));
-    const baseSize = slot.crit ? 36 : 24;
-    const scale = (baseSize / 24) * (0.85 + magnitude * 0.28);
+    const t = slot.total;
+    const tier = slot.crit ? (t >= 600 ? 4 : 3) : t >= 600 ? 2 : t >= 180 ? 1 : 0;
+    const baseSize = [24, 34, 44, 46, 58][tier];
+    const magnitude = Math.log10(Math.max(10, t));
+    const scale = (baseSize / 24) * (0.88 + magnitude * 0.16);
     slot.baseScale = scale;
+    const suffix = tier === 4 ? '!!' : tier === 3 ? '!' : '';
     slot.text
-      .setText(String(Math.round(slot.total)))
-      .setColor(slot.crit ? '#ffd75d' : slot.total >= 300 ? '#ffb03a' : '#ffffff')
-      .setStroke('#0a0e24', slot.crit ? 7 : 5)
-      .setScale(scale * 1.35)
+      .setText(`${Math.round(t)}${suffix}`)
+      .setColor(['#ffffff', '#ffb03a', '#ff7847', '#ffd75d', '#ffe95d'][tier])
+      .setStroke(tier >= 3 ? '#7a2b00' : '#0a0e24', tier >= 3 ? 8 : tier >= 1 ? 6 : 5)
+      .setScale(scale * (tier >= 3 ? 1.75 : tier >= 1 ? 1.5 : 1.35))
       .setAlpha(1)
+      .setDepth(52 + tier)
       .setVisible(true);
   }
 
@@ -1623,21 +1762,65 @@ export class GameScene extends Phaser.Scene {
     for (const d of this.damagePool) {
       if (!d.text.visible) continue;
       const age = now - d.bornAt;
-      if (age > 780) {
+      const life = d.crit ? 980 : 800;
+      if (age > life) {
         d.text.setVisible(false);
         d.enemyId = -1;
         continue;
       }
-      d.text.y -= 0.85;
-      const pop = age < 130 ? Phaser.Math.Linear(1.35, 1, age / 130) : 1;
+      d.text.y -= d.crit ? 1.25 : 0.9;
+      // 弹跳：暴击 1.75→0.92→1 过冲回弹，普通 1.35→1
+      let pop: number;
+      if (d.crit) {
+        pop = age < 150 ? Phaser.Math.Linear(1.75, 0.92, age / 150)
+          : age < 260 ? Phaser.Math.Linear(0.92, 1, (age - 150) / 110) : 1;
+      } else {
+        pop = age < 130 ? Phaser.Math.Linear(1.35, 1, age / 130) : 1;
+      }
       d.text.setScale(d.baseScale * pop);
-      d.text.setAlpha(age > 520 ? 1 - (age - 520) / 260 : 1);
+      const fadeAt = life - 280;
+      d.text.setAlpha(age > fadeAt ? 1 - (age - fadeAt) / 280 : 1);
     }
   }
 
   // ---------- 事件特效 ----------
   private hitStop(ms: number): void {
     this.hitStopUntil = Math.max(this.hitStopUntil, this.time.now + ms);
+  }
+
+  /**
+   * 顿帧分级（高频档节流，防整局慢动作）：
+   * 普通击杀 20ms/140ms 节流（约 1 帧）、暴击 34ms/170ms 节流（约 2 帧）、陨星 26ms/220ms 节流；
+   * brute 45 / 精英 95 / Boss 击杀 200 / 进化 190 不节流（见各事件）。
+   */
+  private hitStopTier(kind: 'kill' | 'crit' | 'meteor'): void {
+    const now = this.time.now;
+    if (kind === 'kill' && now - this.hitStopGate.killAt >= 140) {
+      this.hitStopGate.killAt = now;
+      this.hitStop(20);
+    } else if (kind === 'crit' && now - this.hitStopGate.critAt >= 170) {
+      this.hitStopGate.critAt = now;
+      this.hitStop(34);
+    } else if (kind === 'meteor' && now - this.hitStopGate.meteorAt >= 220) {
+      this.hitStopGate.meteorAt = now;
+      this.hitStop(26);
+    }
+  }
+
+  /** 连杀高档位（100/200/350/500）全屏反馈：边框光+冲击波+闪屏，档位越高越狠。 */
+  private comboTierFx(tier: number): void {
+    const p = this.session.sim?.state.player;
+    if (!p) return;
+    const color = tier >= 3 ? 0xffe95d : 0xff9d5c;
+    this.frameFlash(color, 26 + tier * 10, 0.9, 640);
+    this.flashScreen(color, 0.07 + tier * 0.035, 300);
+    this.spawnRing(p.pos.x, p.pos.y, 320 + tier * 110, color, 0.62, 0.95);
+    this.spawnRing(p.pos.x, p.pos.y, 210 + tier * 80, 0xffffff, 0.5, 0.8);
+    this.burst(p.pos.x, p.pos.y, 70 + tier * 36, color, 560, 0.85, 25, 50, 2, 1.1);
+    this.burst(p.pos.x, p.pos.y - 40, 36 + tier * 18, 0xffd75d, 360, 0.95, 19, 50, 2, 1.05);
+    this.spawnFlash(p.pos.x, p.pos.y, 300 + tier * 70, color, 0.75, 220);
+    if (tier >= 2) this.hitStop(34 + tier * 8);
+    this.cameras.main.shake(190 + tier * 40, 0.004 + tier * 0.0012);
   }
 
   handleFx(events: SimEvent[]): void {
@@ -1648,33 +1831,67 @@ export class GameScene extends Phaser.Scene {
       switch (ex.type) {
         case 'weaponFired':
         case 'fire': {
-          this.spawnParticle(ex.x, ex.y, Math.cos(ex.angle) * 60, Math.sin(ex.angle) * 60,
-            0.12, 20, 0xfff3c4, { alpha: 0.8, depth: 39, prio: 0 });
+          this.spawnFlash(ex.x, ex.y, 74, 0xfff3c4, 0.65, 90);
+          this.spawnParticle(ex.x, ex.y, Math.cos(ex.angle) * 90, Math.sin(ex.angle) * 90,
+            0.14, 22, 0xfff3c4, { alpha: 0.9, depth: 39, prio: 0 });
           break;
         }
         case 'hit': {
           const enemyId = Number((ex.raw as { enemyId?: number }).enemyId ?? -1);
           this.showDamage(enemyId, ex.x, ex.y, ex.damage, ex.crit);
-          this.burst(ex.x, ex.y, ex.crit ? 16 : 6, ex.crit ? 0xffd75d : 0xfff3c4,
-            ex.crit ? 380 : 260, ex.crit ? 0.4 : 0.28, ex.crit ? 20 : 15);
-          if (ex.crit) this.spawnRing(ex.x, ex.y, 56, 0xffd75d, 0.28, 0.7);
+          this.burst(ex.x, ex.y, ex.crit ? 28 : 11, ex.crit ? 0xffd75d : 0xfff3c4,
+            ex.crit ? 460 : 320, ex.crit ? 0.46 : 0.32, ex.crit ? 23 : 17);
+          if (ex.crit) {
+            this.burst(ex.x, ex.y, 12, 0xffffff, 300, 0.34, 14, 42, 1, 1.4);
+            this.spawnRing(ex.x, ex.y, 84, 0xffd75d, 0.32, 0.85);
+            this.spawnFlash(ex.x, ex.y, 150, 0xffd75d, 0.9, 150);
+            this.hitStopTier('crit');
+          } else if (ex.damage >= 180) {
+            this.spawnRing(ex.x, ex.y, 62, 0xffb03a, 0.28, 0.7);
+            this.spawnFlash(ex.x, ex.y, 104, 0xffb03a, 0.8, 120);
+          } else {
+            this.spawnFlash(ex.x, ex.y, 66, 0xfff3c4, 0.6, 95);
+          }
+          // 纯视觉击退：沿远离玩家方向推精灵（精英/Boss 强抗性），sim 位置不动
+          if (p && enemyId >= 0) {
+            const meta = this.enemyMeta.get(enemyId);
+            const resist = meta?.kind === 'boss' ? 0.04
+              : meta?.elite ? 0.22 : meta?.kind === 'brute' ? 0.45 : 1;
+            const dx = ex.x - p.pos.x;
+            const dy = ex.y - p.pos.y;
+            const d = Math.max(1, Math.hypot(dx, dy));
+            const mag = (ex.crit ? 30 : 15) * resist
+              * Phaser.Math.Clamp(ex.damage / 70, 0.6, 1.9);
+            const cur = this.knockFx.get(enemyId) ?? { x: 0, y: 0 };
+            cur.x += (dx / d) * mag;
+            cur.y += (dy / d) * mag;
+            const len = Math.hypot(cur.x, cur.y);
+            if (len > 46) { cur.x *= 46 / len; cur.y *= 46 / len; }
+            if (this.knockFx.size < 500) this.knockFx.set(enemyId, cur);
+          }
           break;
         }
         case 'kill': {
           const color = ENEMY_COLOR[ex.kind] ?? 0xff5d8f;
           const dispSize = (DISPLAY[ex.kind] ?? 72) * (ex.elite ? 1.7 : 1);
           const big = ex.kind === 'brute' || ex.kind === 'boss';
-          // 爆裂按体型分级：小怪 16 → brute 64 → 精英 110 → Boss 240
-          const count = ex.kind === 'boss' ? 240
-            : ex.elite ? 110
-            : Math.round(Phaser.Math.Clamp(dispSize * 0.42, 16, 64));
+          // 爆裂按体型分级：小怪 24 → brute 92 → 精英 165 → Boss 350
+          const count = ex.kind === 'boss' ? 350
+            : ex.elite ? 165
+            : Math.round(Phaser.Math.Clamp(dispSize * 0.62, 24, 92));
           const prio = ex.elite || big ? 2 : 1;
-          this.burst(ex.x, ex.y, count, color, 320 + dispSize * 1.7, big ? 0.95 : 0.6,
-            15 + dispSize * 0.08, 40, prio, 1.15);
-          this.burst(ex.x, ex.y, Math.floor(count * 0.3), 0xffffff, 260 + dispSize, 0.4, 11, 41, prio, 1.3);
-          this.burst(ex.x, ex.y, Math.floor(count * 0.3), 0xffd75d, 200 + dispSize * 0.8, 0.7, 11, 41, prio, 1.2);
-          this.spawnResidue(ex.x, ex.y + 18, dispSize * 1.35, color);
-          if (dispSize >= 84 || ex.elite) this.spawnRing(ex.x, ex.y, dispSize * 1.25, color, 0.42, 0.6);
+          this.burst(ex.x, ex.y, count, color, 380 + dispSize * 1.9, big ? 1.05 : 0.68,
+            17 + dispSize * 0.09, 40, prio, 1.15);
+          this.burst(ex.x, ex.y, Math.floor(count * 0.42), 0xffffff, 300 + dispSize, 0.44, 13, 41, prio, 1.3);
+          this.burst(ex.x, ex.y, Math.floor(count * 0.42), 0xffd75d, 230 + dispSize * 0.9, 0.78, 13, 41, prio, 1.2);
+          this.spawnResidue(ex.x, ex.y + 18, dispSize * 1.5, color);
+          // 每杀冲击波环+闪光：小怪小环，大怪/精英双环
+          this.spawnRing(ex.x, ex.y, dispSize * (ex.elite ? 1.5 : 0.95), color, 0.4, ex.elite ? 0.85 : 0.55);
+          if (dispSize >= 84 || ex.elite) {
+            this.time.delayedCall(90, () => this.spawnRing(ex.x, ex.y, dispSize * 1.9, 0xffffff, 0.48, 0.55));
+          }
+          this.spawnFlash(ex.x, ex.y, dispSize * (ex.elite ? 2.6 : 1.7), color, 0.85, ex.elite ? 220 : 140);
+          if (!ex.elite && !big) this.hitStopTier('kill');
           const deathKey = `${this.enemyKey(ex.kind)}-death`;
           if (this.textures.exists(deathKey)) {
             const corpse = this.add.sprite(ex.x, ex.y, deathKey)
@@ -1696,9 +1913,9 @@ export class GameScene extends Phaser.Scene {
             });
           }
           if (ex.elite) {
-            this.spawnRing(ex.x, ex.y, 250, 0xffd75d, 0.55);
-            this.hitStop(70);
-            this.cameras.main.shake(180, 0.006);
+            this.spawnRing(ex.x, ex.y, 300, 0xffd75d, 0.6, 0.9);
+            this.hitStop(95);
+            this.cameras.main.shake(220, 0.0075);
           } else if (big && ex.kind !== 'boss') {
             this.hitStop(45);
             this.cameras.main.shake(140, 0.004);
@@ -1714,11 +1931,13 @@ export class GameScene extends Phaser.Scene {
         }
         case 'levelup': {
           if (!p) break;
-          this.burst(p.pos.x, p.pos.y, 82, 0xffd75d, 480, 0.9, 22, 50, 2, 1.15);
-          this.burst(p.pos.x, p.pos.y, 60, 0x6ee7ff, 320, 0.75, 20, 50, 2);
-          this.spawnRing(p.pos.x, p.pos.y, 280, 0xffd75d, 0.55);
-          this.spawnRing(p.pos.x, p.pos.y, 180, 0x6ee7ff, 0.45);
-          this.pillarFx(p.pos.x, p.pos.y, 0xffd75d, 150);
+          this.burst(p.pos.x, p.pos.y, 125, 0xffd75d, 560, 1.0, 24, 50, 2, 1.15);
+          this.burst(p.pos.x, p.pos.y, 90, 0x6ee7ff, 380, 0.85, 21, 50, 2);
+          this.spawnRing(p.pos.x, p.pos.y, 340, 0xffd75d, 0.6, 0.95);
+          this.spawnRing(p.pos.x, p.pos.y, 220, 0x6ee7ff, 0.5, 0.85);
+          this.spawnFlash(p.pos.x, p.pos.y, 340, 0xffd75d, 0.85, 230);
+          this.frameFlash(0xffd75d, 20, 0.65, 500);
+          this.pillarFx(p.pos.x, p.pos.y, 0xffd75d, 180);
           // 上升光柱粒子：脚下螺旋升起
           for (let i = 0; i < 46; i++) {
             const a = (i / 46) * Math.PI * 6;
@@ -1739,6 +1958,7 @@ export class GameScene extends Phaser.Scene {
           this.flashScreen(0xff2020, 0.05 + tier * 0.07, 200 + tier * 90);
           this.playerHurtUntil = this.time.now + 95 + tier * 35;
           if (tier >= 2) this.hitStop(38);
+          if (tier >= 3) this.frameFlash(0xff2020, 36, 0.9, 560);
           if (p) {
             this.session.hud.hurtFlash(ex.angle);
             this.burst(p.pos.x, p.pos.y, 12 + tier * 16, 0xff4040, 260 + tier * 70, 0.4, 17, 42, tier >= 2 ? 2 : 1);
@@ -1753,7 +1973,9 @@ export class GameScene extends Phaser.Scene {
           break;
         }
         case 'dash': {
-          this.burst(ex.x, ex.y, 16, 0x6ee7ff, 200, 0.35, 18, 28);
+          this.burst(ex.x, ex.y, 28, 0x6ee7ff, 280, 0.42, 20, 28);
+          this.spawnRing(ex.x, ex.y, 96, 0x6ee7ff, 0.34, 0.7);
+          this.spawnFlash(ex.x, ex.y, 130, 0x6ee7ff, 0.7, 130);
           break;
         }
         case 'tideWarning': {
@@ -1777,6 +1999,11 @@ export class GameScene extends Phaser.Scene {
           if (p) this.spawnRing(p.pos.x, p.pos.y, 460, 0xff4040, 0.9, 0.55);
           break;
         }
+        case 'eliteWarning': {
+          this.frameFlash(0xffd75d, 22, 0.75, 700);
+          if (p) this.spawnRingIn(p.pos.x, p.pos.y, 460, 190, 0xffd75d, 0.8, 0.7);
+          break;
+        }
         case 'eliteSpawn': {
           this.spawnRing(ex.x, ex.y, 200, 0xffd75d, 0.6);
           this.burst(ex.x, ex.y, 44, 0xffd75d, 340, 0.7, 22);
@@ -1784,7 +2011,16 @@ export class GameScene extends Phaser.Scene {
           break;
         }
         case 'eliteKill': {
-          this.spawnRing(ex.x, ex.y, 280, 0xffd75d, 0.65);
+          // 精英击杀演出：金色全屏边框+光柱+双环+闪屏（与 kill 事件的爆裂叠成大场面）
+          this.frameFlash(0xffd75d, 34, 0.9, 620);
+          this.flashScreen(0xffd75d, 0.13, 320);
+          this.spawnRing(ex.x, ex.y, 340, 0xffd75d, 0.7, 0.95);
+          this.time.delayedCall(140, () => this.spawnRing(ex.x, ex.y, 460, 0xffffff, 0.8, 0.65));
+          this.burst(ex.x, ex.y, 95, 0xffd75d, 540, 0.95, 24, 52, 2, 1.1);
+          this.burst(ex.x, ex.y, 45, 0xffffff, 380, 0.7, 16, 52, 2, 1.2);
+          this.spawnFlash(ex.x, ex.y, 380, 0xffd75d, 0.9, 240);
+          this.pillarFx(ex.x, ex.y, 0xffd75d, 170);
+          this.spawnResidue(ex.x, ex.y + 30, 340, 0xffd75d);
           break;
         }
         case 'chest': {
@@ -1807,19 +2043,26 @@ export class GameScene extends Phaser.Scene {
         }
         case 'comboMilestone': {
           if (!p) break;
-          const tier = ex.amount >= 500 ? 3 : ex.amount >= 250 ? 2 : 1;
-          this.spawnRing(p.pos.x, p.pos.y, 190 + tier * 70, 0xff9d5c, 0.5);
-          this.spawnRing(p.pos.x, p.pos.y, 130 + tier * 50, 0xffd75d, 0.42, 0.8);
-          this.burst(p.pos.x, p.pos.y, 34 + tier * 22, 0xff9d5c, 400, 0.65, 22, 48, 2);
-          this.burst(p.pos.x, p.pos.y - 30, 20 + tier * 12, 0xffd75d, 260, 0.8, 18, 48, 2);
+          const tier = ex.amount >= 50 ? 3 : ex.amount >= 25 ? 2 : 1;
+          this.frameFlash(0xff9d5c, 18 + tier * 9, 0.85, 560);
+          this.flashScreen(0xff9d5c, 0.05 + tier * 0.03, 260);
+          this.spawnRing(p.pos.x, p.pos.y, 230 + tier * 85, 0xff9d5c, 0.55, 0.9);
+          this.spawnRing(p.pos.x, p.pos.y, 150 + tier * 60, 0xffd75d, 0.46, 0.85);
+          this.burst(p.pos.x, p.pos.y, 48 + tier * 30, 0xff9d5c, 470, 0.72, 24, 48, 2);
+          this.burst(p.pos.x, p.pos.y - 30, 28 + tier * 16, 0xffd75d, 300, 0.88, 19, 48, 2);
+          this.spawnFlash(p.pos.x, p.pos.y, 240 + tier * 60, 0xff9d5c, 0.7, 200);
+          if (tier >= 3) this.hitStop(36);
           break;
         }
         case 'comboShockwave': {
           // 清屏时刻：全屏特效
           this.spawnRing(ex.x, ex.y, ex.radius || 420, 0xffd75d, 0.62, 1);
           this.spawnRing(ex.x, ex.y, (ex.radius || 420) * 0.72, 0xffffff, 0.5, 0.85);
-          this.burst(ex.x, ex.y, 130, 0xffd75d, 620, 0.8, 24, 50, 2);
-          this.hitStop(90);
+          this.burst(ex.x, ex.y, 190, 0xffd75d, 700, 0.9, 26, 50, 2, 1.1);
+          this.burst(ex.x, ex.y, 80, 0xffffff, 520, 0.65, 18, 50, 2, 1.2);
+          this.frameFlash(0xffd75d, 38, 0.95, 640);
+          this.spawnFlash(ex.x, ex.y, 520, 0xffd75d, 0.9, 260);
+          this.hitStop(110);
           this.cameras.main.shake(200, 0.006);
           this.flashScreen(0xffd75d, 0.16, 180);
           break;
@@ -1849,24 +2092,70 @@ export class GameScene extends Phaser.Scene {
           break;
         }
         case 'bossPhase': {
-          if (p) this.spawnRing(p.pos.x, p.pos.y, 300, 0xff4040, 0.6, 0.7);
-          this.cameras.main.shake(240, 0.005);
+          const bx = this.lastBossPos.x;
+          const by = this.lastBossPos.y;
+          this.frameFlash(0xff4040, 40, 0.95, 720);
+          this.flashScreen(0xff4040, 0.18, 420);
+          this.spawnRing(bx, by, 500, 0xff4040, 0.8, 0.95);
+          this.burst(bx, by, 130, 0xff4040, 600, 1.0, 27, 52, 2, 1.05);
+          this.burst(bx, by, 60, 0xff9d5c, 440, 0.85, 20, 52, 2, 1.1);
+          this.pillarFx(bx, by + 60, 0xff4040, 240);
+          this.hitStop(64);
+          this.cameras.main.shake(340, 0.008);
           break;
         }
         case 'bossSkill': {
-          this.burst(ex.x, ex.y, 40, 0xff7847, 360, 0.6, 22);
+          // 预警+释放按技能分型：收缩环=蓄力判定，边框光=全屏警告
+          const skill = String((ex.raw as { skill?: string }).skill ?? '');
+          if (skill === 'summon') {
+            this.spawnRingIn(ex.x, ex.y, 380, 140, 0xb45dff, 0.6, 0.9);
+            this.pillarFx(ex.x, ex.y + 40, 0xb45dff, 190);
+            this.burst(ex.x, ex.y, 85, 0xb45dff, 480, 0.8, 23, 50, 2, 1.1);
+            this.frameFlash(0xb45dff, 24, 0.7, 520);
+            this.flashScreen(0xb45dff, 0.09, 300);
+          } else if (skill === 'charge') {
+            // 蓄力预警（释放演出在 syncEnemies 判 charging 跳变）
+            this.spawnRingIn(ex.x, ex.y, 340, 120, 0xff4040, 0.8, 0.95);
+            this.frameFlash(0xff4040, 34, 0.9, 780);
+            this.flashScreen(0xff4040, 0.12, 380);
+            this.burst(ex.x, ex.y, 60, 0xff4040, 420, 0.65, 22, 50, 2, 1.15);
+            this.cameras.main.shake(220, 0.006);
+          } else if (skill === 'barrage') {
+            this.spawnRing(ex.x, ex.y, 270, 0xff9d5c, 0.55, 0.9);
+            this.burst(ex.x, ex.y - 30, 80, 0xff9d5c, 520, 0.75, 23, 50, 2, 1.1);
+            this.frameFlash(0xff9d5c, 24, 0.7, 520);
+            for (let i = 1; i <= 2; i++) {
+              this.time.delayedCall(i * 380, () => {
+                this.burst(this.lastBossPos.x, this.lastBossPos.y - 30, 55, 0xff7847, 480, 0.65, 21, 50, 2, 1.1);
+                this.spawnRing(this.lastBossPos.x, this.lastBossPos.y, 220, 0xff9d5c, 0.5, 0.75);
+              });
+            }
+          } else if (skill === 'collapse') {
+            this.frameFlash(0xb45dff, 42, 0.95, 760);
+            this.flashScreen(0xb45dff, 0.16, 460);
+            if (p) this.spawnRingIn(p.pos.x, p.pos.y, 480, 180, 0xb45dff, 0.9, 0.9);
+            this.spawnRing(ex.x, ex.y, 420, 0xb45dff, 0.75, 0.85);
+            this.burst(ex.x, ex.y, 110, 0xb45dff, 580, 0.95, 25, 50, 2, 1.05);
+            this.hitStop(52);
+            this.cameras.main.shake(360, 0.009);
+          } else {
+            this.burst(ex.x, ex.y, 70, 0xff7847, 460, 0.7, 24, 50, 2);
+            this.spawnRing(ex.x, ex.y, 240, 0xff7847, 0.55, 0.85);
+          }
           break;
         }
         case 'bossKill': {
           // 多段连环爆：以 Boss 最后位置为中心逐圈炸开（事件本身不带坐标）
           const bx = this.lastBossPos.x;
           const by = this.lastBossPos.y;
-          this.hitStop(170);
+          this.hitStop(205);
           this.cameras.main.shake(560, 0.015);
           this.flashScreen(0xffffff, 0.34, 340);
-          this.burst(bx, by, 175, 0xff4040, 660, 1.3, 29, 52, 2, 1.0);
-          this.burst(bx, by, 95, 0xffd75d, 500, 1.2, 21, 52, 2, 1.05);
-          this.spawnRing(bx, by, 560, 0xffd75d, 0.95);
+          this.burst(bx, by, 260, 0xff4040, 740, 1.45, 31, 52, 2, 1.0);
+          this.burst(bx, by, 150, 0xffd75d, 560, 1.3, 23, 52, 2, 1.05);
+          this.frameFlash(0xffd75d, 46, 0.95, 800);
+          this.spawnFlash(bx, by, 640, 0xffffff, 0.95, 320);
+          this.spawnRing(bx, by, 640, 0xffd75d, 1.0, 0.95);
           this.spawnRing(bx, by, 400, 0xffffff, 0.75, 0.9);
           this.pillarFx(bx, by + 80, 0xffd75d, 300);
           for (let i = 1; i <= 5; i++) {
@@ -1882,23 +2171,38 @@ export class GameScene extends Phaser.Scene {
           this.spawnResidue(bx, by + 80, 560, 0xffd75d);
           break;
         }
+        case 'meteorWarning': {
+          if (this.time.now - this.meteorWarnAt >= 90) {
+            this.meteorWarnAt = this.time.now;
+            const r = ex.radius || 110;
+            this.spawnRingIn(ex.x, ex.y, r * 2.1, r, 0xff9d5c, 0.55, 0.75);
+          }
+          break;
+        }
         case 'meteorHit': {
-          this.burst(ex.x, ex.y, 46, 0xff7847, 430, 0.7, 26);
-          this.spawnRing(ex.x, ex.y, ex.radius || 130, 0xff9d5c, 0.45);
-          this.spawnResidue(ex.x, ex.y + 14, (ex.radius || 130) * 1.5, 0xff7847);
-          this.cameras.main.shake(120, 0.003);
+          this.burst(ex.x, ex.y, 78, 0xff7847, 520, 0.8, 29, 44, 1, 1.15);
+          this.burst(ex.x, ex.y, 34, 0xffffff, 360, 0.5, 17, 44, 1, 1.25);
+          this.spawnRing(ex.x, ex.y, (ex.radius || 130) * 1.25, 0xff9d5c, 0.5, 0.9);
+          this.spawnFlash(ex.x, ex.y, (ex.radius || 130) * 2.4, 0xff9d5c, 0.9, 190);
+          this.spawnResidue(ex.x, ex.y + 14, (ex.radius || 130) * 1.7, 0xff7847);
+          this.hitStopTier('meteor');
+          this.cameras.main.shake(150, 0.004);
           break;
         }
         case 'nova': {
-          this.spawnRing(ex.x, ex.y, ex.radius || 200, 0xffd75d, 0.42, 0.9);
-          this.burst(ex.x, ex.y, 26, 0xffd75d, 380, 0.45, 18);
+          this.spawnRing(ex.x, ex.y, ex.radius || 200, 0xffd75d, 0.46, 0.95);
+          this.spawnRing(ex.x, ex.y, (ex.radius || 200) * 0.66, 0xffffff, 0.38, 0.8);
+          this.burst(ex.x, ex.y, 48, 0xffd75d, 470, 0.55, 21, 44, 1, 1.15);
+          this.spawnFlash(ex.x, ex.y, (ex.radius || 200) * 1.5, 0xffd75d, 0.75, 170);
           break;
         }
         case 'chain': {
           if (ex.points.length > 1) {
-            this.chainLines.push({ points: ex.points, until: this.time.now + 180 });
-            const last = ex.points[ex.points.length - 1];
-            this.burst(last.x, last.y, 8, 0xb45dff, 240, 0.3, 14);
+            this.chainLines.push({ points: ex.points, until: this.time.now + 210 });
+            for (const pt of ex.points) {
+              this.burst(pt.x, pt.y, 9, 0xb45dff, 300, 0.36, 16, 44, 1, 1.3);
+              this.spawnFlash(pt.x, pt.y, 92, 0xb45dff, 0.7, 120);
+            }
           }
           break;
         }
@@ -1920,6 +2224,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private flashScreen(color: number, alpha: number, durMs: number): void {
+    this.tweens.killTweensOf(this.dimRect);
     this.dimRect.setFillStyle(color, alpha);
     this.tweens.add({
       targets: this.dimRect,
@@ -1961,40 +2266,52 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** 进化演出：全屏流光扫过 + 顿帧 140ms + 160 粒子（武器名大字由 main 出）。 */
+  /** 进化全屏级演出：压暗→金闪、双向流光、边框光、三环冲击波、螺旋粒子柱（武器名大字由 main 出）。 */
   private evolutionFx(): void {
     const p = this.session.sim?.state.player;
-    this.hitStop(140);
+    this.hitStop(190);
     const w = this.scale.width;
-    this.sweepRect.setPosition(-w * 0.4, this.scale.height / 2)
-      .setDisplaySize(w * 0.55, this.scale.height * 2.2)
-      .setFillStyle(0xffd75d, 0.22);
+    const h = this.scale.height;
+    // 先压暗全屏聚光，再金闪爆发
+    this.tweens.killTweensOf(this.dimRect);
+    this.dimRect.setFillStyle(0x02040f, 0.34);
+    this.tweens.add({ targets: this.dimRect, fillAlpha: 0, duration: 460, ease: 'Cubic.easeOut' });
+    this.time.delayedCall(150, () => this.flashScreen(0xffd75d, 0.2, 380));
+    this.frameFlash(0xffd75d, 44, 0.95, 820);
+    // 双向流光扫过全屏
+    this.sweepRect.setPosition(-w * 0.4, h / 2)
+      .setDisplaySize(w * 0.55, h * 2.2)
+      .setFillStyle(0xffd75d, 0.24).setAlpha(1);
+    this.tweens.killTweensOf(this.sweepRect);
     this.tweens.add({
-      targets: this.sweepRect,
-      x: w * 1.4,
-      alpha: 0,
-      duration: 720,
-      ease: 'Cubic.easeInOut',
+      targets: this.sweepRect, x: w * 1.4, alpha: 0,
+      duration: 760, ease: 'Cubic.easeInOut',
+    });
+    const sweep2 = this.add.rectangle(w * 1.4, h / 2, w * 0.4, h * 2.2, 0xb45dff, 0.16)
+      .setDepth(61).setScrollFactor(0).setAngle(-18);
+    this.tweens.add({
+      targets: sweep2, x: -w * 0.4, alpha: 0, duration: 900, delay: 120,
+      ease: 'Cubic.easeInOut', onComplete: () => sweep2.destroy(),
     });
     if (p) {
-      this.burst(p.pos.x, p.pos.y, 135, 0xffd75d, 620, 1.15, 23, 54, 2, 1.1);
-      this.burst(p.pos.x, p.pos.y, 72, 0xb45dff, 480, 0.95, 19, 54, 2, 1.15);
-      this.burst(p.pos.x, p.pos.y, 34, 0xffffff, 360, 0.8, 14, 54, 2, 1.2);
-      this.spawnRing(p.pos.x, p.pos.y, 440, 0xffd75d, 0.85);
-      this.spawnRing(p.pos.x, p.pos.y, 300, 0xffffff, 0.7);
-      this.time.delayedCall(220, () => this.spawnRing(p.pos.x, p.pos.y, 540, 0xb45dff, 0.9, 0.7));
-      this.pillarFx(p.pos.x, p.pos.y, 0xffd75d, 210);
+      this.burst(p.pos.x, p.pos.y, 215, 0xffd75d, 720, 1.3, 25, 54, 2, 1.1);
+      this.burst(p.pos.x, p.pos.y, 120, 0xb45dff, 560, 1.1, 21, 54, 2, 1.15);
+      this.burst(p.pos.x, p.pos.y, 60, 0xffffff, 420, 0.9, 16, 54, 2, 1.2);
+      this.spawnRing(p.pos.x, p.pos.y, 520, 0xffd75d, 0.9, 0.95);
+      this.spawnRing(p.pos.x, p.pos.y, 350, 0xffffff, 0.75, 0.9);
+      this.time.delayedCall(220, () => this.spawnRing(p.pos.x, p.pos.y, 660, 0xb45dff, 0.95, 0.75));
+      this.spawnFlash(p.pos.x, p.pos.y, 560, 0xffd75d, 0.95, 300);
+      this.pillarFx(p.pos.x, p.pos.y, 0xffd75d, 270);
       // 螺旋升起的进化粒子柱
-      for (let i = 0; i < 64; i++) {
-        const a = (i / 64) * Math.PI * 8;
-        const r = 34 + (i % 6) * 15;
-        this.spawnParticle(p.pos.x + Math.cos(a) * r, p.pos.y + 46 - (i % 11) * 9,
-          Math.cos(a + 1.57) * 170, -360 - Math.random() * 220,
-          0.9 + Math.random() * 0.45, 16 + Math.random() * 11,
+      for (let i = 0; i < 96; i++) {
+        const a = (i / 96) * Math.PI * 10;
+        const r = 36 + (i % 7) * 16;
+        this.spawnParticle(p.pos.x + Math.cos(a) * r, p.pos.y + 48 - (i % 13) * 9,
+          Math.cos(a + 1.57) * 200, -400 - Math.random() * 260,
+          1.0 + Math.random() * 0.5, 17 + Math.random() * 12,
           i % 3 ? 0xffd75d : 0xb45dff, { drag: 0.22, alpha: 0.95, depth: 55, prio: 2 });
       }
-      this.flashScreen(0xffd75d, 0.16, 300);
     }
-    this.cameras.main.shake(300, 0.007);
+    this.cameras.main.shake(380, 0.009);
   }
 }

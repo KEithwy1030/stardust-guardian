@@ -34,6 +34,21 @@ for fn in sorted(os.listdir(os.path.join(DIST, "assets"))):
 shim = """
 <script>
 (function(){
+  // CrazyGames 包强制默认英文：无 ?lang= 时注入 lang=en（压过浏览器语言与存档选择）；
+  // 显式 ?lang=zh 保留中文（老k试玩链接靠它），?lang=en 不动。
+  try {
+    var q = new URLSearchParams(location.search);
+    if (!q.has('lang')) {
+      q.set('lang', 'en');
+      history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash);
+    }
+  } catch (e) { /* 沙箱 iframe 禁 replaceState 时退回存档强制 */ 
+    try {
+      var k = 'stardust-guardian:profile-v2';
+      var p = JSON.parse(localStorage.getItem(k) || '{}');
+      if (!new URLSearchParams(location.search).has('lang')) { p.lang = 'en'; localStorage.setItem(k, JSON.stringify(p)); }
+    } catch (e2) {}
+  }
   var MAP = __ASSET_MAP__;
   function resolve(v){
     if (typeof v !== 'string') return v;

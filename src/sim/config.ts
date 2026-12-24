@@ -38,20 +38,46 @@ export function xpNext(level: number): number {
   return Math.floor(8 + 5 * n + 0.85 * n * n);
 }
 
-// 保底存活量曲线（调优轮：密度下调，压力靠怪速/伤害/坦度而非数量淹没）
+// 保底存活量曲线。0–180 秒缓坡不动（QA 复打：60 秒死亡墙；新手中位死于
+// ~160 秒，前期不加压）。180 秒后陡升：旧曲线 5–7 分钟保底 83–111 只，
+// 但认真打法击杀 18–21 只/秒、供给只有 12–14 只/秒，实际存活只有 28–41 只，
+// 保底是空头支票、屏上近身（≤420px）只剩 9–18 只（2026-12-24 三打法实测）。
 export function minAliveAt(t: number): number {
-  // 0–180 秒缓坡（QA 复打：60 秒死亡墙），之后接回原曲线
   if (t <= 180) return 16 + Math.floor(t / 4.4);
-  if (t <= BOSS_TIME) return Math.min(125, 56 + Math.floor((t - 180) / 4.3));
-  return Math.min(180, 140 + Math.floor((t - BOSS_TIME) / 6));
+  if (t <= BOSS_TIME) return Math.min(150, 56 + Math.floor((t - 180) / 3.4));
+  return Math.min(175, 150 + Math.floor((t - BOSS_TIME) / 8));
 }
 
-// 常规刷怪供给速率锚点：[秒, 只/秒]，锚点间线性插值（调优轮）。
-// 供给即击杀上限：一局总供给约 6500 只，击杀目标 4000–7000。
+// 常规刷怪供给速率锚点：[秒, 只/秒]，锚点间线性插值。
+// 后期供给必须跟上玩家乘法成长后的击杀速率（5–7 分钟实测 18–21 只/秒），
+// 否则怪潮一清屏就长时间空屏；新增供给以低血成群怪为主（见 sim 成群刷怪），
+// 密度涨、单只坦度不涨，爽感来自成片倒下而不是打不动。
 export const SPAWN_ANCHORS: [number, number][] = [
-  [0, 4.2], [60, 6.0], [120, 6.6], [180, 7.4], [240, 10.4],
-  [300, 12.4], [360, 13.6], [420, 13.8], [480, 15], [540, 16.5],
+  [0, 4.2], [60, 6.0], [120, 6.6], [180, 7.4], [240, 11.0],
+  [300, 18.0], [360, 23.0], [420, 27.0], [480, 30.0], [540, 32.0],
 ];
+
+// 后期密度（240 秒后生效，前期手感与首局墙不动）：
+// - deficitSurge：存活远低于保底时供给最高再 ×(1+此值)，清屏后 3–4 秒回填，
+//   不让冲击波/大招清完屏留一段空跑。
+// - packSize：常规刷怪成群同方向刷出（怪群成片进场、成片被 AoE 删除），
+//   代替均匀细雨式单只冒出。
+// - fodderHpLate：240 秒后小怪（chaser/skitter/small）血量渐涨至 480 秒 ×2.6。
+//   实测（2026-12-24 三打法）只涨供给不够：击杀 30–41 只/秒、怪在射程边缘
+//   一碰就碎，存活均值只有保底的 1/3、近身怪个位数，屏上还是空的。
+//   小怪站得住 1–2 秒，怪群才成形、清屏爆发才有东西可清；坦克/精英/Boss 不吃此项。
+// - 小怪后期速度（ENEMIES.speedLate）：chaser 238 / skitter 262 / small 242，
+//   逼近或超过玩家基础移速 220——旧版 200 追不上风筝走位，后期受压为零。
+// - bossAddRateMul / bossMinAlive：Boss 战不再是空竞技场单挑，
+//   小怪持续进场给清屏爆发与走位压力，但保底压低防淹没 Boss 本体。
+export const LATE_DENSITY = {
+  fromSec: 240,
+  deficitSurge: 1.25,
+  packSize: 9,
+  bossAddRateMul: 0.85,
+  bossMinAlive: 95,
+  fodderHpLate: 1.6, // 480 秒时小怪血量 ×(1+此值)
+};
 export function spawnRateAt(t: number): number {
   const a = SPAWN_ANCHORS;
   if (t <= a[0][0]) return a[0][1];
@@ -88,8 +114,8 @@ export interface EnemyDef {
   mixStart: number; mixCap: number; // 混入秒 / 配比上限
 }
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
-  chaser:   { hp: 13,  speed: 178, speedLate: 200, damage: 14, radius: 14, gem: 1, knockResist: 0,    mixStart: 0,   mixCap: 1 },
-  skitter:  { hp: 10,  speed: 232, damage: 11, radius: 11, gem: 1, knockResist: 0,    mixStart: 30,  mixCap: 0.16 },
+  chaser:   { hp: 13,  speed: 178, speedLate: 238, damage: 14, radius: 14, gem: 1, knockResist: 0,    mixStart: 0,   mixCap: 1 },
+  skitter:  { hp: 10,  speed: 232, speedLate: 262, damage: 11, radius: 11, gem: 1, knockResist: 0,    mixStart: 30,  mixCap: 0.16 },
   // 新怪种错峰（治 60–90 秒血崩墙）：精英 60 → 冲锋 85 → 重锤 100（强制展示 115）
   // → 环形 135 → 精英二 150 → 分裂 155 → 喷吐 170，不许同秒叠 debut。
   brute:    { hp: 420, speed: 96,  damage: 28, radius: 30, gem: 4, knockResist: 0.85, mixStart: 100, mixCap: 0.09 },
@@ -98,8 +124,8 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   spitter:  { hp: 62,  speed: 110, damage: 13, radius: 15, gem: 3, knockResist: 0,    mixStart: 170, mixCap: 0.09 },
   aegis:    { hp: 150, speed: 106, damage: 18, radius: 17, gem: 3, knockResist: 0.7,  mixStart: 225, mixCap: 0.09 },
   summoner: { hp: 115, speed: 112, damage: 13, radius: 16, gem: 3, knockResist: 0,    mixStart: 270, mixCap: 0.05 },
-  small:    { hp: 8,   speed: 208, damage: 8,  radius: 9,  gem: 1, knockResist: 0,    mixStart: Infinity, mixCap: 0 },
-  boss:     { hp: 112000, speed: 66, damage: 30, radius: 64, gem: 200, knockResist: 1,  mixStart: Infinity, mixCap: 0 },
+  small:    { hp: 8,   speed: 208, speedLate: 242, damage: 8,  radius: 9,  gem: 1, knockResist: 0,    mixStart: Infinity, mixCap: 0 },
+  boss:     { hp: 152000, speed: 72, damage: 30, radius: 64, gem: 200, knockResist: 1,  mixStart: Infinity, mixCap: 0 },
 };
 
 // 精英血量表（§3.2，分钟→血量，插值；不吃时间倍率）
@@ -196,11 +222,18 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
 };
 
 // 大场面排期（§1.4）：[秒, 类型, 参数]
+// 5–8 分钟重排（2026-12-24）：旧排期 315/375/435 间隔 60 秒、435 后到 Boss
+// 前 45 秒无事发生，且与精英（330/390/450）错位后仍有大段平淡期。
+// 新排期与精英交错成 20–35 秒一个节拍：305 星潮→330 精英→355 环形→
+// 390 精英→410 四面星潮→438 环形→450 精英→462 Boss 前压迫星潮→480 Boss。
+// 每场都是「压迫进场（坦克前排+怪群）→ 玩家构筑成片清掉」的翻盘节拍，
+// 不是把怪均匀摊平。
 export type BigEventKind = 'tide' | 'vacuumOrTide' | 'ring';
 export const BIG_EVENTS: [number, BigEventKind, number][] = [
   [45, 'tide', 1], [90, 'vacuumOrTide', 1], [135, 'ring', 16],
-  [195, 'tide', 2], [270, 'tide', 2], [315, 'ring', 38],
-  [375, 'tide', 4], [435, 'ring', 50],
+  [195, 'tide', 2], [270, 'tide', 2],
+  [305, 'tide', 3], [355, 'ring', 52], [410, 'tide', 4],
+  [438, 'ring', 64], [462, 'tide', 3],
 ];
 
 export function lerp(a: number, b: number, f: number): number { return a + (b - a) * f; }

@@ -1,0 +1,523 @@
+{
+  "when": "2026-12-24T10:53:20.612Z",
+  "base": "http://127.0.0.1:37783",
+  "buildHash": "b16d6e7d0f5eb865",
+  "seed": 424242,
+  "renderer": "canvas",
+  "dsf": 0.5,
+  "checklist": [
+    {
+      "id": "title",
+      "label": "标题屏出现且开始按钮可见",
+      "status": "pass",
+      "detail": "title=星尘守卫 start=开始守卫 loadMs=3909"
+    },
+    {
+      "id": "mute-btn",
+      "label": "静音按钮真点后图标变化",
+      "status": "pass",
+      "detail": "🔊 -> 🔇"
+    },
+    {
+      "id": "lang-btn",
+      "label": "语言切换真点后开始按钮文案变化",
+      "status": "pass",
+      "detail": "开始守卫 -> START"
+    },
+    {
+      "id": "nav-character",
+      "label": "抽屉「守卫与难度」打开",
+      "status": "pass",
+      "detail": "sheetTitle=选择守卫与难度 内部可点=7 [守 守卫 Guardian 星尘护盾：每 15 秒获得一层护盾，抵挡一次任意伤害 | ? ？？？ Comet Hunter 🔒 单局击杀 900 | ? ？？？ Gravity Priest 🔒 单局拾取宝石 1500 | ? ？？？ Ember Berserker 🔒 血量 <20% 状态下累计击杀 | 标准 刷怪 ×1 · 星尘 ×1 | 狂潮 \ud83d]"
+    },
+    {
+      "id": "nav-character-items",
+      "label": "抽屉「守卫与难度」内部按钮逐个真点",
+      "status": "pass",
+      "detail": "可点总数=7 启用=2 已真点=2 点不到=0 破坏性跳过=0"
+    },
+    {
+      "id": "nav-character-close",
+      "label": "抽屉「守卫与难度」以 esc 关闭",
+      "status": "fail",
+      "detail": ""
+    },
+    {
+      "id": "nav-shop",
+      "label": "抽屉「星尘商店」打开",
+      "status": "pass",
+      "detail": "sheetTitle=星尘商店 · 余额 ✦ 99999 内部可点=11 [✦ 星尘火力 全部伤害 +4%（乘算） ✦ 60 | ♥ 星壳体魄 血量上限 +12 ✦ 50 | ➤ 疾风轨迹 移速 +3% ✦ 70 | ◎ 引力亲和 磁吸半径 +18% ✦ 45 | ◆ 悟性 宝石经验 +4% ✦ 80 | ◐ 急速星核·外 全部冷却 ×0.98 ✦ 110 | ✧ 致命星辉·外 暴击率 +2% ✦ 90 | ⬢ 暗物质镀层 受伤 ×]"
+    },
+    {
+      "id": "nav-shop-items",
+      "label": "抽屉「星尘商店」内部按钮逐个真点",
+      "status": "pass",
+      "detail": "可点总数=11 启用=11 已真点=11 点不到=0 破坏性跳过=0"
+    },
+    {
+      "id": "nav-shop-close",
+      "label": "抽屉「星尘商店」以 backdrop 关闭",
+      "status": "fail",
+      "detail": ""
+    },
+    {
+      "id": "nav-codex",
+      "label": "抽屉「图鉴」打开",
+      "status": "pass",
+      "detail": "sheetTitle=图鉴 内部可点=0 []"
+    },
+    {
+      "id": "nav-codex-items",
+      "label": "抽屉「图鉴」内部按钮逐个真点",
+      "status": "pass",
+      "detail": "可点总数=0 启用=0 已真点=0 点不到=0 破坏性跳过=0"
+    },
+    {
+      "id": "nav-codex-close",
+      "label": "抽屉「图鉴」以 close 关闭",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "nav-unlocks",
+      "label": "抽屉「解锁与成就」打开",
+      "status": "pass",
+      "detail": "sheetTitle=解锁链 0/30 · 成就 0/20 内部可点=0 []"
+    },
+    {
+      "id": "nav-unlocks-items",
+      "label": "抽屉「解锁与成就」内部按钮逐个真点",
+      "status": "pass",
+      "detail": "可点总数=0 启用=0 已真点=0 点不到=0 破坏性跳过=0"
+    },
+    {
+      "id": "nav-unlocks-close",
+      "label": "抽屉「解锁与成就」以 close 关闭",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "opening-draft",
+      "label": "开局免费三选一真点选卡进战斗",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "start-btn",
+      "label": "开始按钮真点进入战斗",
+      "status": "pass",
+      "detail": "{\"t\":0.1,\"phase\":\"playing\",\"kills\":0,\"level\":1,\"hp\":112,\"maxHp\":112,\"stardust\":60,\"enemies\":16,\"near\":16,\"pos\":[0,0],\"dashCd\":0,\"overlays\":[]}"
+    },
+    {
+      "id": "timescale",
+      "label": "无头环境时间流速（基线环境数，非游戏判定）",
+      "status": "pass",
+      "detail": "scale=0.426"
+    },
+    {
+      "id": "keyboard-move",
+      "label": "真键盘 WASD 移动位移",
+      "status": "pass",
+      "detail": "dist=205 [0,0]->[150,-139]"
+    },
+    {
+      "id": "dash",
+      "label": "空格冲刺真按键（冷却或位移证据）",
+      "status": "fail",
+      "detail": "dashCd=0 dashWindowDist=0"
+    },
+    {
+      "id": "pause-esc",
+      "label": "Esc 打开暂停弹窗",
+      "status": "fail",
+      "detail": ""
+    },
+    {
+      "id": "reroll-btn",
+      "label": "重随真点后卡面或次数变化",
+      "status": "pass",
+      "detail": "⚄ 重随 （1） -> ⚄ 重随 （0）"
+    },
+    {
+      "id": "card-key-2",
+      "label": "键盘 2 选卡关弹窗",
+      "status": "pass",
+      "detail": "level 2 -> 2"
+    },
+    {
+      "id": "skip-btn",
+      "label": "跳过真点关弹窗且星尘+10",
+      "status": "fail",
+      "detail": "stardust 65 -> 72 closed=true"
+    },
+    {
+      "id": "banish-btn",
+      "label": "放逐按钮（次数为 0 时禁用态）",
+      "status": "skip",
+      "detail": "{\"text\":\"✕ 放逐 （0）\",\"disabled\":true}"
+    },
+    {
+      "id": "card-click",
+      "label": "升级卡真点选卡关弹窗",
+      "status": "pass",
+      "detail": "level 5 -> 5"
+    },
+    {
+      "id": "kills",
+      "label": "真人路径击杀数增长",
+      "status": "pass",
+      "detail": "kills=81"
+    },
+    {
+      "id": "choice-opt",
+      "label": "NPC 抉择选项真点关弹窗",
+      "status": "pass",
+      "detail": "options=3 [\"星核碎片 ✦-45⚔+9% 1\",\"护符 ❤-18🛡受伤-15% 2\",\"👋 离开 — 3\"]"
+    },
+    {
+      "id": "revive-skip-btn",
+      "label": "死亡后复活/结算弹窗均未出现",
+      "status": "fail",
+      "detail": "{\"t\":215.7,\"phase\":\"levelup\",\"kills\":173,\"level\":6,\"hp\":56,\"maxHp\":112,\"stardust\":219,\"enemies\":6,\"near\":6,\"pos\":[-92,-331],\"dashCd\":0,\"overlays\":[\"levelup-overlay\"]}"
+    },
+    {
+      "id": "settlement",
+      "label": "结算弹窗出现且数字与状态对账",
+      "status": "fail",
+      "detail": "head=星尘熄灭 d-kills=0 stateKills=173 d-time=00:00"
+    },
+    {
+      "id": "mobile-start",
+      "label": "手机尺寸触摸点开始进入战斗",
+      "status": "pass",
+      "detail": "startBtnH=64px"
+    },
+    {
+      "id": "mobile-joystick",
+      "label": "手机摇杆拖动真触摸移动位移",
+      "status": "pass",
+      "detail": "dist=228 [0,0]->[216,-72]"
+    }
+  ],
+  "blind": {
+    "note": "启发式代理模拟，非真人；重开/关掉为显式启发式公式，不得当留存数据",
+    "sessions": [
+      {
+        "session": 0,
+        "instruction": "移动躲怪，活下去，升级选一张卡。",
+        "note": "启发式模拟非真人",
+        "runs": [
+          {
+            "startedAtGameT": 0,
+            "samples": [
+              {
+                "minute": 1,
+                "t": 60,
+                "kills": 330,
+                "enemiesTotal": 13,
+                "enemiesNear600": 13,
+                "hp": 52,
+                "level": 8
+              }
+            ],
+            "cardPicks": 7,
+            "dashes": 24,
+            "outcome": "dead",
+            "durationGameSec": 65,
+            "kills": 356,
+            "level": 8,
+            "deathAtGameSec": 65,
+            "quitAtGameSec": null,
+            "wallSec": 231,
+            "timeScale": 0.281,
+            "restartDecision": {
+              "pRestart": 0.7,
+              "roll": 0.98,
+              "restarted": false
+            }
+          }
+        ],
+        "voluntaryRestarts": 0,
+        "endedBy": "declined-restart"
+      },
+      {
+        "session": 1,
+        "instruction": "移动躲怪，活下去，升级选一张卡。",
+        "note": "启发式模拟非真人",
+        "runs": [
+          {
+            "startedAtGameT": 0,
+            "samples": [
+              {
+                "minute": 1,
+                "t": 60,
+                "kills": 330,
+                "enemiesTotal": 13,
+                "enemiesNear600": 13,
+                "hp": 42,
+                "level": 8
+              },
+              {
+                "minute": 2,
+                "t": 120,
+                "kills": 709,
+                "enemiesTotal": 14,
+                "enemiesNear600": 14,
+                "hp": 43,
+                "level": 12
+              }
+            ],
+            "cardPicks": 13,
+            "dashes": 40,
+            "outcome": "dead",
+            "durationGameSec": 144,
+            "kills": 890,
+            "level": 13,
+            "deathAtGameSec": 144,
+            "quitAtGameSec": null,
+            "wallSec": 448,
+            "timeScale": 0.321,
+            "restartDecision": {
+              "pRestart": 0.7,
+              "roll": 0.87,
+              "restarted": false
+            }
+          }
+        ],
+        "voluntaryRestarts": 0,
+        "endedBy": "declined-restart"
+      }
+    ]
+  },
+  "consoleErrors": [
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED"
+  ],
+  "failedRequests": [
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests",
+    "https://hrqlyfsvhjvggnwksbbs.supabase.co/rest/v1/site_requests"
+  ],
+  "summary": {
+    "pass": 24,
+    "fail": 7,
+    "skip": 1,
+    "uncovered": [],
+    "passRate": 77.4,
+    "consoleErrorCount": 109,
+    "failedRequestCount": 109
+  }
+}

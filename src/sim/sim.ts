@@ -3,7 +3,7 @@
 import {
   ARENA, BIG_EVENTS, BOSS_TIME, CATCHUP, CHARACTERS, DIFFICULTIES, ELITE_HP, ENEMIES,
   ENEMY_CAP, ENEMY_CAP_LATE, EVOLVED, GEM_CAP, GEM_MAGNET, INITIAL_PASSIVES, INITIAL_WEAPONS,
-  FILLER_EFFECTS, GUARDIAN_SHIELD_AWAKENED_SECONDS, GUARDIAN_SHIELD_SECONDS,
+  FILLER_EFFECTS, GUARDIAN_SHIELD_AWAKENED_SECONDS, GUARDIAN_SHIELD_SECONDS, LATE_DENSITY,
   PASSIVES, PASSIVE_EFFECTS, PASSIVE_SLOTS, PLAYER, SKIP_STARDUST, SPAWN_RING, WEAPONS, WEAPON_SLOTS,
   contactMulAt, eliteHpAt, hpMulAt, lerp, minAliveAt, spawnRateAt, weaponDamageAt, weaponStat, xpNext,
 } from './config';
@@ -105,6 +105,8 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
 
   // ---- 内部计时器 ----
   let spawnBudget = 6;
+  let packQueue = 0; // 后期成群刷怪攒批计数（攒满一群或超时整群放出）
+  let packQueueSince = 0;
   let eliteNextAt = 60;
   let eliteWarnedAt = -1;
   let bigEventIdx = 0;
@@ -299,7 +301,15 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     let hp: number;
     if (kind === 'boss') hp = def.hp * diff.bossHpMul * bossHpMulCycle;
     else if (elite) hp = eliteHpAt(state.time) * diff.hpMul;
-    else hp = def.hp * hpMulAt(state.time) * diff.hpMul;
+    else {
+      hp = def.hp * hpMulAt(state.time) * diff.hpMul;
+      // 后期小怪坦度（见 config LATE_DENSITY.fodderHpLate）：让怪群站得住成形
+      if (state.time > LATE_DENSITY.fromSec
+        && (kind === 'chaser' || kind === 'skitter' || kind === 'small')) {
+        hp *= 1 + LATE_DENSITY.fodderHpLate
+          * clamp((state.time - LATE_DENSITY.fromSec) / (BOSS_TIME - LATE_DENSITY.fromSec), 0, 1);
+      }
+    }
     let speed = def.speed;
     if (def.speedLate) speed = lerp(def.speed, def.speedLate, clamp(state.time / BOSS_TIME, 0, 1));
     if (elite) speed *= 0.86;
@@ -333,6 +343,32 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     if ((r -= chaserW) < 0) return 'chaser';
     for (const [k, w] of weights) { if ((r -= w) < 0) return k; }
     return 'chaser';
+  }
+  // 后期怪群构成：以低血成群怪为主（成片倒下给爽感），特殊怪仍按 pickKind 混入
+  // 给走位压力；坦克类不进怪群，避免后期变成打不动的血墙。
+  function pickPackKind(): EnemyKind {
+    const r = rng();
+    if (r < 0.42) return 'chaser';
+    if (r < 0.68) return 'small';
+    if (r < 0.82) return 'skitter';
+    return pickKind();
+  }
+  function spawnPack(n: number): void {
+    const center = spawnPos(SPAWN_RING.normal[0], SPAWN_RING.normal[1]);
+    const kind = pickPackKind();
+    const p = state.player.pos;
+    for (let i = 0; i < n; i++) {
+      if (enemies.length >= enemyCap()) return;
+      const a = rng() * Math.PI * 2;
+      const r = Math.sqrt(rng()) * 48;
+      let x = clamp(center.x + Math.cos(a) * r, -ARENA + 30, ARENA - 30);
+      let y = clamp(center.y + Math.sin(a) * r, -ARENA + 30, ARENA - 30);
+      // 群成员不许比刷怪环内圈更贴脸：离玩家太近就沿径向推出去
+      const dx = x - p.x; const dy = y - p.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 400 && d > 0.01) { x = p.x + (dx / d) * 400; y = p.y + (dy / d) * 400; }
+      spawnEnemy(i === 0 ? kind : (rng() < 0.75 ? kind : pickPackKind()), { x, y });
+    }
   }
   function spawnBatch(n: number, minR = SPAWN_RING.normal[0], maxR = SPAWN_RING.normal[1], angle?: number, kind?: EnemyKind): void {
     for (let i = 0; i < n; i++) {
@@ -433,7 +469,9 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       events.push({ type: 'comboMilestone', combo: state.combo });
     }
     events.push({ type: 'kill', enemyId: e.id, kind: e.kind, pos: { x: e.pos.x, y: e.pos.y }, elite: e.elite });
-    dropGem(e.pos, e.gemValue);
+    // 后期小怪宝石打折：密度涨了击杀量翻倍，经验不能跟着翻倍喂满构筑
+    const fodder = e.kind === 'chaser' || e.kind === 'skitter' || e.kind === 'small';
+    if (!(state.time > 300 && fodder && !e.elite && rng() < 0.45)) dropGem(e.pos, e.gemValue);
     if (e.kind === 'splitter' && !e.elite) {
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2 + rng();
@@ -472,7 +510,10 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     const radius = meta.shockwaveUpgraded ? 520 : 420;
     events.push({ type: 'comboShockwave', pos: { ...state.player.pos }, radius, combo: state.combo });
     const n = state.comboShockwaveNext;
-    state.comboShockwaveNext = n === 100 ? 250 : n === 250 ? 500 : n + 250;
+    // 阈值几何增长：旧版 +250 线性，后期击杀 40+/秒时冲击波每 ~4 秒清一次屏，
+    // 怪群永远成不了形、受压归零。改后后期间隔 10–25 秒，冲击波是翻盘事件不是常态。
+    state.comboShockwaveNext = n === 100 ? 250 : n === 250 ? 500
+      : n + Math.min(1100, 350 + Math.round(n * 0.08));
     inShockwave = true;
     const p = state.player.pos;
     for (const e of [...enemies]) {
@@ -1263,8 +1304,8 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     events.push({ type: 'bossSkill', skill, pos: { x: boss.pos.x, y: boss.pos.y } });
     const p = state.player.pos;
     if (skill === 'summon') {
-      for (let i = 0; i < 12 && enemies.length < enemyCap(); i++) {
-        const a = (i / 12) * Math.PI * 2;
+      for (let i = 0; i < 16 && enemies.length < enemyCap(); i++) {
+        const a = (i / 16) * Math.PI * 2;
         spawnEnemy(i % 2 === 0 ? 'skitter' : 'charger',
           { x: boss.pos.x + Math.cos(a) * 120, y: boss.pos.y + Math.sin(a) * 120 });
       }
@@ -1294,18 +1335,41 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     const spawnPaused = t >= bossNextAt - 3 && t < bossNextAt && !bossSpawned;
 
     if (!spawnPaused) {
-      // 供给预算制（调优轮）：刷怪速率即击杀速率上限。预算按速率累积，
-      // 只补到保底存活量，预算封顶防囤积爆发；旧版补刷限速公式写错导致供给 3 倍。
+      // 供给预算制：刷怪速率即击杀速率上限。预算按速率累积，只补到保底存活量，
+      // 预算封顶防囤积爆发；旧版补刷限速公式写错导致供给 3 倍。
+      // 后期（240 秒后）加缺口加速：存活被清到保底以下越多、回填越快，
+      // 清屏爆发后 3–4 秒怪群重新压上来，而不是空跑十几秒等细雨补满。
       const cursed = t < curseUntil; // 不救守卫者的怨念：下一波更强
-      const rate = spawnRateAt(t) * diff.spawnMul * (bossAlive ? 0.55 : 1)
-        * (cursed ? NPC_EFFECTS.curseSpawnMul : 1);
-      spawnBudget = Math.min(spawnBudget + rate * dt, rate * 2 + 4);
       state.minAlive = minAliveAt(t) + (cursed ? NPC_EFFECTS.curseMinAlive : 0);
+      if (bossAlive) state.minAlive = Math.min(state.minAlive, LATE_DENSITY.bossMinAlive);
       const alive = enemies.length - (bossAlive ? 1 : 0);
       const deficit = state.minAlive - alive;
+      let rate = spawnRateAt(t) * diff.spawnMul
+        * (bossAlive ? LATE_DENSITY.bossAddRateMul : 1)
+        * (cursed ? NPC_EFFECTS.curseSpawnMul : 1);
+      if (t >= LATE_DENSITY.fromSec && deficit > 0) {
+        rate *= 1 + LATE_DENSITY.deficitSurge * clamp(deficit / Math.max(1, state.minAlive), 0, 1);
+      }
+      spawnBudget = Math.min(spawnBudget + rate * dt, rate * 2.5 + 10);
       if (deficit > 0 && spawnBudget >= 1) {
         const n = Math.min(Math.floor(spawnBudget), deficit, enemyCap() - enemies.length);
-        if (n > 0) { spawnBatch(n); spawnBudget -= n; }
+        if (n > 0) {
+          spawnBudget -= n;
+          if (t >= LATE_DENSITY.fromSec) {
+            // 成群进场：攒满一群（或攒批超时）整群同方向刷出
+            if (packQueue === 0) packQueueSince = t;
+            packQueue += n;
+            if (packQueue >= LATE_DENSITY.packSize || t - packQueueSince > 0.35) {
+              spawnPack(packQueue);
+              packQueue = 0;
+            }
+          } else {
+            spawnBatch(n);
+          }
+        }
+      } else if (packQueue > 0 && t - packQueueSince > 0.35) {
+        spawnPack(packQueue); // 已达保底也把攒的半群放完，不囤怪
+        packQueue = 0;
       }
     }
 
@@ -1344,22 +1408,37 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       bigEventIdx++;
       if (bossAlive) continue; // Boss 战星潮改 Boss 技能
       if (kind === 'ring') {
+        // 环形包围：以低血怪群为主体（包围压迫→成片清掉的翻盘节拍），
+        // 每 6 只混 1 冲锋者逼走位、后期每 12 只混 1 坦克当锚点；
+        // 旧版全 pickKind 随机坦克混编，环形只剩打不动、清不掉。
         for (let i = 0; i < param && enemies.length < enemyCap(); i++) {
           const a = (i / param) * Math.PI * 2;
-          spawnEnemy(pickKind(), spawnPos(SPAWN_RING.ring[0], SPAWN_RING.ring[1], a));
+          const k: EnemyKind = t >= 300 && i % 12 === 6 ? (rng() < 0.5 ? 'brute' : 'aegis')
+            : i % 6 === 3 ? 'charger'
+            : t >= 240 ? pickPackKind() : pickKind();
+          spawnEnemy(k, spawnPos(SPAWN_RING.ring[0], SPAWN_RING.ring[1], a));
         }
       } else if (kind === 'vacuumOrTide' && gems.length > 120) {
         for (const g of gems) g.vacuum = true;
         events.push({ type: 'vacuumStart', gemCount: gems.length });
       } else {
-        // 星潮：param 侧，每侧 24（5:00 后 36）只成排 + 2 冲锋者（3:00 后 +1 召唤者）
-        const perSide = t >= 300 ? 20 : 14;
+        // 星潮：param 侧成排压上。5:00 后每侧 28 只（7:00 后 34 只）低血怪群
+        // + 2 只坦克前排先到（半径更近）当盾墙：先被压住几秒，盾墙破了
+        // 后面怪群成片倒下——压迫→爆发的翻盘形状，而不是均匀细雨。
+        const perSide = t >= 420 ? 34 : t >= 300 ? 28 : 14;
         const baseDir = tideDirection();
         for (let s = 0; s < param; s++) {
           const dir = baseDir + (s * Math.PI * 2) / param;
+          if (t >= 300) {
+            for (let i = 0; i < 2 && enemies.length < enemyCap(); i++) {
+              spawnEnemy(rng() < 0.5 ? 'brute' : 'aegis',
+                spawnPos(400, 445, dir + (i === 0 ? -0.18 : 0.18)));
+            }
+          }
           for (let i = 0; i < perSide && enemies.length < enemyCap(); i++) {
             const spread = (i / perSide - 0.5) * 1.1;
-            spawnEnemy(pickKind(), spawnPos(SPAWN_RING.tide[0], SPAWN_RING.tide[1], dir + spread));
+            spawnEnemy(t >= 240 ? pickPackKind() : pickKind(),
+              spawnPos(SPAWN_RING.tide[0], SPAWN_RING.tide[1], dir + spread));
           }
           for (let i = 0; i < 2 && enemies.length < enemyCap(); i++) {
             spawnEnemy(t >= ENEMIES.charger.mixStart ? 'charger' : 'skitter', spawnPos(SPAWN_RING.tide[0], SPAWN_RING.tide[1], dir + (rng() - 0.5) * 0.6));
