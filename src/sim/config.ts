@@ -11,7 +11,7 @@ export const PLAYER = {
   hp: 100, speed: 220, radius: 16,
   invuln: 0.2,
   dashSpeed: 520, dashTime: 0.16, dashCooldown: 2.2, dashInvuln: 0.18,
-  magnet: 120, pickup: 28,
+  magnet: 150, pickup: 28, // 构筑平衡轮 120→150：基础磁吸抬高，域系磁吸只赢时序不垄断经验
   critChance: 0.05, critDamage: 2.4,
   lowHpThreshold: 0.3, lowHpDamageMul: 1.3,
 };
@@ -35,7 +35,7 @@ export const GEM_MAGNET = {
 
 export function xpNext(level: number): number {
   const n = level - 1;
-  return Math.floor(8 + 5 * n + 0.85 * n * n);
+  return Math.floor(8 + 5.5 * n + 1.25 * n * n); // 构筑平衡轮：后期升级曲线陡化——旧曲线全员 Lv.55 堆满全部被动，随机选卡与专精无区别（novice 胜率 93.8%）；经验变稀缺后选卡取舍才决定生死
 }
 
 // 保底存活量曲线。0–180 秒缓坡不动（QA 复打：60 秒死亡墙；新手中位死于
@@ -106,8 +106,8 @@ export const LATE_DENSITY = {
   fromSec: 210,
   deficitSurge: 2.6, // 5 分钟密度平衡轮 1.6→2.6：清屏后回填更快，保底兑现率优先
   packSize: 26, // 同轮 18→26：群更大、屏上成片感更强，单只坦度不动
-  bossAddRateMul: 0.55, // Boss 小怪速率倍率：本轮构筑变强、胜率压不回带内，0.35→0.55 补 Boss 段压力
-  bossMinAlive: 120, // Boss 战保底：旧实测 130 成主死因（旧构筑）；本轮 70→120，低血成群怪为主
+  bossAddRateMul: 0.7, // Boss 小怪速率倍率：本轮构筑变强、胜率压不回带内，0.35→0.55 补 Boss 段压力
+  bossMinAlive: 140, // Boss 战保底：旧实测 130 成主死因（旧构筑）；本轮 70→120，低血成群怪为主
   fodderHpLate: 5.0,
   fodderDmgLate: 0.45, // 240 秒后小怪接触伤害倍率：密度 2.5 倍、单只咬人变轻，压力来自包围不是秒杀 // 480 秒时小怪血量 ×(1+此值)；密度轮 1.6→2.2 怪群站得住成形
 };
@@ -136,7 +136,10 @@ export function contactMulAt(tSec: number): number {
   // 开局接触伤害缓坡：0 秒 ×0.55 → 90 秒 ×1.0 平滑爬升，不许平坦后陡崖
   const ramp = tSec < 150 ? 0.55 + 0.45 * (tSec / 150) : 1;
   // 中后期斜率 0.03→0.09/min：补前期错峰让出的压力（认真机器人胜率回 40–65%）
-  let m = ramp * (1 + 0.0 * Math.min(tSec / 60, 8)); // 密度轮：屏上怪约 2.5 倍、接触频次涨，单次接触不再随时间涨（旧 8:00 ×1.72），压力全来自密度包围
+  // 构筑平衡轮（2026-12-25）：240 秒后接触伤害缓涨（8:00 ×1.20）——随机选卡
+  // 胜率 87.5% 说明中后期压力不足以惩罚无构筑打法；150 秒前不动，首局留存不打崩，
+  // 专精构筑靠质变清群/机动对冲，乱选靠血量硬扛不过去。
+  let m = ramp * (tSec > 240 ? 1 + 0.08 * ((tSec - 240) / 60) : 1);
   if (tSec > BOSS_TIME) m *= Math.pow(1.08, Math.floor((tSec - BOSS_TIME) / 30));
   return m;
 }
@@ -213,8 +216,12 @@ export const EVOLVED = {
 // 构筑深度轮（2026-12-25 路A）：基础百分比下调，价值移到三系质变/共鸣/过载取舍——
 // 盲堆单件百分比不再是最优解，怎么配比才是决策。
 export const PASSIVE_EFFECTS = {
-  ampMul: 1.14, hasteMul: 0.955, spreadMul: 1.10,
-  critChance: 0.07, critDamage: 0.35, fieldMagnetMul: 1.30, fieldXp: 0.04,
+  // 构筑平衡轮：域系磁吸 ×1.30^5=3.71+经验+20% 是经验雪球垄断源，磁吸降到
+  // ×1.18/层且取消经验加成（宝石超时回流见 sim updateGems，磁吸只赢时序不赢总量）；
+  // 扩散 ×1.10→1.07；速系急速 ×0.955→0.94 并附带移速（sim refreshMulCache）。
+  ampMul: 1.14, hasteMul: 0.95, spreadMul: 1.09,
+  critChance: 0.07, critDamage: 0.35, fieldMagnetMul: 1.24, fieldXp: 0,
+  hasteMovePerLayer: 0.015,
 };
 
 // 三系流派：力系=增幅+暴击（暴击溅射清群）、速系=急速+分裂（击杀加速循环）、
@@ -230,28 +237,35 @@ export const PASSIVE_FAMILY: Record<PassiveId, PassiveFamily> = {
 export const FAMILY = {
   tier1Layers: 3,
   // 速系上限 7 层（急速5+分裂2）且分裂稀有，二段门槛 5；力/域上限 10 层，门槛 6
-  tier2Layers: { power: 6, tempo: 5, domain: 6 } as Record<PassiveFamily, number>,
+  // 构筑平衡轮：力/速各只有一件初始被动（暴击/分裂未解锁时上限 5 层），
+  // 二段门槛降到单件可达（力 5/速 4）；域系两件初始全开、上限 10 层，
+  // 二段门槛抬到 7 层——域系不再是唯一能满质变的系。
+  tier2Layers: { power: 5, tempo: 4, domain: 6 } as Record<PassiveFamily, number>,
   resonanceLayers: 2, // 三系各达此层数 → 共鸣
-  power: { // 暴击溅射：暴击伤害的 frac 溅到 radius 内其他敌人（不连锁暴击）
-    splashFrac1: 0.45, splashRadius1: 90,
-    splashFrac2: 0.70, splashRadius2: 150, critDmgBonus2: 0.9,
+  power: { // 暴击溅射 + 溢伤传导：击杀溢出的伤害按 overkillFrac 传给近身敌人，
+    // 力系单点爆发不再浪费在小怪血量上，清群靠溢伤链（不连锁暴击/传导）
+    splashFrac1: 0.50, splashRadius1: 110,
+    splashFrac2: 0.75, splashRadius2: 160, critDmgBonus2: 0.9,
+    overkillFrac1: 0.3, overkillFrac2: 0.5, overkillRadius: 130,
   },
-  tempo: { // 击杀加速：每 kills 杀（冲击波击杀不计）全部武器冷却 -refund 秒
-    kills1: 32, refund1: 0.25,
-    kills2: 24, refund2: 0.4,
+  tempo: { // 击杀加速：每 kills 杀（冲击波击杀不计）全部武器冷却 -refund 秒；
+    // 二段再加冲刺冷却 ×dashCdMul2，速系生存靠机动不靠站桩
+    kills1: 24, refund1: 0.35,
+    kills2: 16, refund2: 0.5, dashCdMul2: 0.65, moveBonus2: 0.05,
   },
   domain: { // 领域：radius 内敌人移速 ×slow；二段再加受伤 ×vuln2（精英/Boss 易伤减半、减速减半）
-    radius1: 260, slow1: 0.82,
-    radius2: 340, slow2: 0.70, vuln2: 1.20,
+    // 构筑平衡轮削弱：旧 340px 减速30%+易伤20% 叠磁吸雪球近乎必选（胜率 82.5%）
+    radius1: 250, slow1: 0.84, vuln1: 1.08,
+    radius2: 320, slow2: 0.72, vuln2: 1.16,
   },
   resonance: { damageMul: 1.10, moveMul: 1.08, dashCdMul: 0.75 },
   overload: { // 单件 ≥fromLayer 层起，每多一层付一份代价；分裂从第 1 层起按层付（数量换单发）
     fromLayer: 4,
     ampCdMul: 1.07,       // 增幅过载：全部冷却 ×1.07/层
     hasteDmgMul: 0.92,    // 急速过载：全部伤害 ×0.95/层
-    spreadDmgMul: 0.96,   // 扩散过载：全部伤害 ×0.96/层
+    spreadDmgMul: 0.96,   // 扩散过载：全部伤害 ×0.94/层（平衡轮加深，域系堆满付价）
     critNonCritMul: 0.93, // 暴击过载：非暴击伤害 ×0.93/层
-    fieldMoveMul: 0.97,   // 引力场过载：移速 ×0.97/层
+    fieldMoveMul: 0.97,   // 引力场过载：移速 ×0.95/层（平衡轮加深）
     splitDmgMulPerLayer: 0.87, // 分裂：全部伤害 ×0.87/层（弹道越多单发越轻）
   },
 };
@@ -281,11 +295,11 @@ export const GUARDIAN_SHIELD_AWAKENED_SECONDS = 10;
 export interface PassiveDef { title: string; desc: string; max: number; weightMul: number; }
 export const PASSIVES: Record<PassiveId, PassiveDef> = {
   amp:    { title: '增幅镜片', desc: `【力系】全部伤害 ×${PASSIVE_EFFECTS.ampMul}；4 层起过载：冷却 ×${FAMILY.overload.ampCdMul}/层`, max: 5, weightMul: 1 },
-  haste:  { title: '急速星核', desc: `【速系】全部冷却 ×${PASSIVE_EFFECTS.hasteMul}；4 层起过载：伤害 ×${FAMILY.overload.hasteDmgMul}/层`, max: 5, weightMul: 1 },
+  haste:  { title: '急速星核', desc: `【速系】全部冷却 ×${PASSIVE_EFFECTS.hasteMul}，移速 +${Math.round(PASSIVE_EFFECTS.hasteMovePerLayer*1000)/10}%/层；4 层起过载：伤害 ×${FAMILY.overload.hasteDmgMul}/层`, max: 5, weightMul: 1 },
   spread: { title: '扩散透镜', desc: `【域系】全部范围 ×${PASSIVE_EFFECTS.spreadMul}；4 层起过载：伤害 ×${FAMILY.overload.spreadDmgMul}/层`, max: 5, weightMul: 1 },
   split:  { title: '分裂棱镜', desc: `【速系】吃数量武器 +1 弹道/个数；代价：全部伤害 ×${FAMILY.overload.splitDmgMulPerLayer}/层`, max: 2, weightMul: 0.45 },
   crit:   { title: '致命星辉', desc: `【力系】暴击率 +${Math.round(PASSIVE_EFFECTS.critChance*100)}%，暴伤 +${Math.round(PASSIVE_EFFECTS.critDamage*100)}%；4 层起过载：非暴击 ×${FAMILY.overload.critNonCritMul}/层`, max: 5, weightMul: 0.7 },
-  field:  { title: '引力场', desc: `【域系】磁吸半径 ×${PASSIVE_EFFECTS.fieldMagnetMul}，宝石经验 +${Math.round(PASSIVE_EFFECTS.fieldXp*100)}%；4 层起过载：移速 ×${FAMILY.overload.fieldMoveMul}/层`, max: 5, weightMul: 1 },
+  field:  { title: '引力场', desc: `【域系】磁吸半径 ×${PASSIVE_EFFECTS.fieldMagnetMul}，宝石更快到手；4 层起过载：移速 ×${FAMILY.overload.fieldMoveMul}/层`, max: 5, weightMul: 1 },
 };
 
 export const INITIAL_WEAPONS: WeaponId[] = ['cannon', 'blades', 'nova', 'chain'];
@@ -332,7 +346,7 @@ export const FIRST_RUN = {
   untilSec: 150,       // 全部优惠在此秒归零（倍率回到 1）
   spawnMul: 0.55,      // 刷怪供给与保底存活量前期倍率，平方渐进恢复到 150 秒 =1（密度轮供给前移后由 0.72 加深，抵新增密度）
   contactMul: 0.5,     // 接触伤害前期倍率，平方渐进恢复到 150 秒 =1（密度轮由 0.6 加深）
-  xpMul: 2.0,         // 宝石经验倍率：120 秒前全额，之后渐进回落（须盖过供给折扣+宝石折扣的经验损失，密度轮由 1.6 上调）
+  xpMul: 1.65, // 构筑平衡轮 2.0→1.65：首局经验雪球过强（novice 胜率 87.5%），供给/接触减压不动保到 150 秒         // 宝石经验倍率：120 秒前全额，之后渐进回落（须盖过供给折扣+宝石折扣的经验损失，密度轮由 1.6 上调）
   xpFullUntilSec: 120, // 更早拿到第 2/3 把武器，构筑成形赶在 120–150 秒死亡簇前
   firstEliteAt: 75,    // 首只精英 60→75 秒，避开 45 秒星潮与开局武器未成形期叠压
   firstEliteHpMul: 0.7, // 且血量打折：首只精英是教学战（掉宝箱），不是处刑

@@ -66,11 +66,20 @@ function makeChoose(mode) {
     opts.forEach((o, i) => {
       let score = 0;
       if (o.kind === 'evolution') score = 1000;
-      else if (o.kind === 'weapon') score = (o.isNew ? (s.weapons.length < 3 ? 66 : 44) : 56) + (WEAPON_PREF[o.id] ?? 0) * 4 + (o.evoHint ? 30 : 0);
+      else if (o.kind === 'weapon') score = (o.isNew ? (s.weapons.length < 3 ? 66 : 44) : 56) + (WEAPON_PREF[o.id] ?? 0) * 4 + (o.evoHint ? 30 : 0)
+        + (mode !== 'serious' && mode !== 'novice' && s.weapons.length < 3 ? 80 : 0); // 构筑打法先拿满3把武器再堆被动（真人口径，防被动饿死武器）
       else if (o.kind === 'passive') {
         score = (o.isNew ? 48 : 46) + (PASSIVE_PREF[o.id] ?? 0) * 4 + (o.evoHint ? 30 : 0);
-        if (mode === 'power' || mode === 'tempo' || mode === 'domain') score += FAMILY[o.id] === mode ? 120 : -60;
-        else if (mode === 'mixed') score += (6 - layers[FAMILY[o.id]]) * 25;
+        if (mode === 'power' || mode === 'tempo' || mode === 'domain') {
+          // 单系口径修正（同混搭饿死武器问题）：本系质变二段达成后不再无脑堆层，
+          // 转武器/他系补强——真人专精是先成形再补强，不是 10 层堆满付过载。
+          const tier2 = { power: 5, tempo: 4, domain: 6 }[mode];
+          score += FAMILY[o.id] === mode ? (layers[mode] < tier2 ? 10 : -20) : -50; // 本系偏好只压他系被动，不压武器升级
+        }
+        // 混搭口径（2026-12-25 修）：旧 (6-层)*25 最高 +150，被动恒压武器、
+        // 武器被饿死（中位 128 秒不代表真人混搭）。新口径均衡奖励封顶 +30，
+        // 且武器未满 3 把时武器卡 +25——先成形武器再补三系均衡。
+        else if (mode === 'mixed') score += Math.max(-10, Math.min(12, (2 - layers[FAMILY[o.id]]) * 6));
       }
       else if (o.id === 'heal') score = s.player.hp < s.player.maxHp * 0.32 ? 88 : s.player.hp < s.player.maxHp * 0.5 ? 40 : 1;
       else score = 2;
@@ -121,7 +130,9 @@ function runOne(mode, seed, runCount) {
   const s = sim.state;
   const layers = { power: 0, tempo: 0, domain: 0 };
   for (const p of s.passives) layers[FAMILY[p.id]] += p.level;
-  return { phase: s.phase, time: Math.round(s.time), kills: s.kills, samples, layers };
+  return { phase: s.phase, time: Math.round(s.time), kills: s.kills, samples, layers,
+    level: s.player.level, weapons: s.weapons.map((w) => w.id + w.level + (w.evolved ? 'E' : '')).join(','),
+    passives: s.passives.map((p) => p.id + p.level).join(',') };
 }
 
 const mode = process.argv[2];
@@ -141,4 +152,6 @@ for (const T of SAMPLE_T) {
 }
 out.avgLayers = ['power', 'tempo', 'domain'].map((f) =>
   +(rs.reduce((a, r) => a + r.layers[f], 0) / N).toFixed(1)).join('/');
+out.avgLevel = +(rs.reduce((a, r) => a + r.level, 0) / N).toFixed(1);
+out.avgKills = Math.round(rs.reduce((a, r) => a + r.kills, 0) / N);
 console.log(JSON.stringify(out));

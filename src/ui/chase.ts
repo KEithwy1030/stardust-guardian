@@ -184,9 +184,9 @@ export function choiceRoute(
     const resonanceGain = !resonanceActive(simP) && resonanceActive(afterP);
     const overload = curLv + 1 >= FAMILY.overload.fromLayer;
     const TIER_TEXT: Record<PassiveFamily, [string, string][]> = {
-      power: [['暴击溅射45%', 'crit splash 45%'], ['溅射70%+暴伤+90%', 'splash 70% + crit dmg']],
-      tempo: [['每32杀冷却-0.25s', '32 kills: CD -0.25s'], ['每24杀冷却-0.4s', '24 kills: CD -0.4s']],
-      domain: [['领域减速18%', 'domain slow 18%'], ['减速30%+易伤20%', 'slow 30% + vuln 20%']],
+      power: [['暴击溅射50%+溢伤传导', 'crit splash 50% + overkill carry'], ['溅射75%+溢伤50%+暴伤', 'splash 75% + overkill 50%']],
+      tempo: [['每24杀冷却-0.35s', '24 kills: CD -0.35s'], ['每16杀冷却-0.5s+冲刺加速', '16 kills: CD -0.5s + dash']],
+      domain: [['领域减速16%+易伤8%', 'domain slow 16% + vuln 8%'], ['减速28%+易伤16%', 'slow 28% + vuln 16%']],
     };
     let synergy = '';
     let hot = false;

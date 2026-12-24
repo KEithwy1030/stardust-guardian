@@ -36,7 +36,7 @@ interface IProjectile {
   damage: number; pierceLeft: number; life: number; hitIds: Set<number>;
   targetId: number; explodeRadius: number; weapon: WeaponId; canSplit: boolean; dead: boolean;
 }
-interface IGem { id: number; pos: Vec; value: number; big: boolean; vx: number; vy: number; vacuum: boolean; dead: boolean; }
+interface IGem { id: number; pos: Vec; value: number; big: boolean; vx: number; vy: number; vacuum: boolean; dead: boolean; bornAt: number; drifted: boolean; }
 interface IWell { id: number; pos: Vec; radius: number; evolved: boolean; dps: number; until: number; tickT: number; }
 interface IMeteor { id: number; pos: Vec; radius: number; explodeAt: number; damage: number; }
 interface IHazard { id: number; kind: 'acid' | 'bossRing'; pos: Vec; radius: number; explodeAt: number; damage: number; }
@@ -214,6 +214,8 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       + (mulCache.powerTier >= 2 ? FAMILY.power.critDmgBonus2 : 0);
     mulCache.nonCritMul = Math.pow(ov.critNonCritMul, over('crit'));
     mulCache.moveMul = Math.pow(ov.fieldMoveMul, over('field'))
+      * (1 + PASSIVE_EFFECTS.hasteMovePerLayer * passiveLevel('haste'))
+      * (mulCache.tempoTier >= 2 ? 1 + FAMILY.tempo.moveBonus2 : 1)
       * (mulCache.resonance ? FAMILY.resonance.moveMul : 1);
     let r = PLAYER.magnet * Math.pow(PASSIVE_EFFECTS.fieldMagnetMul, passiveLevel('field')) * shopMagnet * companionMagnetMul;
     if (characterId === 'gravityPriest') r *= 1.6;
@@ -336,10 +338,14 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   function spawnEnemy(kind: EnemyKind, pos: Vec, elite = false, hpMul = 1): IEnemy {
     const def = ENEMIES[kind];
     let hp: number;
-    if (kind === 'boss') hp = def.hp * diff.bossHpMul * bossHpMulCycle;
+    if (kind === 'boss') hp = def.hp * diff.bossHpMul * bossHpMulCycle * (1 + 0.04 * Math.max(0, state.player.level - 22)); // 星蚀适应同样作用于 Boss：等级碾压不白送通关
     else if (elite) hp = eliteHpAt(state.time) * diff.hpMul * hpMul; // hpMul 仅首局首只精英打折用
     else {
       hp = def.hp * hpMulAt(state.time) * diff.hpMul;
+      // 星蚀适应（构筑平衡轮）：240 秒后敌人血量随玩家等级成长——经验雪球
+      // 堆满全部被动的打法（随机选卡 Lv.44）被针对性加压，专精构筑等级低
+      // 但质变效率高不受罚；选卡对错重新决定生死，而不是等级碾压。
+      if (state.time > 240) hp *= 1 + 0.045 * Math.max(0, state.player.level - 22);
       // 后期小怪坦度（见 config LATE_DENSITY.fodderHpLate）：让怪群站得住成形
       if (state.time > LATE_DENSITY.fromSec
         && (kind === 'chaser' || kind === 'skitter' || kind === 'small')) {
@@ -474,17 +480,20 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     }
     let dmg = base * damageMul();
     if (e.kind === 'boss' && state.time < bossStunUntil) dmg *= 1.5;
-    // 域系二段：领域内敌人易伤（精英/Boss 减半）——控场流把怪留在圈里打
-    if (mulCache.domainTier >= 2) {
+    // 域系领域易伤（一段 8%/二段 16%，精英/Boss 减半）——控场流把怪留在圈里打，
+    // 一段就有输出身份，不必等 6 层才有伤害
+    if (mulCache.domainTier >= 1) {
       const pp = state.player.pos;
-      if (dist2(e.pos.x, e.pos.y, pp.x, pp.y) <= FAMILY.domain.radius2 ** 2) {
-        dmg *= (e.elite || e.kind === 'boss')
-          ? 1 + (FAMILY.domain.vuln2 - 1) / 2 : FAMILY.domain.vuln2;
+      const rad = mulCache.domainTier >= 2 ? FAMILY.domain.radius2 : FAMILY.domain.radius1;
+      const vuln = mulCache.domainTier >= 2 ? FAMILY.domain.vuln2 : FAMILY.domain.vuln1;
+      if (dist2(e.pos.x, e.pos.y, pp.x, pp.y) <= rad ** 2) {
+        dmg *= (e.elite || e.kind === 'boss') ? 1 + (vuln - 1) / 2 : vuln;
       }
     }
     let crit = false;
     if (canCrit && rng() < critChance()) { crit = true; dmg *= critDamageMul(); }
     else if (canCrit) dmg *= mulCache.nonCritMul; // 暴击过载：非暴击打折
+    const hpBefore = e.hp;
     e.hp -= dmg;
     e.flashUntil = state.time + 0.08;
     if (knockForce > 0) {
@@ -493,6 +502,24 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     }
     events.push({ type: 'hit', enemyId: e.id, pos: { x: e.pos.x, y: e.pos.y }, damage: dmg, crit, weapon: source });
     if (e.hp <= 0) killEnemy(e, events);
+    // 力系质变·溢伤传导（构筑平衡轮）：击杀溢出伤害传给近身敌人，单点爆发
+    // 不浪费在小怪血量上——力系清群身份，不靠范围/磁吸。传导不连锁。
+    if (e.dead && mulCache.powerTier >= 1 && source !== 'powerSplash' && source !== 'overkill'
+      && dmg > hpBefore && hpBefore > 0) {
+      const frac = mulCache.powerTier >= 2 ? FAMILY.power.overkillFrac2 : FAMILY.power.overkillFrac1;
+      let carry = (dmg - hpBefore) * frac;
+      const r2 = FAMILY.power.overkillRadius ** 2;
+      for (const o of enemies) {
+        if (carry <= 0) break;
+        if (o.dead || o === e || o.elite || o.kind === 'boss') continue;
+        if (dist2(o.pos.x, o.pos.y, e.pos.x, e.pos.y) > r2) continue;
+        const dealt = Math.min(carry, o.hp);
+        o.hp -= dealt; carry -= dealt;
+        o.flashUntil = state.time + 0.08;
+        events.push({ type: 'hit', enemyId: o.id, pos: { x: o.pos.x, y: o.pos.y }, damage: dealt, crit: false, weapon: 'overkill' });
+        if (o.hp <= 0) killEnemy(o, events);
+      }
+    }
     // 力系质变：暴击溅射——暴击把单点爆发变成清群（不连锁暴击/溅射，防自爆）
     if (crit && mulCache.powerTier >= 1 && source !== 'powerSplash') {
       const t2 = mulCache.powerTier >= 2;
@@ -518,7 +545,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     const a = rng() * Math.PI * 2;
     gems.push({
       id: nextId++, pos: { x: pos.x, y: pos.y }, value, big: value >= 5,
-      vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, vacuum: false, dead: false,
+      vx: Math.cos(a) * 60, vy: Math.sin(a) * 60, vacuum: false, dead: false, bornAt: state.time, drifted: false,
     });
   }
 
@@ -543,6 +570,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
         tempoKills = 0;
         const refund = mulCache.tempoTier >= 2 ? FAMILY.tempo.refund2 : FAMILY.tempo.refund1;
         for (const w of state.weapons) w.cooldownLeft = Math.max(0, w.cooldownLeft - refund);
+        if (mulCache.tempoTier >= 2) heal(1); // 速系二段续航：击杀节奏换回血，停杀即断奶
       }
     }
     state.runStats.maxCombo = Math.max(state.runStats.maxCombo, state.combo);
@@ -558,8 +586,9 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     // 前期密度轮：60–180 秒供给涨 1.5–4 倍，宝石折扣同步前移渐进
     // （45 秒 18% → 180 秒 55%，240 秒后 55%/360 秒后 72% 同步放宽），经验速率略高于旧口径补密度压力、
     // 又不喂爆构筑；前 3 局新手由 FIRST_RUN.xpMul 上调补回。
-    const gemSkip = state.time > 360 ? 0.72 : state.time > 240 ? 0.55
-      : state.time > 45 ? Math.min(0.55, 0.18 + (state.time - 45) / 135 * 0.37) : 0;
+    // 构筑平衡轮再加深：击杀量级下经验总量过剩，全员堆满被动使选卡失效
+    const gemSkip = state.time > 360 ? 0.85 : state.time > 240 ? 0.70
+      : state.time > 45 ? Math.min(0.65, 0.22 + (state.time - 45) / 135 * 0.43) : 0;
     if (!(fodder && !e.elite && rng() < gemSkip)) dropGem(e.pos, e.gemValue);
     if (e.kind === 'splitter' && !e.elite) {
       for (let i = 0; i < 3; i++) {
@@ -629,7 +658,10 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       events.push({ type: 'shieldBlock', pos: { ...p.pos } });
       return;
     }
-    const real = dmg * shopTaken * eventTakenMul;
+    // 构筑负荷（构筑平衡轮）：被动总层数超 14 后每层受伤 +5%——堆满全部被动
+    // 的打法（随机选卡靠等级碾压）付代价，专精构筑层数克制不受罚
+    const totalLayers = state.passives.reduce((acc, x) => acc + x.level, 0);
+    const real = dmg * shopTaken * eventTakenMul * (1 + 0.05 * Math.max(0, totalLayers - 14));
     p.hp -= real;
     state.runStats.damageTaken += real;
     p.invulnUntil = state.time + PLAYER.invuln;
@@ -1704,15 +1736,23 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       if (g.dead) continue;
       const dx = p.pos.x - g.pos.x; const dy = p.pos.y - g.pos.y;
       const d2 = dx * dx + dy * dy;
-      if (!g.vacuum && d2 > 1000 * 1000) continue;
-      if (g.vacuum || d2 < magnet2) {
+      // 宝石超时回流（构筑平衡轮）：落下 12 秒未捡的宝石开始向玩家漂移、越漂越快。
+      // 磁吸（域系）只赢升级时序，不再垄断经验总量——力/速系风筝漏捡的宝石
+      // 迟到但不消失，经验雪球从「域系专属」变成「全系保底」。
+      const age = state.time - g.bornAt;
+      const drift = !g.vacuum && age > 12;
+      if (drift) g.drifted = true; // 回流宝石经验减半：磁吸赢时序+全额，回流只保底不喂满
+      if (!g.vacuum && !drift && d2 > 1000 * 1000) continue;
+      if (g.vacuum || drift || d2 < magnet2) {
         const d = Math.sqrt(d2) || 1;
         // 磁吸加速曲线：边缘慢启动、越近越快（GEM_MAGNET.edgeSpeed→nearSpeed），
-        // 速度平滑逼近不瞬移
+        // 速度平滑逼近不瞬移；回流漂移速度封顶低于磁吸近身速度
         const speed = g.vacuum
           ? GEM_MAGNET.vacuumSpeed
-          : GEM_MAGNET.edgeSpeed + (GEM_MAGNET.nearSpeed - GEM_MAGNET.edgeSpeed)
-            * Math.pow(1 - Math.min(1, d / magnet), GEM_MAGNET.curve);
+          : drift && d2 >= magnet2
+            ? Math.min(540, 200 + (age - 12) * 45)
+            : GEM_MAGNET.edgeSpeed + (GEM_MAGNET.nearSpeed - GEM_MAGNET.edgeSpeed)
+              * Math.pow(1 - Math.min(1, d / magnet), GEM_MAGNET.curve);
         const k = 1 - Math.exp(-dt * 9);
         g.vx += ((dx / d) * speed - g.vx) * k;
         g.vy += ((dy / d) * speed - g.vy) * k;
@@ -1728,7 +1768,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
         // 首局宝石经验 ×1.6（120 秒前全额、150 秒回落到 1，frXpMul）：
         // 供给减量会连带少掉宝石，×1.35 时净经验 ≈0.72×1.35≈1、构筑
         // 没比原来强，优惠一结束就倒在 150 秒精英；×1.6 才真正提前成形。
-        const xpGain = g.value * comboBonus * (1 + PASSIVE_EFFECTS.fieldXp * passiveLevel('field')) * (shop.xpMul ?? 1)
+        const xpGain = g.value * (g.drifted ? 0.85 : 1) * comboBonus * (1 + PASSIVE_EFFECTS.fieldXp * passiveLevel('field')) * (shop.xpMul ?? 1)
           * frXpMul()
           * (state.time < state.doubleXpUntil ? 2 : 1); // 星辉共鸣双倍经验
         gainXp(xpGain);
@@ -1940,7 +1980,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       dashBufferT = 0;
       dashT = PLAYER.dashTime;
       // 三系共鸣：冲刺冷却 ×0.75（混搭流的机动身份）
-      state.dashCooldown = state.dashCooldownMax * (mulCache.resonance ? FAMILY.resonance.dashCdMul : 1);
+      state.dashCooldown = state.dashCooldownMax * (mulCache.resonance ? FAMILY.resonance.dashCdMul : 1) * (mulCache.tempoTier >= 2 ? FAMILY.tempo.dashCdMul2 : 1);
       if (moving) { dashDirX = mx / Math.max(mag, 0.001) * Math.min(mag, 1); dashDirY = my / Math.max(mag, 0.001) * Math.min(mag, 1); }
       else { dashDirX = Math.cos(p.facing); dashDirY = Math.sin(p.facing); }
       const dl = Math.max(0.001, Math.hypot(dashDirX, dashDirY));

@@ -159,7 +159,8 @@ console.log('[保底/翻盘/精英]');
   // 下限不降：60/150s >=10，300s 加密度量级下限 >=40（密度轮守卫）。
   const densityAvg = {};
   for (let i = 0; i < 8; i++) {
-    const dsim = createSim(7 + i * 1000, { runCount: 3 });
+    const dsim = createSim(7 + i * 1000, { runCount: 3, hpBonus: 600 });
+    // 密度守卫量供给不量生存：只加血保证样本活到窗口，构筑/击杀口径不变（平衡轮正常局难度上调后 reached 1/8）
     const samples = {};
     let dguard = 0;
     while (dsim.state.time < 305 && dguard++ < 20000) {
@@ -469,11 +470,12 @@ console.log('[三系构筑]');
   assert('分裂单发代价', close(split2.damageMul, Math.pow(0.87, 2)), `dmg=${split2.damageMul.toFixed(3)}`);
   // 三系共鸣（各2层）：伤害 ×1.10、移速 ×1.08
   const res = statsOf([{ id: 'amp', level: 2 }, { id: 'haste', level: 2 }, { id: 'spread', level: 2 }]);
-  assert('三系共鸣', close(res.damageMul, Math.pow(1.14, 2) * 1.10) && close(res.moveSpeed, 220 * 1.08),
+  assert('三系共鸣', close(res.damageMul, Math.pow(1.14, 2) * 1.10) && close(res.moveSpeed, 220 * 1.08 * 1.03), // 含急速2层移速+3%
     `dmg=${res.damageMul.toFixed(3)} speed=${res.moveSpeed.toFixed(1)}`);
-  // 急速过载：急速5 冷却 0.955^5、伤害 ×0.92^2
+  // 急速过载：急速5 冷却 0.94^5、伤害 ×0.92^2；移速 +2.5%/层 + 速系二段 +5%
   const haste5 = statsOf([{ id: 'haste', level: 5 }]);
-  assert('急速过载代价', close(haste5.cooldownMul, Math.pow(0.955, 5)) && close(haste5.damageMul, Math.pow(0.92, 2)),
+  assert('急速过载代价', close(haste5.cooldownMul, Math.pow(0.95, 5)) && close(haste5.damageMul, Math.pow(0.92, 2))
+    && close(haste5.moveSpeed, 220 * 1.075 * 1.05),
     `cd=${haste5.cooldownMul.toFixed(3)} dmg=${haste5.damageMul.toFixed(3)}`);
 }
 

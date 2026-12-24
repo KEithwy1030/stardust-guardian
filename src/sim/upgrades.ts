@@ -74,9 +74,9 @@ function weaponOption(ctx: ChoiceContext, id: WeaponId, owned: WeaponState | und
 
 const FAMILY_NAME = { power: '力系', tempo: '速系', domain: '域系' } as const;
 const FAMILY_TIER_TEXT = {
-  power: ['暴击溅射45%/90px', '溅射70%/150px+暴伤+90%'],
-  tempo: ['每32杀全武器冷却-0.25s', '每24杀全武器冷却-0.4s'],
-  domain: ['260px领域减速18%', '340px减速30%+易伤20%'],
+  power: ['暴击溅射50%/110px+溢伤传导30%', '溅射75%/160px+溢伤50%+暴伤+90%'],
+  tempo: ['每24杀全武器冷却-0.35s', '每16杀冷却-0.5s+冲刺冷却-35%+回血'],
+  domain: ['250px领域减速16%+易伤8%', '320px减速28%+易伤16%'],
 } as const;
 
 function passiveOption(ctx: ChoiceContext, id: PassiveId, owned: PassiveState | undefined): Candidate {
