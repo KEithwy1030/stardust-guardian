@@ -6,7 +6,8 @@ import {
   FILLER_EFFECTS, GUARDIAN_SHIELD_AWAKENED_SECONDS, GUARDIAN_SHIELD_SECONDS, LATE_DENSITY,
   PASSIVES, PASSIVE_EFFECTS, PASSIVE_SLOTS, PLAYER, SKIP_STARDUST, SPAWN_RING, WEAPONS, WEAPON_SLOTS,
   contactMulAt, eliteHpAt, hpMulAt, lerp, minAliveAt, spawnRateAt, weaponDamageAt, weaponStat, xpNext,
-  FIRST_RUN, firstRunContactMulAt, firstRunSpawnMulAt, firstRunXpMulAt,
+  earlyRunContactMulAt, earlyRunFirstEliteAt, earlyRunFirstEliteHpMul,
+  earlyRunReliefStrength, earlyRunSpawnMulAt, earlyRunTide45Mul, earlyRunXpMulAt,
 } from './config';
 import {
   NPCS, NPC_EFFECTS, RANDOM_EVENTS, RANDOM_EFFECTS, STORY, buildEventSchedule,
@@ -59,12 +60,17 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   const unlockedWeapons = meta.unlockedWeapons ?? [...INITIAL_WEAPONS];
   const unlockedPassives = meta.unlockedPassives ?? [...INITIAL_PASSIVES];
   const startWeapon = meta.startWeaponId ?? char.startWeapon;
-  // 首局前期减压（config FIRST_RUN）：只在 meta.firstRun 且 150 秒前生效，
-  // 之后所有倍率恒为 1、排期与非首局逐项对齐，不稀释中后期难度。
-  const firstRun = !!meta.firstRun;
-  const frSpawnMul = () => (firstRun ? firstRunSpawnMulAt(state.time) : 1);
-  const frContactMul = () => (firstRun ? firstRunContactMulAt(state.time) : 1);
-  const frXpMul = () => (firstRun ? firstRunXpMulAt(state.time) : 1);
+  // 前 3 局前期减压（config FIRST_RUN/EARLY_RUN_RELIEF）：强度按 runCount
+  // 渐进 1/0.5/0.25、第 4 局起 0；只在 150 秒前生效，之后所有倍率恒为 1、
+  // 排期与正常局逐项对齐，不稀释中后期难度。runCount 缺失回退 firstRun。
+  const relief = earlyRunReliefStrength(meta.runCount, meta.firstRun);
+  const firstRun = typeof meta.runCount === 'number' && Number.isFinite(meta.runCount)
+    ? Math.floor(Math.max(0, meta.runCount)) === 0
+    : !!meta.firstRun;
+  const firstEliteAt = earlyRunFirstEliteAt(relief);
+  const frSpawnMul = () => earlyRunSpawnMulAt(state.time, relief);
+  const frContactMul = () => earlyRunContactMulAt(state.time, relief);
+  const frXpMul = () => earlyRunXpMulAt(state.time, relief);
 
   let nextId = 1;
   const enemies: IEnemy[] = [];
@@ -94,7 +100,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     dashCooldown: 0, dashCooldownMax: characterId === 'cometHunter' ? 1.1 : PLAYER.dashCooldown,
     combo: 0, comboTimer: 0, comboShockwaveNext: 100,
     weapons: [], passives: [], evolvedWeapons: [], bladeAngle: 0,
-    minAlive: Math.round(minAliveAt(state0Time()) * (firstRun ? firstRunSpawnMulAt(state0Time()) : 1)),
+    minAlive: Math.round(minAliveAt(state0Time()) * earlyRunSpawnMulAt(state0Time(), relief)),
     boss: null, result: null,
     stardust: 0,
     stardustDetail: { kills: 0, survival: 0, elites: 0, boss: 0, skips: 0, bonus: 0, total: 0 },
@@ -115,7 +121,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   let spawnBudget = 6;
   let packQueue = 0; // 后期成群刷怪攒批计数（攒满一群或超时整群放出）
   let packQueueSince = 0;
-  let eliteNextAt = firstRun ? FIRST_RUN.firstEliteAt : 60; // 首局首只精英推迟（初始化段按 debugStartTime 复核）
+  let eliteNextAt = firstEliteAt; // 前 3 局首只精英按强度推迟（初始化段按 debugStartTime 复核）
   let eliteWarnedAt = -1;
   let bigEventIdx = 0;
   let bigWarnedIdx = -1;
@@ -325,7 +331,8 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       id: nextId++, kind, pos: { x: pos.x, y: pos.y }, vel: { x: 0, y: 0 },
       hp, maxHp: hp, radius: def.radius * (elite ? 1.7 : 1),
       flashUntil: 0, elite, charging: false, shieldAngle: 0, facing: 0, slowUntil: 0,
-      damage: def.damage + (elite ? 4 : 0), speed,
+      damage: (def.damage + (elite ? 4 : 0)) * (!elite && state.time > 240
+        && (kind === 'chaser' || kind === 'skitter' || kind === 'small') ? LATE_DENSITY.fodderDmgLate : 1), speed,
       gemValue: elite ? 15 : def.gem,
       kx: 0, ky: 0, contactCd: 0, bladeHitAt: -9,
       aiT: 0, aiPhase: 0, dirX: 0, dirY: 0, seedPhase: rng() * Math.PI * 2,
@@ -358,7 +365,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     const r = rng();
     if (r < 0.42) return 'chaser';
     if (r < 0.68) return 'small';
-    if (r < 0.82) return 'skitter';
+    if (r < 0.90) return 'skitter'; // 密度轮：怪群特殊怪占比 18%→10%，密度主体是小怪
     return pickKind();
   }
   function spawnPack(n: number): void {
@@ -374,7 +381,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       // 群成员不许比刷怪环内圈更贴脸：离玩家太近就沿径向推出去
       const dx = x - p.x; const dy = y - p.y;
       const d = Math.hypot(dx, dy);
-      if (d < 400 && d > 0.01) { x = p.x + (dx / d) * 400; y = p.y + (dy / d) * 400; }
+      if (d < 298 && d > 0.01) { x = p.x + (dx / d) * 298; y = p.y + (dy / d) * 298; }
       spawnEnemy(i === 0 ? kind : (rng() < 0.75 ? kind : pickPackKind()), { x, y });
     }
   }
@@ -479,7 +486,10 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     events.push({ type: 'kill', enemyId: e.id, kind: e.kind, pos: { x: e.pos.x, y: e.pos.y }, elite: e.elite });
     // 后期小怪宝石打折：密度涨了击杀量翻倍，经验不能跟着翻倍喂满构筑
     const fodder = e.kind === 'chaser' || e.kind === 'skitter' || e.kind === 'small';
-    if (!(state.time > 300 && fodder && !e.elite && rng() < 0.45)) dropGem(e.pos, e.gemValue);
+    // 密度轮：击杀量约翻倍，宝石折扣同步加深（240 秒后跳过 72%、360 秒后 85%），
+    // 经验曲线不被密度喂爆；宝石仍满地（供给翻倍抵折扣），密度感不丢。
+    const gemSkip = state.time > 360 ? 0.85 : state.time > 240 ? 0.72 : 0;
+    if (!(fodder && !e.elite && rng() < gemSkip)) dropGem(e.pos, e.gemValue);
     if (e.kind === 'splitter' && !e.elite) {
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2 + rng();
@@ -1165,12 +1175,19 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
           else if (d > 320) { vx = ux * e.speed * slow; vy = uy * e.speed * slow; }
           e.aiT -= dt;
           if (!dying && e.aiT <= 0 && d < 560) {
-            e.aiT = 2.6;
-            hazards.push({
-              id: nextId++, kind: 'acid',
-              pos: { x: clamp(p.x, -ARENA, ARENA), y: clamp(p.y, -ARENA, ARENA) },
-              radius: 72, explodeAt: state.time + 0.8, damage: 22,
-            });
+            // 密度轮：喷吐者存活量随密度涨，酸液须限流——同屏预警圈 ≤6、
+            // 240 秒后间隔 2.6→3.4 秒/伤害 22→14，否则死因被酸液包圆（实测 11/29）。
+            const acidOut = hazards.reduce((n, h) => n + (h.kind === 'acid' ? 1 : 0), 0);
+            if (acidOut >= 6) { e.aiT = 0.4; }
+            else {
+              e.aiT = state.time > 240 ? 3.4 : 2.6;
+              hazards.push({
+                id: nextId++, kind: 'acid',
+                pos: { x: clamp(p.x, -ARENA, ARENA), y: clamp(p.y, -ARENA, ARENA) },
+                radius: 72, explodeAt: state.time + 0.8,
+                damage: state.time > 240 ? 14 : 22,
+              });
+            }
           }
           break;
         }
@@ -1398,8 +1415,8 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       events.push({ type: 'eliteWarning' });
     }
     if (!bossAlive && t >= eliteNextAt && t < BOSS_TIME + (meta.endless ? Infinity : 0)) {
-      const firstElite = eliteNextAt <= (firstRun ? FIRST_RUN.firstEliteAt : 60);
-      // 第二只精英恒定 150 秒：首局首只推迟只挪第一只，150 秒后排期与非首局一致
+      const firstElite = eliteNextAt <= firstEliteAt;
+      // 第二只精英恒定 150 秒：减压只挪第一只，150 秒后排期与正常局一致
       // （旧公式 60+max(间隔,90)=150，此处写死同值，免首局 75+90 把优惠拖过 150 秒）。
       eliteNextAt = firstElite ? 150 : eliteNextAt + diff.eliteInterval;
       const pool: EnemyKind[] = firstElite
@@ -1407,9 +1424,10 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
         : ['chaser', 'skitter', 'brute', 'charger', 'splitter'];
       const kinds = pool.filter((k) => t >= ENEMIES[k].mixStart);
       const kind = kinds[Math.floor(rng() * kinds.length)] ?? 'chaser';
-      // 首局首只精英血量 ×0.7：75 秒时玩家多半只有 2 把武器，教学战要打得动、拿得到宝箱
+      // 前 3 局首只精英血量按强度打折（全额 ×0.7）：玩家多半只有 2 把武器，
+      // 教学战要打得动、拿得到宝箱
       const e = spawnEnemy(kind, spawnPos(SPAWN_RING.elite[0], SPAWN_RING.elite[1]), true,
-        firstRun && firstElite ? FIRST_RUN.firstEliteHpMul : 1);
+        firstElite ? earlyRunFirstEliteHpMul(relief) : 1);
       events.push({ type: 'eliteSpawn', enemyId: e.id, pos: { x: e.pos.x, y: e.pos.y }, kind });
     }
 
@@ -1442,9 +1460,9 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
         // 星潮：param 侧成排压上。5:00 后每侧 28 只（7:00 后 34 只）低血怪群
         // + 2 只坦克前排先到（半径更近）当盾墙：先被压住几秒，盾墙破了
         // 后面怪群成片倒下——压迫→爆发的翻盘形状，而不是均匀细雨。
-        // 首局 45 秒星潮减量约半（14→7 只 + 侧翼 2→1）：42–64 秒死亡簇
-        // 正是这波星潮撞上单武器期；只减这一波，90 秒起星潮照常。
-        const tideMul = firstRun && at === 45 ? FIRST_RUN.tide45Mul : 1;
+        // 前 3 局 45 秒星潮按强度减量（全额约半 14→7 只 + 侧翼 2→1）：
+        // 42–64 秒死亡簇正是这波星潮撞上单武器期；只减这一波，90 秒起照常。
+        const tideMul = at === 45 ? earlyRunTide45Mul(relief) : 1;
         const perSide = Math.round((t >= 420 ? 34 : t >= 300 ? 28 : 14) * tideMul);
         const flankers = Math.max(1, Math.round(2 * tideMul));
         const baseDir = tideDirection();
@@ -1697,7 +1715,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     // 保底（QA 复打 P1）：按存活时间下限 0.95 星尘/秒，2 分钟局至少约 114；
     // 首局加成 +60。保底差额计入 bonus 明细，结算面板可见。
     const floorDust = state.time * 0.95;
-    const firstRunBonus = meta.firstRun ? 60 : 0;
+    const firstRunBonus = firstRun ? 60 : 0;
     const raw = (d.kills + d.survival + d.elites + d.boss + d.skips) * diff.stardustMul;
     d.total = Math.max(Math.floor(raw), Math.floor(floorDust)) + bonusStardust + firstRunBonus;
     d.bonus = d.total - Math.floor(raw);
@@ -1750,9 +1768,9 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   }
   refreshMulCache();
   if (state.time === 0) {
-    // 开局环绕怪群也吃首局供给折扣（14→10 只）：不减的话保底量压了、
+    // 开局环绕怪群也吃供给折扣（全额 14→10 只）：不减的话保底量压了、
     // 第一屏仍是满编包围，减压从第一秒就漏气。
-    const opening = firstRun ? Math.round(14 * FIRST_RUN.spawnMul) : 14;
+    const opening = Math.round(14 * earlyRunSpawnMulAt(0, relief));
     for (let i = 0; i < opening; i++) {
       const a = (i / opening) * Math.PI * 2 + rng() * 0.3;
       spawnEnemy('chaser', spawnPos(320, 440, a));
@@ -1772,9 +1790,9 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     for (const r of randomState) if (r.at <= state.time) { r.warned = true; r.fired = true; }
   }
   if (state.time >= 115) bruteForced = true;
-  // 首局且还没到 75 秒：首只精英定 75 秒；debug 跳时已过 75 秒则按常规排期，不补刷
-  eliteNextAt = firstRun && state.time < FIRST_RUN.firstEliteAt
-    ? FIRST_RUN.firstEliteAt
+  // 减压局且还没到推迟后的首精英时刻：定在该时刻；debug 跳时已过则按常规排期，不补刷
+  eliteNextAt = relief > 0 && state.time < firstEliteAt
+    ? firstEliteAt
     : Math.max(60, Math.ceil(state.time / diff.eliteInterval) * diff.eliteInterval);
   if (state.time >= BOSS_TIME) { bossNextAt = state.time + 3; }
   const freeN = (meta.freeChoices ?? 0) + (meta.freeStartUpgrade ? 1 : 0);

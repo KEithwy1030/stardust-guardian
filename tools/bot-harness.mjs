@@ -1,5 +1,6 @@
-// 3 打法机器人分布 harness：node tools/bot-harness.mjs [每种局数] [分片号] [总分片]
+// 3 打法机器人分布 harness：node tools/bot-harness.mjs [每种局数] [分片号] [总分片] [打法] [runCount]
 // 认真=贪心选+全速走位；新手=0.4秒反应延迟+随机选；随机=全速走位+随机选。均为新档 meta。
+// runCount=开局前已打局数（默认 0=首局全额减压，旧行为；1/2=渐进减压，>=3=正常局）。
 import { register } from 'node:module';
 register('data:text/javascript,' + encodeURIComponent(`
   export async function resolve(spec, ctx, next) {
@@ -75,8 +76,8 @@ function randomChooseFactory(seed) {
   return (sim) => sim.chooseOption(Math.floor(rnd() * sim.state.pendingChoices.length));
 }
 
-function runOne(kind, seed) {
-  const sim = createSim(seed, { firstRun: true });
+function runOne(kind, seed, runCount = 0) {
+  const sim = createSim(seed, { runCount });
   let choiceSeed = (seed * 2654435761) >>> 0;
   const choiceRnd = () => { choiceSeed = (choiceSeed + 0x6d2b79f5) >>> 0; let t = Math.imul(choiceSeed ^ (choiceSeed >>> 15), 1 | choiceSeed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const choose = kind === 'serious' ? greedyChoose : randomChooseFactory(seed * 31 + 7);
@@ -120,10 +121,11 @@ const shard = Number(process.argv[3] ?? 0);
 const shards = Number(process.argv[4] ?? 1);
 const results = [];
 const onlyKind = process.argv[5];
+const runCount = Number(process.argv[6] ?? 0);
 for (const kind of ['serious', 'novice', 'random'].filter((k) => !onlyKind || k === onlyKind)) {
   for (let i = 0; i < N; i++) {
     if (i % shards !== shard) continue;
-    results.push(runOne(kind, 100000 + i * 137 + kind.length * 7919));
+    results.push(runOne(kind, 100000 + i * 137 + kind.length * 7919, runCount));
   }
 }
 if (shards > 1) { console.log(JSON.stringify(results)); process.exit(0); }

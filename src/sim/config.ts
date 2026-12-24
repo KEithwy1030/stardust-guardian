@@ -2,8 +2,8 @@
 import type { CharacterId, DifficultyId, EnemyKind, PassiveId, WeaponId } from './types';
 
 export const ARENA = 1200; // 坐标范围 [-1200,1200]²
-export const ENEMY_CAP = 300;
-export const ENEMY_CAP_LATE = 420; // 9:00 后
+export const ENEMY_CAP = 380; // 密度轮：保底 5 分钟 ~124 只 + 星潮/环形叠加，cap 只防失控不卡密度
+export const ENEMY_CAP_LATE = 500; // 9:00 后
 export const GEM_CAP = 600;
 export const BOSS_TIME = 480; // 8:00
 
@@ -19,10 +19,10 @@ export const PLAYER = {
 // 刷怪环（px，距玩家）：常规环推到画面边缘外侧，不在屏内冒出；
 // 前期不空屏靠移动前方偏向 + 远怪追赶加速把怪送进战斗，不靠贴脸刷。
 export const SPAWN_RING = {
-  normal: [430, 520] as [number, number],
-  elite: [500, 570] as [number, number],
-  tide: [430, 500] as [number, number],
-  ring: [470, 540] as [number, number],
+  normal: [315, 400] as [number, number],
+  elite: [460, 540] as [number, number],
+  tide: [315, 400] as [number, number],
+  ring: [395, 475] as [number, number],
 };
 // 远怪加速追赶：start 外渐进加速，full 处达 maxBonus（离玩家越远加成越高）。
 export const CATCHUP = { start: 460, full: 960, maxBonus: 0.85 };
@@ -44,8 +44,11 @@ export function xpNext(level: number): number {
 // 保底是空头支票、屏上近身（≤420px）只剩 9–18 只（2026-12-24 三打法实测）。
 export function minAliveAt(t: number): number {
   if (t <= 180) return 16 + Math.floor(t / 4.4);
-  if (t <= BOSS_TIME) return Math.min(150, 56 + Math.floor((t - 180) / 3.4));
-  return Math.min(175, 150 + Math.floor((t - BOSS_TIME) / 8));
+  // 密度轮（2026-12-24 路 B）：3 分钟后保底再抬一档——旧保底 5 分钟 91 只
+  // 供给跟不上击杀、实测存活仅 ~44/屏上 ~24，与头部数百差量级。
+  // 新保底 5 分钟 124 / 7 分钟 179，靠供给锚点同步上调兑现（见 SPAWN_ANCHORS）。
+  if (t <= BOSS_TIME) return Math.min(210, 70 + Math.floor((t - 180) / 2.2));
+  return Math.min(240, 210 + Math.floor((t - BOSS_TIME) / 8));
 }
 
 // 常规刷怪供给速率锚点：[秒, 只/秒]，锚点间线性插值。
@@ -53,8 +56,8 @@ export function minAliveAt(t: number): number {
 // 否则怪潮一清屏就长时间空屏；新增供给以低血成群怪为主（见 sim 成群刷怪），
 // 密度涨、单只坦度不涨，爽感来自成片倒下而不是打不动。
 export const SPAWN_ANCHORS: [number, number][] = [
-  [0, 4.2], [60, 6.0], [120, 6.6], [180, 7.4], [240, 11.0],
-  [300, 18.0], [360, 23.0], [420, 27.0], [480, 30.0], [540, 32.0],
+  [0, 4.2], [60, 6.0], [120, 6.6], [180, 8.0], [240, 20.0],
+  [300, 68.0], [360, 72.0], [420, 68.0], [480, 68.0], [540, 70.0],
 ];
 
 // 后期密度（240 秒后生效，前期手感与首局墙不动）：
@@ -71,12 +74,13 @@ export const SPAWN_ANCHORS: [number, number][] = [
 // - bossAddRateMul / bossMinAlive：Boss 战不再是空竞技场单挑，
 //   小怪持续进场给清屏爆发与走位压力，但保底压低防淹没 Boss 本体。
 export const LATE_DENSITY = {
-  fromSec: 240,
-  deficitSurge: 1.25,
-  packSize: 9,
-  bossAddRateMul: 0.85,
-  bossMinAlive: 95,
-  fodderHpLate: 1.6, // 480 秒时小怪血量 ×(1+此值)
+  fromSec: 210,
+  deficitSurge: 1.6,
+  packSize: 18,
+  bossAddRateMul: 0.35, // 密度轮供给基数翻倍，Boss 小怪速率倍率须反向压
+  bossMinAlive: 70, // Boss 战保底不跟密度轮涨：实测 130 时 Boss 阶段成主死因
+  fodderHpLate: 5.0,
+  fodderDmgLate: 0.55, // 240 秒后小怪接触伤害倍率：密度 2.5 倍、单只咬人变轻，压力来自包围不是秒杀 // 480 秒时小怪血量 ×(1+此值)；密度轮 1.6→2.2 怪群站得住成形
 };
 export function spawnRateAt(t: number): number {
   const a = SPAWN_ANCHORS;
@@ -103,7 +107,7 @@ export function contactMulAt(tSec: number): number {
   // 开局接触伤害缓坡：0 秒 ×0.55 → 90 秒 ×1.0 平滑爬升，不许平坦后陡崖
   const ramp = tSec < 150 ? 0.55 + 0.45 * (tSec / 150) : 1;
   // 中后期斜率 0.03→0.09/min：补前期错峰让出的压力（认真机器人胜率回 40–65%）
-  let m = ramp * (1 + 0.09 * Math.min(tSec / 60, 8));
+  let m = ramp * (1 + 0.0 * Math.min(tSec / 60, 8)); // 密度轮：屏上怪约 2.5 倍、接触频次涨，单次接触不再随时间涨（旧 8:00 ×1.72），压力全来自密度包围
   if (tSec > BOSS_TIME) m *= Math.pow(1.08, Math.floor((tSec - BOSS_TIME) / 30));
   return m;
 }
@@ -114,8 +118,8 @@ export interface EnemyDef {
   mixStart: number; mixCap: number; // 混入秒 / 配比上限
 }
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
-  chaser:   { hp: 13,  speed: 178, speedLate: 238, damage: 14, radius: 14, gem: 1, knockResist: 0,    mixStart: 0,   mixCap: 1 },
-  skitter:  { hp: 10,  speed: 232, speedLate: 262, damage: 11, radius: 11, gem: 1, knockResist: 0,    mixStart: 30,  mixCap: 0.16 },
+  chaser:   { hp: 13,  speed: 178, speedLate: 214, damage: 14, radius: 14, gem: 1, knockResist: 0,    mixStart: 0,   mixCap: 1 },
+  skitter:  { hp: 10,  speed: 232, speedLate: 238, damage: 11, radius: 11, gem: 1, knockResist: 0,    mixStart: 30,  mixCap: 0.16 },
   // 新怪种错峰（治 60–90 秒血崩墙）：精英 60 → 冲锋 85 → 重锤 100（强制展示 115）
   // → 环形 135 → 精英二 150 → 分裂 155 → 喷吐 170，不许同秒叠 debut。
   brute:    { hp: 420, speed: 96,  damage: 28, radius: 30, gem: 4, knockResist: 0.85, mixStart: 100, mixCap: 0.09 },
@@ -124,7 +128,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   spitter:  { hp: 62,  speed: 110, damage: 13, radius: 15, gem: 3, knockResist: 0,    mixStart: 170, mixCap: 0.09 },
   aegis:    { hp: 150, speed: 106, damage: 18, radius: 17, gem: 3, knockResist: 0.7,  mixStart: 225, mixCap: 0.09 },
   summoner: { hp: 115, speed: 112, damage: 13, radius: 16, gem: 3, knockResist: 0,    mixStart: 270, mixCap: 0.05 },
-  small:    { hp: 8,   speed: 208, speedLate: 242, damage: 8,  radius: 9,  gem: 1, knockResist: 0,    mixStart: Infinity, mixCap: 0 },
+  small:    { hp: 8,   speed: 208, speedLate: 218, damage: 8,  radius: 9,  gem: 1, knockResist: 0,    mixStart: Infinity, mixCap: 0 },
   boss:     { hp: 152000, speed: 72, damage: 30, radius: 64, gem: 200, knockResist: 1,  mixStart: Infinity, mixCap: 0 },
 };
 
@@ -228,10 +232,14 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
 // 390 精英→410 四面星潮→438 环形→450 精英→462 Boss 前压迫星潮→480 Boss。
 // 每场都是「压迫进场（坦克前排+怪群）→ 玩家构筑成片清掉」的翻盘节拍，
 // 不是把怪均匀摊平。
-// 首局（meta.firstRun）前期减压：新手死亡簇在 42–64 秒与 120–150 秒，
-// 中位只活 160 秒、约四成活不到 2:30 翻盘点。只压 150 秒前、150 秒后
-// 与非首局完全一致——首局是把人送到翻盘点，不是把整局难度稀释掉，
-// 中后期压力与认真打法胜率不许被首局优惠带偏。数值可按机器人分布微调。
+// 前 3 局前期减压（meta.runCount=开局前已打局数，0=首局）：新手死亡簇
+// 在 42–64 秒与 120–150 秒，中位只活 160 秒、约四成活不到 2:30 翻盘点。
+// 只压 150 秒前、150 秒后与正常局完全一致——减压是把人送到翻盘点，
+// 不是把整局难度稀释掉，中后期压力与认真打法胜率不许被优惠带偏。
+// 强度按局数渐进：第 1 局全额、第 2 局一半、第 3 局四分之一、第 4 局起
+// 正常（盲测第二/三局无减压死于 142/16 秒，只给首局落差太陡）。
+// 下表为全额（强度 1）数值；强度 s 时各倍率向 1 线性收拢 s 份，
+// 首精英时刻 60→60+15s。数值可按机器人分布微调。
 export const FIRST_RUN = {
   untilSec: 150,       // 全部优惠在此秒归零（倍率回到 1）
   spawnMul: 0.72,      // 刷怪供给与保底存活量前期倍率，平方渐进恢复到 150 秒 =1
@@ -250,20 +258,48 @@ function firstRunRecoverFrac(t: number): number {
   const f = Math.min(1, Math.max(0, t / FIRST_RUN.untilSec));
   return f * f;
 }
-export function firstRunSpawnMulAt(t: number): number {
-  if (t >= FIRST_RUN.untilSec) return 1;
-  return FIRST_RUN.spawnMul + (1 - FIRST_RUN.spawnMul) * firstRunRecoverFrac(t);
+// 减压强度按局数：下标=runCount（0=首局），第 4 局起 0=正常。
+export const EARLY_RUN_RELIEF: readonly number[] = [1, 0.5, 0.25];
+/** runCount 缺失时回退旧 firstRun 布尔（旧调用方/存档兼容）；非法值按正常局。 */
+export function earlyRunReliefStrength(runCount?: number, firstRun?: boolean): number {
+  if (typeof runCount === 'number' && Number.isFinite(runCount)) {
+    const idx = Math.floor(Math.max(0, runCount));
+    return idx < EARLY_RUN_RELIEF.length ? EARLY_RUN_RELIEF[idx] : 0;
+  }
+  return firstRun ? 1 : 0;
 }
-export function firstRunContactMulAt(t: number): number {
-  if (t >= FIRST_RUN.untilSec) return 1;
-  return FIRST_RUN.contactMul + (1 - FIRST_RUN.contactMul) * firstRunRecoverFrac(t);
+// 强度 s 下全额倍率 m 收拢为 1+(m-1)*s（s=1 全额、s=0 恒 1）。
+const scaledMul = (m: number, s: number): number => 1 + (m - 1) * s;
+export function earlyRunSpawnMulAt(t: number, strength: number): number {
+  if (strength <= 0 || t >= FIRST_RUN.untilSec) return 1;
+  const base = scaledMul(FIRST_RUN.spawnMul, strength);
+  return base + (1 - base) * firstRunRecoverFrac(t);
 }
-export function firstRunXpMulAt(t: number): number {
-  if (t <= FIRST_RUN.xpFullUntilSec) return FIRST_RUN.xpMul;
-  if (t >= FIRST_RUN.untilSec) return 1;
+export function earlyRunContactMulAt(t: number, strength: number): number {
+  if (strength <= 0 || t >= FIRST_RUN.untilSec) return 1;
+  const base = scaledMul(FIRST_RUN.contactMul, strength);
+  return base + (1 - base) * firstRunRecoverFrac(t);
+}
+export function earlyRunXpMulAt(t: number, strength: number): number {
+  if (strength <= 0 || t >= FIRST_RUN.untilSec) return 1;
+  const full = scaledMul(FIRST_RUN.xpMul, strength);
+  if (t <= FIRST_RUN.xpFullUntilSec) return full;
   const f = (t - FIRST_RUN.xpFullUntilSec) / (FIRST_RUN.untilSec - FIRST_RUN.xpFullUntilSec);
-  return FIRST_RUN.xpMul + (1 - FIRST_RUN.xpMul) * f;
+  return full + (1 - full) * f;
 }
+export function earlyRunFirstEliteAt(strength: number): number {
+  return 60 + (FIRST_RUN.firstEliteAt - 60) * strength;
+}
+export function earlyRunFirstEliteHpMul(strength: number): number {
+  return scaledMul(FIRST_RUN.firstEliteHpMul, strength);
+}
+export function earlyRunTide45Mul(strength: number): number {
+  return scaledMul(FIRST_RUN.tide45Mul, strength);
+}
+// 旧名保留（强度 1 全额），外部引用不破。
+export function firstRunSpawnMulAt(t: number): number { return earlyRunSpawnMulAt(t, 1); }
+export function firstRunContactMulAt(t: number): number { return earlyRunContactMulAt(t, 1); }
+export function firstRunXpMulAt(t: number): number { return earlyRunXpMulAt(t, 1); }
 
 export type BigEventKind = 'tide' | 'vacuumOrTide' | 'ring';
 export const BIG_EVENTS: [number, BigEventKind, number][] = [

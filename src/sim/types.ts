@@ -66,7 +66,8 @@ export interface MetaOptions {
   shockwaveUpgraded?: boolean;        // 解锁 #19：冲击波半径 520
   guardianAwakened?: boolean;         // 解锁 #27：护盾间隔 12s
   endless?: boolean;                  // 解锁 #29：无尽模式，Boss 后不结算
-  firstRun?: boolean;                 // 首局：星尘 +60 加成
+  firstRun?: boolean;                 // 首局：星尘 +60 加成（runCount 缺失时兼作减压回退）
+  runCount?: number;                  // 开局前已打局数（0=首局）：前 3 局减压 1/0.5/0.25，≥3 正常
   events?: boolean;                   // 剧情/NPC/随机事件，默认开；关掉做 A/B 平衡对照
   // V1 兼容（旧画面层仍可能传；与 shop 同时给时相乘/相加）
   damageMul?: number; hpBonus?: number; magnetMul?: number;

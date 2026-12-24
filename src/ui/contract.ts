@@ -41,6 +41,7 @@ export interface MetaOptions {
   guardianAwakened: boolean;
   endless: boolean;
   firstRun?: boolean;
+  runCount?: number; // 开局前已打局数（0=首局），前 3 局渐进减压用
 }
 
 /** 模拟层 id 别名 → 画面层规范 id。 */

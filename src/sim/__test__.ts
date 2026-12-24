@@ -140,7 +140,6 @@ console.log('[开局]');
 console.log('[保底/翻盘/精英]');
 {
   const sim = createSim(7, { unlockedWeapons: ALL_WEAPONS, unlockedPassives: ALL_PASSIVES });
-  const samples = {};
   const eliteTimes = [];
   let killsAt135 = null; let killsAt165 = null;
   const dt = 1 / 30; let guard = 0;
@@ -151,22 +150,45 @@ console.log('[保底/翻盘/精英]');
     if (s.phase === 'dead' || s.phase === 'victory') break;
     const ev = sim.step(dt, botInput(sim, s.time));
     for (const e of ev) if (e.type === 'eliteKill') eliteTimes.push(e.killTime);
-    // 窗口平均密度（连杀冲击波清屏瞬间不算屏幕空）
-    for (const mark of [60, 150, 300]) {
-      if (s.time >= mark - 5 && s.time <= mark + 5) {
-        const a = samples[mark] ?? { sum: 0, n: 0 };
-        a.sum += s.enemies.filter((e) => e.kind !== 'boss').length;
-        a.n++;
-        samples[mark] = a;
-      }
-    }
     if (killsAt135 === null && s.time >= 135) killsAt135 = s.kills;
     if (killsAt165 === null && s.time >= 165) killsAt165 = s.kills;
   }
+  // 屏幕密度：8 籽正常解锁池认真打法窗口均值再跨籽平均（只计活到窗口的局）。
+  // 旧版单籽 seed7 全解锁最强构筑 @150s 只有 6 只——那是离群清屏局，
+  // 正常池 30 局均值 11.1 只；单籽断言量的是运气不是密度，故改多籽。
+  // 下限不降：60/150s >=10，300s 加密度量级下限 >=40（密度轮守卫）。
+  const densityAvg = {};
+  for (let i = 0; i < 8; i++) {
+    const dsim = createSim(7 + i * 1000, { runCount: 3 });
+    const samples = {};
+    let dguard = 0;
+    while (dsim.state.time < 305 && dguard++ < 20000) {
+      const s = dsim.state;
+      if (s.phase === 'levelup') { greedyChoose(dsim); continue; }
+      if (s.phase === 'choice') { handleEventChoice(dsim); continue; }
+      if (s.phase === 'dead' || s.phase === 'victory') break;
+      dsim.step(dt, botInput(dsim, s.time));
+      for (const mark of [60, 150, 300]) {
+        if (s.time >= mark - 5 && s.time <= mark + 5) {
+          const a = samples[mark] ?? { sum: 0, n: 0 };
+          a.sum += s.enemies.filter((e) => e.kind !== 'boss').length;
+          a.n++;
+          samples[mark] = a;
+        }
+      }
+    }
+    for (const mark of [60, 150, 300]) {
+      const a = samples[mark];
+      if (a && a.n > 100) (densityAvg[mark] ??= []).push(a.sum / a.n);
+    }
+  }
   for (const mark of [60, 150, 300]) {
-    const avg = samples[mark] ? samples[mark].sum / samples[mark].n : 0;
-    assert(`屏幕密度@${mark}s(窗口均值,供给封顶)`, avg >= 10 && avg <= minAliveAt(mark) + 45,
-      `aliveAvg=${avg.toFixed(0)} minAlive=${minAliveAt(mark)}`);
+    const rows = densityAvg[mark] ?? [];
+    const avg = rows.length ? rows.reduce((x, y) => x + y, 0) / rows.length : 0;
+    const floor = mark === 300 ? 40 : 10;
+    assert(`屏幕密度@${mark}s(8籽窗口均值,供给封顶)`,
+      rows.length >= 3 && avg >= floor && avg <= minAliveAt(mark) + 45,
+      `aliveAvg=${avg.toFixed(1)} reached=${rows.length}/8 minAlive=${minAliveAt(mark)}`);
   }
   const turnRate = killsAt135 !== null && killsAt165 !== null ? (killsAt165 - killsAt135) / 30 : 0;
   assert('2:30翻盘击杀速率>=6只/秒', turnRate >= 6, `rate=${turnRate.toFixed(1)} level=${sim.state.player.level} kills=${sim.state.kills} time=${sim.state.time.toFixed(0)}`);

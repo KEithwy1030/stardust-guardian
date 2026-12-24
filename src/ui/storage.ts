@@ -46,6 +46,7 @@ export interface Profile {
   presets: Record<string, number>[];
   counters: Counters;
   runs: number;
+  runCount: number; // 已打局数（与 runs 同步双写）：前 3 局渐进减压按此判定，老存档缺失时由 runs 迁移
   deviceId: string;
   firstDate: string;
   lastDoubleDate: string;
@@ -93,6 +94,7 @@ function freshProfile(): Profile {
       evolvedWeapons: [], winsByCharacter: {},
     },
     runs: 0,
+    runCount: 0,
     deviceId: newDeviceId(),
     firstDate: today(),
     lastDoubleDate: '',
@@ -104,12 +106,24 @@ function freshProfile(): Profile {
   };
 }
 
+/** runs/runCount 双写同步：任一合法（有限非负数）取最大值回填两字段，
+ *  缺失/损坏/负数按 0，老玩家存档迁移不崩、局数不回退。 */
+function syncRunCount(p: Profile): number {
+  const valid = (v: unknown): number =>
+    typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+  const n = Math.max(valid(p.runs), valid(p.runCount));
+  p.runs = n;
+  p.runCount = n;
+  return n;
+}
+
 export function loadProfile(): Profile {
   try {
     const raw = localStorage.getItem(PROFILE_KEY);
     if (raw) {
       const p = { ...freshProfile(), ...(JSON.parse(raw) as Partial<Profile>) };
       p.version = 2;
+      syncRunCount(p); // 老存档无 runCount/值损坏：由 runs 迁移，两字段取合法最大值
       p.counters = { ...freshProfile().counters, ...(p.counters ?? {}) };
       return p;
     }
@@ -124,6 +138,7 @@ export function loadProfile(): Profile {
       if (typeof old.stardust === 'number') p.stardust = Math.max(0, Math.floor(old.stardust));
       if (old.best) p.best = old.best;
       if (typeof old.runs === 'number') p.runs = old.runs;
+      syncRunCount(p);
     }
     if (!p.best) {
       const bestRaw = localStorage.getItem(V1_BEST_KEY);
@@ -139,6 +154,7 @@ export function loadProfile(): Profile {
 }
 
 export function saveProfile(p: Profile): void {
+  syncRunCount(p); // main 只自增 runs，落盘时同步 runCount
   try {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
     localStorage.setItem(MUTED_KEY, p.muted ? '1' : '0');
@@ -257,7 +273,8 @@ export function buildMeta(p: Profile): MetaOptions {
     shockwaveUpgraded: hasUnlock(p, 19),
     guardianAwakened: hasUnlock(p, 27),
     endless: false,
-    firstRun: p.runs === 0,
+    firstRun: syncRunCount(p) === 0,
+    runCount: p.runCount, // 开局前已打局数（main 在 buildMeta 后才自增）
   };
 }
 

@@ -77,16 +77,17 @@ export const SINGLES: { key: string; tint: number }[] = [
 
 /** 敌人/角色显示尺寸（§6.1 写死）。 */
 export const DISPLAY: Record<string, number> = {
+  // 密度轮：小怪显示尺寸缩 ~17% 换数量（屏上 60+ 不糊屏），玩家/Boss 不动保主体
   player: 104,
-  chaser: 72,
-  skitter: 60,
-  brute: 150,
-  charger: 80,
-  splitter: 88,
-  small: 44,
-  spitter: 76,
-  aegis: 84,
-  summoner: 80,
+  chaser: 60,
+  skitter: 50,
+  brute: 132,
+  charger: 68,
+  splitter: 74,
+  small: 38,
+  spitter: 64,
+  aegis: 72,
+  summoner: 68,
   boss: 320,
   chest: 84,
   gem: 26,
@@ -290,8 +291,8 @@ export class BootScene extends Phaser.Scene {
           }
         }
       });
-    starLayer('bg-stars-far', 260, 1.1, 0.55);
-    starLayer('bg-stars-near', 130, 1.9, 0.95);
+    starLayer('bg-stars-far', 620, 1.1, 0.55); // 密度轮：背景星点加密
+    starLayer('bg-stars-near', 300, 1.9, 0.95);
     // 火焰舌（连杀火焰，加色混合，底部宽顶部尖）
     canvasTex('fx-flame', 128, 192, (g) => {
       const grad = g.createRadialGradient(64, 150, 4, 64, 110, 105);
