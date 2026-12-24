@@ -1,0 +1,17 @@
+serious rc3
+{"mode":"serious","n":40,"runCount":3,"wins":11,"winRate":27.5,"medianTime":291,"to150":40,"screen60":23.4,"screenN60":40,"screen120":24.9,"screenN120":40,"screen180":37.2,"screenN180":39,"screen300":79.4,"screenN300":19,"screen420":72.1,"screenN420":13,"avgLayers":"3/3.4/4.1"}
+novice rc0
+{"mode":"novice","n":40,"runCount":0,"wins":35,"winRate":87.5,"medianTime":524,"to150":40,"screen60":7.3,"screenN60":40,"screen120":14.6,"screenN120":40,"screen180":34.5,"screenN180":40,"screen300":70.6,"screenN300":39,"screen420":64.7,"screenN420":39,"avgLayers":"5/5/9.9"}
+novice rc1
+{"mode":"novice","n":40,"runCount":1,"wins":34,"winRate":85,"medianTime":525,"to150":39,"screen60":9.3,"screenN60":39,"screen120":19.9,"screenN120":39,"screen180":31.9,"screenN180":37,"screen300":64.5,"screenN300":37,"screen420":66.7,"screenN420":37,"avgLayers":"4.9/4.8/9.5"}
+novice rc2
+{"mode":"novice","n":40,"runCount":2,"wins":30,"winRate":75,"medianTime":525,"to150":37,"screen60":13.3,"screenN60":39,"screen120":18.6,"screenN120":38,"screen180":35.9,"screenN180":36,"screen300":66.5,"screenN300":35,"screen420":66.5,"screenN420":35,"avgLayers":"4.6/4.5/9.3"}
+build power rc3
+{"mode":"power","n":40,"runCount":3,"wins":0,"winRate":0,"medianTime":257,"to150":35,"screen60":21.3,"screenN60":39,"screen120":22.3,"screenN120":37,"screen180":42.6,"screenN180":33,"screen300":119.8,"screenN300":4,"screen420":null,"screenN420":0,"avgLayers":"4.8/0.4/0.1"}
+build tempo rc3
+{"mode":"tempo","n":40,"runCount":3,"wins":0,"winRate":0,"medianTime":241,"to150":37,"screen60":23.1,"screenN60":40,"screen120":25,"screenN120":40,"screen180":43.7,"screenN180":33,"screen300":136,"screenN300":4,"screen420":null,"screenN420":0,"avgLayers":"0.2/4.8/0.1"}
+build domain rc3
+{"mode":"domain","n":40,"runCount":3,"wins":21,"winRate":52.5,"medianTime":519,"to150":31,"screen60":22.8,"screenN60":38,"screen120":33.5,"screenN120":33,"screen180":48.1,"screenN180":30,"screen300":61.4,"screenN300":22,"screen420":53.5,"screenN420":21,"avgLayers":"2.6/2.6/8.7"}
+build mixed rc3
+{"mode":"mixed","n":40,"runCount":3,"wins":1,"winRate":2.5,"medianTime":120,"to150":14,"screen60":24.9,"screenN60":36,"screen120":42.9,"screenN120":20,"screen180":71.3,"screenN180":7,"screen300":162,"screenN300":1,"screen420":82,"screenN420":1,"avgLayers":"2.1/2.3/3.6"}
+ALLDONE

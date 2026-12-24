@@ -1,5 +1,7 @@
 // 构筑决策与解锁追赶的可感知层（路B）：设计存在但玩家看不见 = 没设计。
 // 只读 profile/当前构筑算展示模型，不改任何数值与判定；判定仍归 sim/progress。
+import { FAMILY, PASSIVE_FAMILY, familyLayers, familyTier, resonanceActive, type PassiveFamily } from '../sim/config';
+import type { PassiveId } from '../sim/types';
 import { UNLOCKS, WEAPONS, passiveById, weaponById } from './catalog';
 import type { ChoiceView, PassiveView, WeaponView } from './contract';
 import { getLang, passiveName, t, unlockChange, unlockCond, unlockReward, weaponEvoName, weaponName } from './i18n';
@@ -103,27 +105,32 @@ export function chaseHtml(ch: Chase, compact = false): string {
   </span>`;
 }
 
-// ---------- 构筑身份：这局在往哪条流派成型 ----------
+// ---------- 构筑身份：三系层数决定流派（与 sim FAMILY 同口径） ----------
+const FAMILY_LABEL: Record<PassiveFamily, [string, string]> = {
+  power: ['力系暴击溅射', 'Power splash'],
+  tempo: ['速系击杀加速', 'Tempo rush'],
+  domain: ['域系控场', 'Domain control'],
+};
+const asSimPassives = (passives: PassiveView[]) =>
+  passives.filter((p) => p.id in PASSIVE_FAMILY)
+    .map((p) => ({ id: p.id as PassiveId, level: p.level }));
+
 export function buildIdentity(weapons: WeaponView[], passives: PassiveView[]): string {
-  const lv = (id: string) => passives.find((p) => p.id === id)?.level ?? 0;
-  const wlv = (id: string) => weapons.find((w) => w.id === id)?.level ?? 0;
+  const simP = asSimPassives(passives);
+  const parts: string[] = [];
+  if (resonanceActive(simP)) parts.push(zh() ? '三系共鸣' : 'Tri-resonance');
+  const fams = (Object.keys(FAMILY_LABEL) as PassiveFamily[])
+    .map((f) => ({ f, layers: familyLayers(simP, f), tier: familyTier(f, familyLayers(simP, f)) }))
+    .filter((x) => x.layers >= 2)
+    .sort((a, b) => b.layers - a.layers);
+  for (const x of fams.slice(0, 2)) {
+    const name = FAMILY_LABEL[x.f][zh() ? 0 : 1];
+    parts.push(x.tier > 0 ? `${name}${'★'.repeat(x.tier)}` : `${name} ${x.layers}${zh() ? '层' : 'L'}`);
+  }
   const evolved = weapons.filter((w) => w.evolved).length;
-  const tags: [number, string, string][] = [
-    [lv('crit') * 2 + wlv('chain'), '暴击流', 'Crit'],
-    [lv('split') * 2.5, '弹幕流', 'Barrage'],
-    [wlv('gravity') * 1.5 + lv('field'), '聚怪流', 'Gravity'],
-    [wlv('blades') + wlv('nova') + wlv('scatter'), '近身流', 'Close-range'],
-    [wlv('comets') * 1.5, '追踪流', 'Homing'],
-    [wlv('chain') * 1.5, '连锁流', 'Chain'],
-    [lv('amp') * 1.5, '增幅流', 'Amplify'],
-    [lv('haste') * 1.5 + wlv('nova'), '急速流', 'Haste'],
-    [lv('spread') * 1.5, '范围流', 'Area'],
-    [evolved * 3, '进化流', 'Evolution'],
-  ];
-  const top = tags.filter(([s]) => s >= 2).sort((a, b) => b[0] - a[0]).slice(0, 2);
-  if (top.length === 0) return t('buildForming');
-  const names = top.map(([, z, e]) => (zh() ? z : e));
-  return zh() ? `构筑成型：${names.join(' · ')}` : `Build: ${names.join(' · ')}`;
+  if (evolved > 0) parts.push(zh() ? `进化×${evolved}` : `Evolved×${evolved}`);
+  if (parts.length === 0) return t('buildForming');
+  return zh() ? `构筑成型：${parts.join(' · ')}` : `Build: ${parts.join(' · ')}`;
 }
 
 // ---------- 升级卡路线行：选这张，离进化/协同还差什么 ----------
@@ -157,23 +164,57 @@ export function choiceRoute(
         ? { text: zh() ? `分裂棱镜 +${splitLv} 弹道受益` : `Split Prism +${splitLv} projectiles apply`, hot: false, warn: false }
         : { text: zh() ? '无进化 · 吃数量（配分裂棱镜）' : 'No evolution · scales with Split Prism', hot: false, warn: false };
     }
-    return { text: zh() ? '无进化 · 靠增幅/急速堆叠' : 'No evolution · scales with Amplify/Haste', hot: false, warn: false };
+    return { text: zh() ? '无进化 · 大范围爆发，配力系溅射/域系易伤' : 'No evolution · big burst, pairs Power splash / Domain vuln', hot: false, warn: false };
   }
 
   if (c.kind === 'passive' || c.kind === 'passiveUp') {
     const paired = WEAPONS.find((w) => w.evoPassive === c.id);
     const eats = weapons.filter((w) => EATS_COUNT.has(w.id)).length;
+    // 三系进度：拿这张触发质变/凑共鸣/进过载，还是只是垫层——当场说清
+    const simP = asSimPassives(passives);
+    const fam = PASSIVE_FAMILY[c.id as PassiveId];
+    const curLv = passives.find((p) => p.id === c.id)?.level ?? 0;
+    const famBefore = fam ? familyLayers(simP, fam) : 0;
+    const famAfter = famBefore + 1;
+    const tierBefore = fam ? familyTier(fam, famBefore) : 0;
+    const tierAfter = fam ? familyTier(fam, famAfter) : 0;
+    const afterP = curLv > 0
+      ? simP.map((p) => (p.id === c.id ? { ...p, level: p.level + 1 } : p))
+      : [...simP, { id: c.id as PassiveId, level: 1 }];
+    const resonanceGain = !resonanceActive(simP) && resonanceActive(afterP);
+    const overload = curLv + 1 >= FAMILY.overload.fromLayer;
+    const TIER_TEXT: Record<PassiveFamily, [string, string][]> = {
+      power: [['暴击溅射45%', 'crit splash 45%'], ['溅射70%+暴伤+90%', 'splash 70% + crit dmg']],
+      tempo: [['每32杀冷却-0.25s', '32 kills: CD -0.25s'], ['每24杀冷却-0.4s', '24 kills: CD -0.4s']],
+      domain: [['领域减速18%', 'domain slow 18%'], ['减速30%+易伤20%', 'slow 30% + vuln 20%']],
+    };
     let synergy = '';
-    let warn = false;
-    if (c.id === 'split') {
-      synergy = eats > 0
-        ? (zh() ? `${eats} 把吃数量武器受益` : `${eats} count-weapon${eats > 1 ? 's' : ''} benefit`)
-        : (zh() ? '暂无吃数量武器' : 'No count-weapon yet');
-      warn = eats === 0;
-    } else if (c.id === 'field') {
-      synergy = zh() ? '磁吸 + 经验' : 'Magnet + XP';
-    } else if (weapons.length > 0) {
-      synergy = zh() ? `全 ${weapons.length} 把武器受益` : `All ${weapons.length} weapons benefit`;
+    let hot = false;
+    let warn = overload;
+    if (fam) {
+      const name = FAMILY_LABEL[fam][zh() ? 0 : 1];
+      if (tierAfter > tierBefore) {
+        synergy = zh()
+          ? `★${name}质变：${TIER_TEXT[fam][tierAfter - 1][0]}`
+          : `★${name}: ${TIER_TEXT[fam][tierAfter - 1][1]}`;
+        hot = true;
+      } else if (tierAfter < 2) {
+        const need = tierAfter === 0 ? FAMILY.tier1Layers : FAMILY.tier2Layers[fam];
+        synergy = zh()
+          ? `${name} ${famBefore}→${famAfter}层，距${tierAfter === 0 ? '' : '二段'}质变差${need - famAfter}层`
+          : `${name} ${famBefore}→${famAfter}, ${need - famAfter} to ${tierAfter === 0 ? '' : 'tier-2 '}breakthrough`;
+      } else {
+        synergy = zh() ? `${name}★★已满` : `${name} maxed`;
+      }
+      if (resonanceGain) {
+        synergy += zh() ? ' · ★三系共鸣达成' : ' · ★Tri-resonance';
+        hot = true;
+      }
+      if (overload) synergy += zh() ? ' · ⚠过载付代价' : ' · ⚠overload cost';
+    }
+    if (c.id === 'split' && eats === 0) {
+      synergy += zh() ? ' · 暂无吃数量武器' : ' · no count-weapon yet';
+      warn = true;
     }
     if (paired?.evoName) {
       const w = ownedW(paired.id);
@@ -184,9 +225,9 @@ export function choiceRoute(
           ? `★ ${weaponName(paired.id, paired.name)} ${pips(w.level)} → ${weaponEvoName(paired.id, paired.evoName)}`
           : (zh() ? `配 ${weaponName(paired.id, paired.name)} → ★${weaponEvoName(paired.id, paired.evoName)}`
                  : `Pairs ${weaponName(paired.id, paired.name)} → ★${weaponEvoName(paired.id, paired.evoName)}`);
-      return { text: synergy ? `${head} · ${synergy}` : head, hot: ready, warn };
+      return { text: synergy ? `${head} · ${synergy}` : head, hot: hot || ready, warn };
     }
-    return synergy ? { text: synergy, hot: false, warn } : null;
+    return synergy ? { text: synergy, hot, warn } : null;
   }
   return null; // 填充项不编路线
 }

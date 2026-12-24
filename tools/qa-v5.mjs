@@ -25,6 +25,9 @@ const SEED = Number(opt('seed', 424242));
 const BLIND_RUNS = Number(opt('blind-runs', 3));
 const BLIND_CAP = Number(opt('blind-cap', 480)); // 单局游戏秒上限（8:00 Boss 定胜负）
 const BLIND_RESTART_CAP = Number(opt('blind-restart-cap', 3));
+// 控时（2026-12-25）：自愿重开后第二局只需证明真开局，跑到该游戏秒即截尾（标 censored，不冒充打完）；0=不截尾。
+const BLIND_RESTART_VERIFY_SEC = Number(opt('blind-restart-verify-sec', 0));
+const BLIND_WALL_CAP_SEC = Number(opt('blind-wall-cap-sec', 0)); // 单局墙钟上限秒，0=默认公式
 const SKIP_BLIND = flag('skip-blind');
 const ONLY_BLIND = flag('only-blind');
 const RENDERER = opt('renderer', 'canvas');
@@ -625,7 +628,7 @@ async function blindSession(browser, sessionIdx) {
       durationGameSec: null, kills: null, level: null, deathAtGameSec: null, quitAtGameSec: null };
     let lastSampleMin = 0; let lastKillT = 0; let lastKills = 0;
     const wallT0 = Date.now();
-    const wallCapMs = Math.max(180, BLIND_CAP * 4) * 1000; // 流速极慢时封顶并标 censored，不冒充关掉
+    const wallCapMs = (BLIND_WALL_CAP_SEC > 0 ? BLIND_WALL_CAP_SEC : Math.max(180, BLIND_CAP * 4)) * 1000; // 流速极慢时封顶并标 censored，不冒充关掉
     while (true) {
       const view = await page.evaluate(() => {
         const s = window.__sim?.state; if (!s) return null;
@@ -687,6 +690,11 @@ async function blindSession(browser, sessionIdx) {
         run.kills = view.kills; run.level = view.level;
         break;
       }
+      if (BLIND_RESTART_VERIFY_SEC > 0 && session.voluntaryRestarts >= 1 && view.t >= BLIND_RESTART_VERIFY_SEC) {
+        run.outcome = 'restart-verified-censored'; run.durationGameSec = Math.round(view.t);
+        run.kills = view.kills; run.level = view.level;
+        break;
+      }
       if (view.t >= BLIND_CAP) {
         run.outcome = 'cap-reached'; run.durationGameSec = Math.round(view.t);
         run.kills = view.kills; run.level = view.level;
@@ -722,7 +730,7 @@ async function blindSession(browser, sessionIdx) {
     session.runs.push(run);
     console.log(`[盲测模拟 s${sessionIdx}] 局终 outcome=${run.outcome} 时长=${run.durationGameSec}游戏秒/${run.wallSec}墙钟秒 kills=${run.kills} lvl=${run.level} 选卡=${run.cardPicks} 冲刺=${run.dashes}`);
     await page.screenshot({ path: `${OUT}blind-s${sessionIdx}-run${session.runs.length}.png` }).catch(() => {});
-    if (run.outcome === 'quit-mid-run' || run.outcome === 'censored-wall-cap' || run.outcome === 'page-lost') {
+    if (run.outcome === 'quit-mid-run' || run.outcome === 'censored-wall-cap' || run.outcome === 'page-lost' || run.outcome === 'restart-verified-censored') {
       session.endedBy = run.outcome; break;
     }
     // 自愿重开启发式（显式公式+种子 RNG，模拟值非真人意愿）

@@ -25,7 +25,7 @@ export const SPAWN_RING = {
   ring: [395, 475] as [number, number],
 };
 // 远怪加速追赶：start 外渐进加速，full 处达 maxBonus（离玩家越远加成越高）。
-export const CATCHUP = { start: 460, full: 960, maxBonus: 0.85 };
+export const CATCHUP = { start: 380, full: 860, maxBonus: 1.15 }; // 本轮 460/960/0.85→380/860/1.15：远怪更快压上、风筝空间压缩（不喂经验的压力）
 // 宝石磁吸：边缘 edgeSpeed → 贴身 nearSpeed，越近越快（curve 越大对比越强）；
 // 磁吸半径随玩家等级微涨（每级 +1.2%，上限 +35%）。
 export const GEM_MAGNET = {
@@ -47,8 +47,14 @@ export function minAliveAt(t: number): number {
   // 密度轮（2026-12-24 路 B）：3 分钟后保底再抬一档——旧保底 5 分钟 91 只
   // 供给跟不上击杀、实测存活仅 ~44/屏上 ~24，与头部数百差量级。
   // 新保底 5 分钟 124 / 7 分钟 179，靠供给锚点同步上调兑现（见 SPAWN_ANCHORS）。
-  if (t <= BOSS_TIME) return Math.min(210, 70 + Math.floor((t - 180) / 2.2));
-  return Math.min(240, 210 + Math.floor((t - BOSS_TIME) / 8));
+  // 5 分钟密度平衡轮（2026-12-25 路 B）：前期密度前移后玩家成型更快，
+  // 5 分钟屏上 69.2→60.0（存活 99 vs 保底 124，供给兑现不了保底）。
+  // 保底再抬：5 分钟 153 / 7 分钟 228 / 上限 260，供给锚点同步上调
+  // （含 180 秒锚点补 3 分钟屏上；150 秒前锚点不动，novice 到 150 秒不受影响）。
+  // 同轮路 A 构筑变强（serious 胜率 45→80%、7 分钟屏上 46→37），
+  // 后期供给涨幅须同时把胜率压回 40–55% 带内，靠低血成群怪数量不靠坦度。
+  if (t <= BOSS_TIME) return Math.min(260, 78 + Math.floor((t - 180) / 1.6));
+  return Math.min(280, 260 + Math.floor((t - BOSS_TIME) / 8));
 }
 
 // 常规刷怪供给速率锚点：[秒, 只/秒]，锚点间线性插值。
@@ -64,10 +70,14 @@ export function minAliveAt(t: number): number {
 // 180 秒后供给回落再爬（210 秒 28 / 240 秒 30）：210 秒起小怪坦度渐涨
 // （fodderHpLate）本身抬存活，供给不回落 serious 胜率被压到 13–23%
 // （实测），回落后 52%、5 分钟屏上仍 ~67。
+// 5 分钟密度平衡轮（2026-12-25 路 B）：锚点再上调（180 秒 32→37 补
+// 3 分钟屏上，300 秒 68→86、420/480 秒 68→150 兑现新保底
+// 并压 serious 胜率回带内）；新增供给仍以低血成群怪为主
+// （pickPackKind 不变），单只坦度不涨，宝石折扣不变防经验喂爆。
 export const SPAWN_ANCHORS: [number, number][] = [
   [0, 4.2], [45, 5.8], [60, 9.5], [90, 13.5], [120, 18.0], [150, 24.0],
-  [180, 32.0], [210, 28.0], [240, 30.0], [270, 44.0],
-  [300, 68.0], [360, 72.0], [420, 68.0], [480, 68.0], [540, 70.0],
+  [180, 37.0], [210, 34.0], [240, 40.0], [270, 58.0],
+  [300, 86.0], [360, 125.0], [420, 150.0], [480, 150.0], [540, 150.0],
 ];
 
 // 前期密度（60 秒起）：常规供给改成群进场（低血怪群成片压上、成片被清），
@@ -94,10 +104,10 @@ export const EARLY_DENSITY = {
 //   小怪持续进场给清屏爆发与走位压力，但保底压低防淹没 Boss 本体。
 export const LATE_DENSITY = {
   fromSec: 210,
-  deficitSurge: 1.6,
-  packSize: 18,
-  bossAddRateMul: 0.35, // 密度轮供给基数翻倍，Boss 小怪速率倍率须反向压
-  bossMinAlive: 70, // Boss 战保底不跟密度轮涨：实测 130 时 Boss 阶段成主死因
+  deficitSurge: 2.6, // 5 分钟密度平衡轮 1.6→2.6：清屏后回填更快，保底兑现率优先
+  packSize: 26, // 同轮 18→26：群更大、屏上成片感更强，单只坦度不动
+  bossAddRateMul: 0.55, // Boss 小怪速率倍率：本轮构筑变强、胜率压不回带内，0.35→0.55 补 Boss 段压力
+  bossMinAlive: 120, // Boss 战保底：旧实测 130 成主死因（旧构筑）；本轮 70→120，低血成群怪为主
   fodderHpLate: 5.0,
   fodderDmgLate: 0.45, // 240 秒后小怪接触伤害倍率：密度 2.5 倍、单只咬人变轻，压力来自包围不是秒杀 // 480 秒时小怪血量 ×(1+此值)；密度轮 1.6→2.2 怪群站得住成形
 };
@@ -200,10 +210,69 @@ export const EVOLVED = {
 };
 
 // 被动/填充/跳过/护盾数值单数据源：sim 消费、catalog 与 i18n 文案同引此处，禁止各写一份。
+// 构筑深度轮（2026-12-25 路A）：基础百分比下调，价值移到三系质变/共鸣/过载取舍——
+// 盲堆单件百分比不再是最优解，怎么配比才是决策。
 export const PASSIVE_EFFECTS = {
-  ampMul: 1.14, hasteMul: 0.93, spreadMul: 1.12,
+  ampMul: 1.14, hasteMul: 0.955, spreadMul: 1.10,
   critChance: 0.07, critDamage: 0.35, fieldMagnetMul: 1.30, fieldXp: 0.04,
 };
+
+// 三系流派：力系=增幅+暴击（暴击溅射清群）、速系=急速+分裂（击杀加速循环）、
+// 域系=扩散+引力场（近身领域减速+易伤，站桩控场）。同系层数合计达门槛触发质变，
+// 三系各 ≥2 层触发混搭共鸣；单件堆到 4 层起过载付代价（强卡带价），
+// 于是专精一系（3+3 冲二段）/双系各一段/三系混搭三条路互斥竞争，无单一最优。
+export type PassiveFamily = 'power' | 'tempo' | 'domain';
+export const PASSIVE_FAMILY: Record<PassiveId, PassiveFamily> = {
+  amp: 'power', crit: 'power',
+  haste: 'tempo', split: 'tempo',
+  spread: 'domain', field: 'domain',
+};
+export const FAMILY = {
+  tier1Layers: 3,
+  // 速系上限 7 层（急速5+分裂2）且分裂稀有，二段门槛 5；力/域上限 10 层，门槛 6
+  tier2Layers: { power: 6, tempo: 5, domain: 6 } as Record<PassiveFamily, number>,
+  resonanceLayers: 2, // 三系各达此层数 → 共鸣
+  power: { // 暴击溅射：暴击伤害的 frac 溅到 radius 内其他敌人（不连锁暴击）
+    splashFrac1: 0.45, splashRadius1: 90,
+    splashFrac2: 0.70, splashRadius2: 150, critDmgBonus2: 0.9,
+  },
+  tempo: { // 击杀加速：每 kills 杀（冲击波击杀不计）全部武器冷却 -refund 秒
+    kills1: 32, refund1: 0.25,
+    kills2: 24, refund2: 0.4,
+  },
+  domain: { // 领域：radius 内敌人移速 ×slow；二段再加受伤 ×vuln2（精英/Boss 易伤减半、减速减半）
+    radius1: 260, slow1: 0.82,
+    radius2: 340, slow2: 0.70, vuln2: 1.20,
+  },
+  resonance: { damageMul: 1.10, moveMul: 1.08, dashCdMul: 0.75 },
+  overload: { // 单件 ≥fromLayer 层起，每多一层付一份代价；分裂从第 1 层起按层付（数量换单发）
+    fromLayer: 4,
+    ampCdMul: 1.07,       // 增幅过载：全部冷却 ×1.07/层
+    hasteDmgMul: 0.92,    // 急速过载：全部伤害 ×0.95/层
+    spreadDmgMul: 0.96,   // 扩散过载：全部伤害 ×0.96/层
+    critNonCritMul: 0.93, // 暴击过载：非暴击伤害 ×0.93/层
+    fieldMoveMul: 0.97,   // 引力场过载：移速 ×0.97/层
+    splitDmgMulPerLayer: 0.87, // 分裂：全部伤害 ×0.87/层（弹道越多单发越轻）
+  },
+};
+export function familyLayers(
+  passives: readonly { id: PassiveId; level: number }[], fam: PassiveFamily,
+): number {
+  let n = 0;
+  for (const p of passives) if (PASSIVE_FAMILY[p.id] === fam) n += p.level;
+  return n;
+}
+export function familyTier(fam: PassiveFamily, layers: number): 0 | 1 | 2 {
+  if (layers >= FAMILY.tier2Layers[fam]) return 2;
+  if (layers >= FAMILY.tier1Layers) return 1;
+  return 0;
+}
+export function resonanceActive(
+  passives: readonly { id: PassiveId; level: number }[],
+): boolean {
+  return (['power', 'tempo', 'domain'] as PassiveFamily[])
+    .every((f) => familyLayers(passives, f) >= FAMILY.resonanceLayers);
+}
 export const FILLER_EFFECTS = { heal: 32, stardust: 12, xpFrac: 0.3 };
 export const SKIP_STARDUST = 10;
 export const GUARDIAN_SHIELD_SECONDS = 15;
@@ -211,12 +280,12 @@ export const GUARDIAN_SHIELD_AWAKENED_SECONDS = 10;
 
 export interface PassiveDef { title: string; desc: string; max: number; weightMul: number; }
 export const PASSIVES: Record<PassiveId, PassiveDef> = {
-  amp:    { title: '增幅镜片', desc: `全部伤害 ×${PASSIVE_EFFECTS.ampMul}`, max: 5, weightMul: 1 },
-  haste:  { title: '急速星核', desc: `全部冷却 ×${PASSIVE_EFFECTS.hasteMul}`, max: 5, weightMul: 1 },
-  spread: { title: '扩散透镜', desc: `全部范围 ×${PASSIVE_EFFECTS.spreadMul}`, max: 5, weightMul: 1 },
-  split:  { title: '分裂棱镜', desc: '吃数量武器 +1 弹道/个数', max: 2, weightMul: 0.45 },
-  crit:   { title: '致命星辉', desc: `暴击率 +${Math.round(PASSIVE_EFFECTS.critChance*100)}%，暴伤 +${Math.round(PASSIVE_EFFECTS.critDamage*100)}%`, max: 5, weightMul: 0.7 },
-  field:  { title: '引力场', desc: `磁吸半径 ×${PASSIVE_EFFECTS.fieldMagnetMul}，宝石经验 +${Math.round(PASSIVE_EFFECTS.fieldXp*100)}%`, max: 5, weightMul: 1 },
+  amp:    { title: '增幅镜片', desc: `【力系】全部伤害 ×${PASSIVE_EFFECTS.ampMul}；4 层起过载：冷却 ×${FAMILY.overload.ampCdMul}/层`, max: 5, weightMul: 1 },
+  haste:  { title: '急速星核', desc: `【速系】全部冷却 ×${PASSIVE_EFFECTS.hasteMul}；4 层起过载：伤害 ×${FAMILY.overload.hasteDmgMul}/层`, max: 5, weightMul: 1 },
+  spread: { title: '扩散透镜', desc: `【域系】全部范围 ×${PASSIVE_EFFECTS.spreadMul}；4 层起过载：伤害 ×${FAMILY.overload.spreadDmgMul}/层`, max: 5, weightMul: 1 },
+  split:  { title: '分裂棱镜', desc: `【速系】吃数量武器 +1 弹道/个数；代价：全部伤害 ×${FAMILY.overload.splitDmgMulPerLayer}/层`, max: 2, weightMul: 0.45 },
+  crit:   { title: '致命星辉', desc: `【力系】暴击率 +${Math.round(PASSIVE_EFFECTS.critChance*100)}%，暴伤 +${Math.round(PASSIVE_EFFECTS.critDamage*100)}%；4 层起过载：非暴击 ×${FAMILY.overload.critNonCritMul}/层`, max: 5, weightMul: 0.7 },
+  field:  { title: '引力场', desc: `【域系】磁吸半径 ×${PASSIVE_EFFECTS.fieldMagnetMul}，宝石经验 +${Math.round(PASSIVE_EFFECTS.fieldXp*100)}%；4 层起过载：移速 ×${FAMILY.overload.fieldMoveMul}/层`, max: 5, weightMul: 1 },
 };
 
 export const INITIAL_WEAPONS: WeaponId[] = ['cannon', 'blades', 'nova', 'chain'];
@@ -324,8 +393,8 @@ export type BigEventKind = 'tide' | 'vacuumOrTide' | 'ring';
 export const BIG_EVENTS: [number, BigEventKind, number][] = [
   [45, 'tide', 1], [90, 'vacuumOrTide', 1], [135, 'ring', 16],
   [195, 'tide', 2], [270, 'tide', 2],
-  [305, 'tide', 3], [355, 'ring', 52], [410, 'tide', 4],
-  [438, 'ring', 64], [462, 'tide', 3],
+  [305, 'tide', 3], [355, 'ring', 52], [395, 'ring', 56], [410, 'tide', 4],
+  [438, 'ring', 76], [462, 'tide', 4], // 本轮加 395 环形、438/462 加量：后期节拍加密压胜率
 ];
 
 export function lerp(a: number, b: number, f: number): number { return a + (b - a) * f; }

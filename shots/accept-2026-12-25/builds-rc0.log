@@ -1,0 +1,9 @@
+build power rc0
+{"mode":"power","n":40,"runCount":0,"wins":2,"winRate":5,"medianTime":261,"to150":39,"screen60":10.7,"screenN60":40,"screen120":20.6,"screenN120":40,"screen180":47.1,"screenN180":39,"screen300":103.8,"screenN300":5,"screen420":56,"screenN420":2,"avgLayers":"4.8/0.5/0.5"}
+build tempo rc0
+{"mode":"tempo","n":40,"runCount":0,"wins":1,"winRate":2.5,"medianTime":258,"to150":40,"screen60":9.9,"screenN60":40,"screen120":17.6,"screenN120":40,"screen180":47.8,"screenN180":40,"screen300":102,"screenN300":5,"screen420":124.5,"screenN420":2,"avgLayers":"0.3/4.8/0.6"}
+build domain rc0
+{"mode":"domain","n":40,"runCount":0,"wins":33,"winRate":82.5,"medianTime":523,"to150":40,"screen60":13.8,"screenN60":40,"screen120":26.1,"screenN120":40,"screen180":44.2,"screenN180":38,"screen300":47.5,"screenN300":33,"screen420":69.1,"screenN420":33,"avgLayers":"4.1/4.2/10"}
+build mixed rc0
+{"mode":"mixed","n":40,"runCount":0,"wins":4,"winRate":10,"medianTime":128,"to150":15,"screen60":16.2,"screenN60":40,"screen120":31.8,"screenN120":28,"screen180":71.8,"screenN180":9,"screen300":144.3,"screenN300":4,"screen420":60.3,"screenN420":4,"avgLayers":"3.8/3.8/5"}
+ALLDONE

@@ -1,7 +1,7 @@
 // 三选一生成（DESIGN-V2 §2.1）：保底、权重、稀有度、进化角标、填充项。
 import {
-  FILLER_EFFECTS, PASSIVES, PASSIVE_SLOTS, WEAPONS, WEAPON_SLOTS,
-  weaponDamageAt, weaponStat,
+  FAMILY, FILLER_EFFECTS, PASSIVES, PASSIVE_FAMILY, PASSIVE_SLOTS, WEAPONS, WEAPON_SLOTS,
+  familyLayers, familyTier, resonanceActive, weaponDamageAt, weaponStat,
 } from './config';
 import type { ChoiceOption, PassiveId, PassiveState, WeaponId, WeaponState } from './types';
 
@@ -62,11 +62,22 @@ function weaponOption(ctx: ChoiceContext, id: WeaponId, owned: WeaponState | und
     evoHint,
     ...stats,
   } as ChoiceOption & WeaponOptionStats;
+  // 协同权重：已投资的路线更容易被喂到（决策要能执行，不是等天命）——
+  // 吃数量武器配分裂棱镜、进化配对被动已在手，出现率上调。
+  const splitLv = ctx.passives.find((p) => p.id === 'split')?.level ?? 0;
+  const synergyMul = (def.eatsCount && splitLv > 0 ? 1.25 : 1) * (passiveOwned ? 1.2 : 1);
   return {
-    weight: 100 * (ctx.presetWeaponIds.includes(id) ? 1.3 : 1),
+    weight: 100 * (ctx.presetWeaponIds.includes(id) ? 1.3 : 1) * synergyMul,
     option,
   };
 }
+
+const FAMILY_NAME = { power: '力系', tempo: '速系', domain: '域系' } as const;
+const FAMILY_TIER_TEXT = {
+  power: ['暴击溅射45%/90px', '溅射70%/150px+暴伤+90%'],
+  tempo: ['每32杀全武器冷却-0.25s', '每24杀全武器冷却-0.4s'],
+  domain: ['260px领域减速18%', '340px减速30%+易伤20%'],
+} as const;
 
 function passiveOption(ctx: ChoiceContext, id: PassiveId, owned: PassiveState | undefined): Candidate {
   const def = PASSIVES[id];
@@ -76,12 +87,33 @@ function passiveOption(ctx: ChoiceContext, id: PassiveId, owned: PassiveState | 
     (w) => w.level >= 5 && !w.evolved && WEAPONS[w.id].evoPassive === id,
   );
   const epic = id === 'split' || id === 'crit';
+  // 三系进度写进卡面：拿这张是触发质变/凑共鸣/进过载，玩家当场能判。
+  const fam = PASSIVE_FAMILY[id];
+  const famBefore = familyLayers(ctx.passives, fam);
+  const famAfter = famBefore + 1;
+  const tierBefore = familyTier(fam, famBefore);
+  const tierAfter = familyTier(fam, famAfter);
+  const afterPassives = owned
+    ? ctx.passives.map((p) => (p.id === id ? { ...p, level: p.level + 1 } : p))
+    : [...ctx.passives, { id, level: 1 }];
+  const resonanceGain = !resonanceActive(ctx.passives) && resonanceActive(afterPassives);
+  const overload = level + 1 >= FAMILY.overload.fromLayer;
+  let route = `${FAMILY_NAME[fam]} ${famBefore}→${famAfter} 层`;
+  if (tierAfter > tierBefore) route += `：★触发${tierAfter === 2 ? '二段' : ''}质变 ${FAMILY_TIER_TEXT[fam][tierAfter - 1]}`;
+  else if (tierAfter < 2) {
+    const need = tierAfter === 0 ? FAMILY.tier1Layers : FAMILY.tier2Layers[fam];
+    route += `，距${tierAfter === 0 ? '' : '二段'}质变还差 ${need - famAfter} 层`;
+  }
+  if (resonanceGain) route += '；★三系共鸣达成（伤害+10%/移速+8%/冲刺冷却-25%）';
+  if (overload) route += '；⚠过载层，代价见上';
+  // 能触发质变/共鸣的卡出现率上调（路线可执行），过载卡略降（强卡不喂到嘴边）
+  const routeMul = (tierAfter > tierBefore || resonanceGain ? 1.6 : 1) * (overload ? 0.75 : 1);
   return {
-    weight: 80 * def.weightMul * (ctx.presetPassiveIds.includes(id) ? 1.3 : 1),
+    weight: 80 * def.weightMul * (ctx.presetPassiveIds.includes(id) ? 1.3 : 1) * routeMul,
     option: {
       kind: 'passive', id,
       title: def.title,
-      desc: `${def.desc}（${level} → ${level + 1} 层）`,
+      desc: `${def.desc}（${level} → ${level + 1} 层）｜${route}`,
       level, nextLevel: level + 1, isNew: !owned,
       rarity: epic ? 'epic' : 'rare',
       evoHint,

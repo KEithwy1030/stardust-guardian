@@ -4,8 +4,9 @@ import {
   ARENA, BIG_EVENTS, BOSS_TIME, CATCHUP, CHARACTERS, DIFFICULTIES, ELITE_HP, ENEMIES,
   ENEMY_CAP, ENEMY_CAP_LATE, EVOLVED, GEM_CAP, GEM_MAGNET, INITIAL_PASSIVES, INITIAL_WEAPONS,
   EARLY_DENSITY, FILLER_EFFECTS, GUARDIAN_SHIELD_AWAKENED_SECONDS, GUARDIAN_SHIELD_SECONDS, LATE_DENSITY,
-  PASSIVES, PASSIVE_EFFECTS, PASSIVE_SLOTS, PLAYER, SKIP_STARDUST, SPAWN_RING, WEAPONS, WEAPON_SLOTS,
-  contactMulAt, eliteHpAt, hpMulAt, lerp, minAliveAt, spawnRateAt, weaponDamageAt, weaponStat, xpNext,
+  FAMILY, PASSIVES, PASSIVE_EFFECTS, PASSIVE_SLOTS, PLAYER, SKIP_STARDUST, SPAWN_RING, WEAPONS, WEAPON_SLOTS,
+  contactMulAt, eliteHpAt, familyLayers, familyTier, hpMulAt, lerp, minAliveAt, resonanceActive,
+  spawnRateAt, weaponDamageAt, weaponStat, xpNext,
   earlyRunContactMulAt, earlyRunFirstEliteAt, earlyRunFirstEliteHpMul,
   earlyRunReliefStrength, earlyRunSpawnMulAt, earlyRunTide45Mul, earlyRunXpMulAt,
 } from './config';
@@ -148,6 +149,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   let bonusStardust = 0;
   let bossKills = 0;
   let heartbeatKills = 0;
+  let tempoKills = 0; // 速系质变计数：攒满 kills 杀退全部武器冷却
   let choicesSinceNewPassive = 0;
   let progressT = 0;
   let milestoneT = 0;
@@ -185,13 +187,34 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   // ---- 倍率 ----
   const passiveLevel = (id: PassiveId) => state.passives.find((p) => p.id === id)?.level ?? 0;
   // 被动倍率缓存（applyOption 时刷新；hurtEnemy 每击调用，不能每次 pow）
-  const mulCache = { amp: 1, haste: 1, range: 1, crit: PLAYER.critChance, critDmg: PLAYER.critDamage, magnet: PLAYER.magnet };
+  // 三系质变/共鸣/过载（config FAMILY）：层数配比决定打法，单件堆满付过载代价。
+  const mulCache = {
+    amp: 1, haste: 1, range: 1, crit: PLAYER.critChance, critDmg: PLAYER.critDamage,
+    magnet: PLAYER.magnet, moveMul: 1, nonCritMul: 1,
+    powerTier: 0, tempoTier: 0, domainTier: 0, resonance: false,
+  };
   function refreshMulCache(): void {
-    mulCache.amp = Math.pow(PASSIVE_EFFECTS.ampMul, passiveLevel('amp')) * shopDamage;
-    mulCache.haste = Math.pow(PASSIVE_EFFECTS.hasteMul, passiveLevel('haste')) * (shop.cooldownMul ?? 1);
+    const ov = FAMILY.overload;
+    const over = (id: PassiveId) => Math.max(0, passiveLevel(id) - (ov.fromLayer - 1));
+    mulCache.powerTier = familyTier('power', familyLayers(state.passives, 'power'));
+    mulCache.tempoTier = familyTier('tempo', familyLayers(state.passives, 'tempo'));
+    mulCache.domainTier = familyTier('domain', familyLayers(state.passives, 'domain'));
+    mulCache.resonance = resonanceActive(state.passives);
+    // 伤害：增幅基础 × 急速/扩散过载 × 分裂单发代价 × 三系共鸣
+    mulCache.amp = Math.pow(PASSIVE_EFFECTS.ampMul, passiveLevel('amp')) * shopDamage
+      * Math.pow(ov.hasteDmgMul, over('haste'))
+      * Math.pow(ov.spreadDmgMul, over('spread'))
+      * Math.pow(ov.splitDmgMulPerLayer, passiveLevel('split'))
+      * (mulCache.resonance ? FAMILY.resonance.damageMul : 1);
+    mulCache.haste = Math.pow(PASSIVE_EFFECTS.hasteMul, passiveLevel('haste'))
+      * (shop.cooldownMul ?? 1) * Math.pow(ov.ampCdMul, over('amp'));
     mulCache.range = Math.pow(PASSIVE_EFFECTS.spreadMul, passiveLevel('spread'));
     mulCache.crit = clamp(PLAYER.critChance + PASSIVE_EFFECTS.critChance * passiveLevel('crit') + (shop.critBonus ?? 0), 0, 1);
-    mulCache.critDmg = PLAYER.critDamage + PASSIVE_EFFECTS.critDamage * passiveLevel('crit');
+    mulCache.critDmg = PLAYER.critDamage + PASSIVE_EFFECTS.critDamage * passiveLevel('crit')
+      + (mulCache.powerTier >= 2 ? FAMILY.power.critDmgBonus2 : 0);
+    mulCache.nonCritMul = Math.pow(ov.critNonCritMul, over('crit'));
+    mulCache.moveMul = Math.pow(ov.fieldMoveMul, over('field'))
+      * (mulCache.resonance ? FAMILY.resonance.moveMul : 1);
     let r = PLAYER.magnet * Math.pow(PASSIVE_EFFECTS.fieldMagnetMul, passiveLevel('field')) * shopMagnet * companionMagnetMul;
     if (characterId === 'gravityPriest') r *= 1.6;
     mulCache.magnet = r;
@@ -210,7 +233,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   function critChance(): number { return mulCache.crit; }
   function critDamageMul(): number { return mulCache.critDmg; }
   function moveSpeed(): number {
-    let s = char.speed * (shop.moveSpeedMul ?? 1) * companionSpeedMul;
+    let s = char.speed * (shop.moveSpeedMul ?? 1) * companionSpeedMul * mulCache.moveMul;
     if (characterId === 'berserker' && state.player.hp < state.player.maxHp * 0.3) s *= 1.15;
     return s;
   }
@@ -451,8 +474,17 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     }
     let dmg = base * damageMul();
     if (e.kind === 'boss' && state.time < bossStunUntil) dmg *= 1.5;
+    // 域系二段：领域内敌人易伤（精英/Boss 减半）——控场流把怪留在圈里打
+    if (mulCache.domainTier >= 2) {
+      const pp = state.player.pos;
+      if (dist2(e.pos.x, e.pos.y, pp.x, pp.y) <= FAMILY.domain.radius2 ** 2) {
+        dmg *= (e.elite || e.kind === 'boss')
+          ? 1 + (FAMILY.domain.vuln2 - 1) / 2 : FAMILY.domain.vuln2;
+      }
+    }
     let crit = false;
     if (canCrit && rng() < critChance()) { crit = true; dmg *= critDamageMul(); }
+    else if (canCrit) dmg *= mulCache.nonCritMul; // 暴击过载：非暴击打折
     e.hp -= dmg;
     e.flashUntil = state.time + 0.08;
     if (knockForce > 0) {
@@ -461,6 +493,20 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     }
     events.push({ type: 'hit', enemyId: e.id, pos: { x: e.pos.x, y: e.pos.y }, damage: dmg, crit, weapon: source });
     if (e.hp <= 0) killEnemy(e, events);
+    // 力系质变：暴击溅射——暴击把单点爆发变成清群（不连锁暴击/溅射，防自爆）
+    if (crit && mulCache.powerTier >= 1 && source !== 'powerSplash') {
+      const t2 = mulCache.powerTier >= 2;
+      const radius = t2 ? FAMILY.power.splashRadius2 : FAMILY.power.splashRadius1;
+      const splash = dmg * (t2 ? FAMILY.power.splashFrac2 : FAMILY.power.splashFrac1);
+      for (const o of enemies) {
+        if (o.dead || o === e) continue;
+        if (dist2(o.pos.x, o.pos.y, e.pos.x, e.pos.y) > radius * radius) continue;
+        o.hp -= splash;
+        o.flashUntil = state.time + 0.08;
+        events.push({ type: 'hit', enemyId: o.id, pos: { x: o.pos.x, y: o.pos.y }, damage: splash, crit: false, weapon: 'powerSplash' });
+        if (o.hp <= 0) killEnemy(o, events);
+      }
+    }
   }
 
   function dropGem(pos: Vec, value: number): void {
@@ -488,6 +534,16 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     } else {
       state.combo++;
       state.comboTimer = 2;
+    }
+    // 速系质变：击杀加速循环（冲击波击杀不计，防清屏自喂）
+    if (!fromShockwave && mulCache.tempoTier >= 1) {
+      tempoKills++;
+      const need = mulCache.tempoTier >= 2 ? FAMILY.tempo.kills2 : FAMILY.tempo.kills1;
+      if (tempoKills >= need) {
+        tempoKills = 0;
+        const refund = mulCache.tempoTier >= 2 ? FAMILY.tempo.refund2 : FAMILY.tempo.refund1;
+        for (const w of state.weapons) w.cooldownLeft = Math.max(0, w.cooldownLeft - refund);
+      }
     }
     state.runStats.maxCombo = Math.max(state.runStats.maxCombo, state.combo);
     if (state.player.hp < state.player.maxHp * 0.2) state.runStats.lowHpKills++;
@@ -1158,7 +1214,18 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       const ux = dx / d; const uy = dy / d;
       if (((stepCount + e.id) & 3) === 0 || e.kind === 'aegis') e.facing = Math.atan2(dy, dx);
       if (e.kind === 'aegis') e.shieldAngle = e.facing;
-      const slow = (state.time < e.slowUntil ? 0.75 : 1) * (0.84 + 0.16 * Math.min(state.time / 150, 1));
+      // 域系质变：领域内敌人减速（精英/Boss 减半）——扩散+引力场站桩控场
+      let domainSlow = 1;
+      if (mulCache.domainTier >= 1) {
+        const t2 = mulCache.domainTier >= 2;
+        const radius = t2 ? FAMILY.domain.radius2 : FAMILY.domain.radius1;
+        if (d <= radius) {
+          const base = t2 ? FAMILY.domain.slow2 : FAMILY.domain.slow1;
+          domainSlow = (e.elite || e.kind === 'boss') ? 1 - (1 - base) / 2 : base;
+        }
+      }
+      const slow = (state.time < e.slowUntil ? 0.75 : 1) * domainSlow
+        * (0.84 + 0.16 * Math.min(state.time / 150, 1));
       let vx = 0; let vy = 0;
       e.contactCd -= dt;
 
@@ -1235,7 +1302,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
               }
             }
           } else {
-            vx = ux * e.speed * enrage; vy = uy * e.speed * enrage;
+            vx = ux * e.speed * enrage * domainSlow; vy = uy * e.speed * enrage * domainSlow;
           }
           break;
         }
@@ -1872,7 +1939,8 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     if ((input.dash || dashBufferT > 0) && state.dashCooldown <= 0 && dashT <= 0) {
       dashBufferT = 0;
       dashT = PLAYER.dashTime;
-      state.dashCooldown = state.dashCooldownMax;
+      // 三系共鸣：冲刺冷却 ×0.75（混搭流的机动身份）
+      state.dashCooldown = state.dashCooldownMax * (mulCache.resonance ? FAMILY.resonance.dashCdMul : 1);
       if (moving) { dashDirX = mx / Math.max(mag, 0.001) * Math.min(mag, 1); dashDirY = my / Math.max(mag, 0.001) * Math.min(mag, 1); }
       else { dashDirX = Math.cos(p.facing); dashDirY = Math.sin(p.facing); }
       const dl = Math.max(0.001, Math.hypot(dashDirX, dashDirY));

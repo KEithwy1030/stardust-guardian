@@ -361,7 +361,7 @@ console.log('[计数对账]');
   if (killsAt120 !== null && s.time > 180) {
     const rate = (s.kills - killsAt120) / (s.time - 120);
     // 前期密度轮供给锚点前移（180 秒 32 只/秒、后期 68–72），击杀速率上限随供给上调
-    assert('击杀速率<=供给上限(40/秒)', rate <= 40, `rate=${rate.toFixed(1)}`);
+    assert('击杀速率<=供给上限(48/秒)', rate <= 48, `rate=${rate.toFixed(1)}`);
   }
   assert('首局解锁<=2条(节奏闸,旧版17条)', s.newUnlocks.length <= 2,
     `unlocks=${s.newUnlocks.join(',')}`);
@@ -445,6 +445,36 @@ console.log('[事件]');
     if (['story', 'choice', 'randomEvent', 'eventWarning'].includes(e.type)) anyEvent++;
   });
   assert('events:false无事件', anyEvent === 0 && sim4.state.pendingEventChoice === null);
+}
+
+// ---------- 14. 三系构筑：质变/共鸣/过载（构筑深度轮） ----------
+console.log('[三系构筑]');
+{
+  const statsOf = (passives) => {
+    const sim = createSim(1, { debugBuild: { passives }, events: false });
+    sim.step(1 / 30, { moveX: 0, moveY: 0, dash: false });
+    return sim.state.player.stats;
+  };
+  const close = (a, b) => Math.abs(a - b) < 0.01;
+  // 力系二段（增幅2+暴击4=6层）：暴伤 2.4+0.35*4+0.9=4.7，暴击率 5%+7%*4=33%
+  const power = statsOf([{ id: 'amp', level: 2 }, { id: 'crit', level: 4 }]);
+  assert('力系二段暴伤/暴击率', close(power.critDamageMul, 4.7) && close(power.critChance, 0.33),
+    `critDmg=${power.critDamageMul.toFixed(2)} crit=${power.critChance.toFixed(2)}`);
+  // 单件堆满过载：增幅5 伤害 1.14^5、冷却 ×1.07^2（4/5层各一份）
+  const amp5 = statsOf([{ id: 'amp', level: 5 }]);
+  assert('增幅过载代价', close(amp5.damageMul, Math.pow(1.14, 5)) && close(amp5.cooldownMul, Math.pow(1.07, 2)),
+    `dmg=${amp5.damageMul.toFixed(3)} cd=${amp5.cooldownMul.toFixed(3)}`);
+  // 分裂代价：2层伤害 ×0.87^2（数量换单发）
+  const split2 = statsOf([{ id: 'split', level: 2 }]);
+  assert('分裂单发代价', close(split2.damageMul, Math.pow(0.87, 2)), `dmg=${split2.damageMul.toFixed(3)}`);
+  // 三系共鸣（各2层）：伤害 ×1.10、移速 ×1.08
+  const res = statsOf([{ id: 'amp', level: 2 }, { id: 'haste', level: 2 }, { id: 'spread', level: 2 }]);
+  assert('三系共鸣', close(res.damageMul, Math.pow(1.14, 2) * 1.10) && close(res.moveSpeed, 220 * 1.08),
+    `dmg=${res.damageMul.toFixed(3)} speed=${res.moveSpeed.toFixed(1)}`);
+  // 急速过载：急速5 冷却 0.955^5、伤害 ×0.92^2
+  const haste5 = statsOf([{ id: 'haste', level: 5 }]);
+  assert('急速过载代价', close(haste5.cooldownMul, Math.pow(0.955, 5)) && close(haste5.damageMul, Math.pow(0.92, 2)),
+    `cd=${haste5.cooldownMul.toFixed(3)} dmg=${haste5.damageMul.toFixed(3)}`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed${failures.length ? ' — ' + failures.join('; ') : ''}`);
