@@ -221,7 +221,7 @@ export const PASSIVE_EFFECTS = {
   // 扩散 ×1.10→1.07；速系急速 ×0.955→0.94 并附带移速（sim refreshMulCache）。
   ampMul: 1.14, hasteMul: 0.95, spreadMul: 1.09,
   critChance: 0.07, critDamage: 0.35, fieldMagnetMul: 1.24, fieldXp: 0,
-  hasteMovePerLayer: 0.015,
+  hasteMovePerLayer: 0.02, // 速系首局补强轮 1.5%→2%/层：速系生存靠风筝，移速是它的防御属性
 };
 
 // 三系流派：力系=增幅+暴击（暴击溅射清群）、速系=急速+分裂（击杀加速循环）、
@@ -235,7 +235,11 @@ export const PASSIVE_FAMILY: Record<PassiveId, PassiveFamily> = {
   spread: 'domain', field: 'domain',
 };
 export const FAMILY = {
-  tier1Layers: 3,
+  // 速系首局补强轮：一段门槛按系分开——速系首局只有急速一件（分裂未解锁），
+  // 且一段效果最弱（只有冷却返还，无力系溅射清群、域系减速易伤），3 层才开
+  // 质变等于首局前半程无流派身份（首局胜率 22.5% 低于 30–45% 可比带）。
+  // 速系一段降到 2 层前置质变，力/域维持 3 层。
+  tier1Layers: { power: 3, tempo: 2, domain: 3 } as Record<PassiveFamily, number>,
   // 速系上限 7 层（急速5+分裂2）且分裂稀有，二段门槛 5；力/域上限 10 层，门槛 6
   // 构筑平衡轮：力/速各只有一件初始被动（暴击/分裂未解锁时上限 5 层），
   // 二段门槛降到单件可达（力 5/速 4）；域系两件初始全开、上限 10 层，
@@ -249,8 +253,10 @@ export const FAMILY = {
     overkillFrac1: 0.3, overkillFrac2: 0.5, overkillRadius: 130,
   },
   tempo: { // 击杀加速：每 kills 杀（冲击波击杀不计）全部武器冷却 -refund 秒；
-    // 二段再加冲刺冷却 ×dashCdMul2，速系生存靠机动不靠站桩
-    kills1: 24, refund1: 0.35,
+    // 速系首局补强轮：机动生存前置到一段（移速 +3%、冲刺冷却 ×0.9），
+    // 不再等二段才有逃生手段；击杀加速频率不动（实测 20 杀触发与混搭共鸣+
+    // 首局经验减压叠出雪球、混搭首局 70%），补强只给机动生存。二段再加回血。
+    kills1: 24, refund1: 0.35, dashCdMul1: 0.9, moveBonus1: 0.03,
     kills2: 16, refund2: 0.5, dashCdMul2: 0.65, moveBonus2: 0.05,
   },
   domain: { // 领域：radius 内敌人移速 ×slow；二段再加受伤 ×vuln2（精英/Boss 易伤减半、减速减半）
@@ -262,7 +268,7 @@ export const FAMILY = {
   overload: { // 单件 ≥fromLayer 层起，每多一层付一份代价；分裂从第 1 层起按层付（数量换单发）
     fromLayer: 4,
     ampCdMul: 1.07,       // 增幅过载：全部冷却 ×1.07/层
-    hasteDmgMul: 0.92,    // 急速过载：全部伤害 ×0.95/层
+    hasteDmgMul: 0.95,    // 急速过载：全部伤害 ×0.95/层（补强轮 0.92→0.95：速系二段 4 层必吃 1 层过载，代价过重等于质变自带惩罚）
     spreadDmgMul: 0.96,   // 扩散过载：全部伤害 ×0.94/层（平衡轮加深，域系堆满付价）
     critNonCritMul: 0.93, // 暴击过载：非暴击伤害 ×0.93/层
     fieldMoveMul: 0.97,   // 引力场过载：移速 ×0.95/层（平衡轮加深）
@@ -278,7 +284,7 @@ export function familyLayers(
 }
 export function familyTier(fam: PassiveFamily, layers: number): 0 | 1 | 2 {
   if (layers >= FAMILY.tier2Layers[fam]) return 2;
-  if (layers >= FAMILY.tier1Layers) return 1;
+  if (layers >= FAMILY.tier1Layers[fam]) return 1;
   return 0;
 }
 export function resonanceActive(

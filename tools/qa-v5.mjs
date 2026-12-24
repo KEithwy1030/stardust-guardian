@@ -633,14 +633,19 @@ async function blindSession(browser, sessionIdx) {
       const view = await page.evaluate(() => {
         const s = window.__sim?.state; if (!s) return null;
         const p = s.player.pos;
-        let nearest = null; let nd = 1e9;
-        for (const e of s.enemies) { const d = Math.hypot(e.pos.x - p.x, e.pos.y - p.y); if (d < nd) { nd = d; nearest = e.pos; } }
+        let nearest = null; let nd = 1e9; let fleeX = 0; let fleeY = 0;
+        for (const e of s.enemies) {
+          const ex = p.x - e.pos.x; const ey = p.y - e.pos.y;
+          const d = Math.hypot(ex, ey) || 1;
+          if (d < nd) { nd = d; nearest = e.pos; }
+          if (d < 190) { const w = (190 - d) / 190; fleeX += (ex / d) * w; fleeY += (ey / d) * w; }
+        }
         let gem = null; let gd = 1e9;
         for (const g of s.gems || []) { const d = Math.hypot(g.pos.x - p.x, g.pos.y - p.y); if (d < gd) { gd = d; gem = g.pos; } }
         return { t: s.time, phase: s.phase, kills: s.kills, level: s.player.level, hp: s.player.hp,
           maxHp: s.player.maxHp, enemies: s.enemies.length,
           near: s.enemies.filter((e) => Math.hypot(e.pos.x - p.x, e.pos.y - p.y) < 600).length,
-          px: p.x, py: p.y, nearest, nd: Math.round(nd), gem, gd: Math.round(gd),
+          px: p.x, py: p.y, nearest, nd: Math.round(nd), fleeX, fleeY, gem, gd: Math.round(gd),
           overlays: [...document.querySelectorAll('.overlay.on')].map((e) => e.id) };
       }).catch(() => null);
       if (!view) { run.outcome = 'page-lost'; break; }
@@ -711,15 +716,21 @@ async function blindSession(browser, sessionIdx) {
         run.durationGameSec = Math.round(view.t); run.kills = view.kills; run.level = view.level;
         break;
       }
-      // 走位决策（400ms 节拍，12% 发呆/走错）
+      // 走位决策（400ms 节拍，12% 发呆/走错；与 blind-sim.mjs 同一逻辑）
+      // 躲 190 内怪群合力+墙边内偏，8 向量化按方向角：旧版只躲最近一只、
+      // 像素阈值 25 使贴身逃逸/idle 向量量化为原地站立，后段局 10–20 秒速死
+      // （探针 tools/probe-early-death.mjs；同种子 novice 走位活 153–200+ 秒）
       let dx = 0; let dy = 0;
-      if (view.nearest && view.nd < 190) { dx = view.px - view.nearest.x; dy = view.py - view.nearest.y; }
-      else if (view.gem && view.gd < 300) { dx = view.gem.x - view.px; dy = view.gem.y - view.py; }
-      else { dx = -view.px * 0.01 + (rnd() - 0.5); dy = -view.py * 0.01 + (rnd() - 0.5); }
+      if (view.nd < 190) { dx = view.fleeX; dy = view.fleeY; }
+      else if (view.gem && view.gd < 300) { dx = (view.gem.x - view.px) / (view.gd || 1); dy = (view.gem.y - view.py) / (view.gd || 1); }
+      else { dx = -view.px / 900 + (rnd() - 0.5) * 1.2; dy = -view.py / 900 + (rnd() - 0.5) * 1.2; }
+      if (Math.abs(view.px) > 880) dx += -Math.sign(view.px) * ((Math.abs(view.px) - 880) / 320) * 1.2;
+      if (Math.abs(view.py) > 880) dy += -Math.sign(view.py) * ((Math.abs(view.py) - 880) / 320) * 1.2;
       if (rnd() < 0.12) { dx = (rnd() - 0.5) * 2; dy = (rnd() - 0.5) * 2; }
+      const dm = Math.hypot(dx, dy) || 1;
       const want = [];
-      if (dx > 25) want.push('KeyD'); else if (dx < -25) want.push('KeyA');
-      if (dy > 25) want.push('KeyS'); else if (dy < -25) want.push('KeyW');
+      if (dx / dm > 0.38) want.push('KeyD'); else if (dx / dm < -0.38) want.push('KeyA');
+      if (dy / dm > 0.38) want.push('KeyS'); else if (dy / dm < -0.38) want.push('KeyW');
       await setKeys(want);
       if (view.nd < 95 && rnd() < 0.5) { await page.keyboard.press('Space'); run.dashes++; }
       await page.waitForTimeout(400);

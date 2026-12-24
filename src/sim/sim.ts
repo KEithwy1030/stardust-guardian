@@ -215,7 +215,8 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     mulCache.nonCritMul = Math.pow(ov.critNonCritMul, over('crit'));
     mulCache.moveMul = Math.pow(ov.fieldMoveMul, over('field'))
       * (1 + PASSIVE_EFFECTS.hasteMovePerLayer * passiveLevel('haste'))
-      * (mulCache.tempoTier >= 2 ? 1 + FAMILY.tempo.moveBonus2 : 1)
+      * (mulCache.tempoTier >= 2 ? 1 + FAMILY.tempo.moveBonus2
+        : mulCache.tempoTier >= 1 ? 1 + FAMILY.tempo.moveBonus1 : 1)
       * (mulCache.resonance ? FAMILY.resonance.moveMul : 1);
     let r = PLAYER.magnet * Math.pow(PASSIVE_EFFECTS.fieldMagnetMul, passiveLevel('field')) * shopMagnet * companionMagnetMul;
     if (characterId === 'gravityPriest') r *= 1.6;
@@ -1980,7 +1981,9 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       dashBufferT = 0;
       dashT = PLAYER.dashTime;
       // 三系共鸣：冲刺冷却 ×0.75（混搭流的机动身份）
-      state.dashCooldown = state.dashCooldownMax * (mulCache.resonance ? FAMILY.resonance.dashCdMul : 1) * (mulCache.tempoTier >= 2 ? FAMILY.tempo.dashCdMul2 : 1);
+      state.dashCooldown = state.dashCooldownMax * (mulCache.resonance ? FAMILY.resonance.dashCdMul : 1)
+        * (mulCache.tempoTier >= 2 ? FAMILY.tempo.dashCdMul2
+          : mulCache.tempoTier >= 1 ? FAMILY.tempo.dashCdMul1 : 1);
       if (moving) { dashDirX = mx / Math.max(mag, 0.001) * Math.min(mag, 1); dashDirY = my / Math.max(mag, 0.001) * Math.min(mag, 1); }
       else { dashDirX = Math.cos(p.facing); dashDirY = Math.sin(p.facing); }
       const dl = Math.max(0.001, Math.hypot(dashDirX, dashDirY));

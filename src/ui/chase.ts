@@ -185,7 +185,7 @@ export function choiceRoute(
     const overload = curLv + 1 >= FAMILY.overload.fromLayer;
     const TIER_TEXT: Record<PassiveFamily, [string, string][]> = {
       power: [['暴击溅射50%+溢伤传导', 'crit splash 50% + overkill carry'], ['溅射75%+溢伤50%+暴伤', 'splash 75% + overkill 50%']],
-      tempo: [['每24杀冷却-0.35s', '24 kills: CD -0.35s'], ['每16杀冷却-0.5s+冲刺加速', '16 kills: CD -0.5s + dash']],
+      tempo: [['每24杀冷却-0.35s+移速/冲刺', '24 kills: CD -0.35s + move/dash'], ['每16杀冷却-0.5s+冲刺加速+回血', '16 kills: CD -0.5s + dash + heal']],
       domain: [['领域减速16%+易伤8%', 'domain slow 16% + vuln 8%'], ['减速28%+易伤16%', 'slow 28% + vuln 16%']],
     };
     let synergy = '';
@@ -199,7 +199,7 @@ export function choiceRoute(
           : `★${name}: ${TIER_TEXT[fam][tierAfter - 1][1]}`;
         hot = true;
       } else if (tierAfter < 2) {
-        const need = tierAfter === 0 ? FAMILY.tier1Layers : FAMILY.tier2Layers[fam];
+        const need = tierAfter === 0 ? FAMILY.tier1Layers[fam] : FAMILY.tier2Layers[fam];
         synergy = zh()
           ? `${name} ${famBefore}→${famAfter}层，距${tierAfter === 0 ? '' : '二段'}质变差${need - famAfter}层`
           : `${name} ${famBefore}→${famAfter}, ${need - famAfter} to ${tierAfter === 0 ? '' : 'tier-2 '}breakthrough`;

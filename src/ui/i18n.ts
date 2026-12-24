@@ -257,7 +257,7 @@ export function passiveDesc(id: string): string {
   // 卡面说清：哪一系（配谁质变）+ 堆过头的代价。质变进度在路线行（chase.choiceRoute）。
   switch (id) {
     case 'amp': return pick(`【力系·配暴击】全部伤害 ×${e.ampMul}；4层起过载冷却 ×${o.ampCdMul}/层`, `[Power] All damage ×${e.ampMul}; overload 4+: cooldowns ×${o.ampCdMul}/layer`);
-    case 'haste': return pick(`【速系·配分裂】全部冷却 ×${e.hasteMul}，移速+1.5%/层；4层起过载伤害 ×${o.hasteDmgMul}/层`, `[Tempo] All cooldowns ×${e.hasteMul}, move +1.5%/layer; overload 4+: damage ×${o.hasteDmgMul}/layer`);
+    case 'haste': return pick(`【速系·配分裂】全部冷却 ×${e.hasteMul}，移速+${Math.round(e.hasteMovePerLayer * 1000) / 10}%/层；4层起过载伤害 ×${o.hasteDmgMul}/层`, `[Tempo] All cooldowns ×${e.hasteMul}, move +${Math.round(e.hasteMovePerLayer * 1000) / 10}%/layer; overload 4+: damage ×${o.hasteDmgMul}/layer`);
     case 'spread': return pick(`【域系·配引力场】全部范围 ×${e.spreadMul}；4层起过载伤害 ×${o.spreadDmgMul}/层`, `[Domain] All area ×${e.spreadMul}; overload 4+: damage ×${o.spreadDmgMul}/layer`);
     case 'split': return pick(`【速系·配急速】吃数量武器 +1 弹道；代价伤害 ×${o.splitDmgMulPerLayer}/层`, `[Tempo] +1 projectile for count weapons; cost: damage ×${o.splitDmgMulPerLayer}/layer`);
     case 'crit': return pick(`【力系·配增幅】暴击率 +${Math.round(e.critChance * 100)}%，暴伤 +${Math.round(e.critDamage * 100)}%；4层起非暴击 ×${o.critNonCritMul}/层`, `[Power] Crit +${Math.round(e.critChance * 100)}%, crit dmg +${Math.round(e.critDamage * 100)}%; overload 4+: non-crit ×${o.critNonCritMul}/layer`);

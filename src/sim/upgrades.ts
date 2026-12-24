@@ -75,7 +75,7 @@ function weaponOption(ctx: ChoiceContext, id: WeaponId, owned: WeaponState | und
 const FAMILY_NAME = { power: '力系', tempo: '速系', domain: '域系' } as const;
 const FAMILY_TIER_TEXT = {
   power: ['暴击溅射50%/110px+溢伤传导30%', '溅射75%/160px+溢伤50%+暴伤+90%'],
-  tempo: ['每24杀全武器冷却-0.35s', '每16杀冷却-0.5s+冲刺冷却-35%+回血'],
+  tempo: ['每24杀全武器冷却-0.35s+移速+3%+冲刺冷却-10%', '每16杀冷却-0.5s+冲刺冷却-35%+回血'],
   domain: ['250px领域减速16%+易伤8%', '320px减速28%+易伤16%'],
 } as const;
 
@@ -101,7 +101,7 @@ function passiveOption(ctx: ChoiceContext, id: PassiveId, owned: PassiveState | 
   let route = `${FAMILY_NAME[fam]} ${famBefore}→${famAfter} 层`;
   if (tierAfter > tierBefore) route += `：★触发${tierAfter === 2 ? '二段' : ''}质变 ${FAMILY_TIER_TEXT[fam][tierAfter - 1]}`;
   else if (tierAfter < 2) {
-    const need = tierAfter === 0 ? FAMILY.tier1Layers : FAMILY.tier2Layers[fam];
+    const need = tierAfter === 0 ? FAMILY.tier1Layers[fam] : FAMILY.tier2Layers[fam];
     route += `，距${tierAfter === 0 ? '' : '二段'}质变还差 ${need - famAfter} 层`;
   }
   if (resonanceGain) route += '；★三系共鸣达成（伤害+10%/移速+8%/冲刺冷却-25%）';
