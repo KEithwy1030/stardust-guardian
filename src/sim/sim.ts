@@ -3,7 +3,7 @@
 import {
   ARENA, BIG_EVENTS, BOSS_TIME, CATCHUP, CHARACTERS, DIFFICULTIES, ELITE_HP, ENEMIES,
   ENEMY_CAP, ENEMY_CAP_LATE, EVOLVED, GEM_CAP, GEM_MAGNET, INITIAL_PASSIVES, INITIAL_WEAPONS,
-  FILLER_EFFECTS, GUARDIAN_SHIELD_AWAKENED_SECONDS, GUARDIAN_SHIELD_SECONDS, LATE_DENSITY,
+  EARLY_DENSITY, FILLER_EFFECTS, GUARDIAN_SHIELD_AWAKENED_SECONDS, GUARDIAN_SHIELD_SECONDS, LATE_DENSITY,
   PASSIVES, PASSIVE_EFFECTS, PASSIVE_SLOTS, PLAYER, SKIP_STARDUST, SPAWN_RING, WEAPONS, WEAPON_SLOTS,
   contactMulAt, eliteHpAt, hpMulAt, lerp, minAliveAt, spawnRateAt, weaponDamageAt, weaponStat, xpNext,
   earlyRunContactMulAt, earlyRunFirstEliteAt, earlyRunFirstEliteHpMul,
@@ -331,8 +331,11 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       id: nextId++, kind, pos: { x: pos.x, y: pos.y }, vel: { x: 0, y: 0 },
       hp, maxHp: hp, radius: def.radius * (elite ? 1.7 : 1),
       flashUntil: 0, elite, charging: false, shieldAngle: 0, facing: 0, slowUntil: 0,
-      damage: (def.damage + (elite ? 4 : 0)) * (!elite && state.time > 240
-        && (kind === 'chaser' || kind === 'skitter' || kind === 'small') ? LATE_DENSITY.fodderDmgLate : 1), speed,
+      damage: (def.damage + (elite ? 4 : 0)) * (!elite
+        && (kind === 'chaser' || kind === 'skitter' || kind === 'small')
+        ? (state.time > 240 ? LATE_DENSITY.fodderDmgLate
+          : state.time >= 45 ? EARLY_DENSITY.fodderDmgMul : 1)
+        : 1), speed,
       gemValue: elite ? 15 : def.gem,
       kx: 0, ky: 0, contactCd: 0, bladeHitAt: -9,
       aiT: 0, aiPhase: 0, dirX: 0, dirY: 0, seedPhase: rng() * Math.PI * 2,
@@ -363,9 +366,17 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   // 给走位压力；坦克类不进怪群，避免后期变成打不动的血墙。
   function pickPackKind(): EnemyKind {
     const r = rng();
-    if (r < 0.42) return 'chaser';
-    if (r < 0.68) return 'small';
-    if (r < 0.90) return 'skitter'; // 密度轮：怪群特殊怪占比 18%→10%，密度主体是小怪
+    // 前期密度轮：供给涨 3–4 倍时特殊怪绝对量不能跟着涨（坦克/冲锋混编
+    // 是 180–300 秒死亡墙来源），240 秒前怪群 96% 低血小怪、特殊怪只占 4%；
+    // 后期恢复 10%（密度轮口径）。
+    const specialFrom = state.time < 240 ? 0.96 : 0.90;
+    // 240 秒前怪群以慢速 chaser 为主体：small/skitter 移速 208/232 占比太高
+    // 会成片贴身包围（实测 260–390 秒死亡簇），密度靠数量不靠速度。
+    const chaserTo = state.time < 240 ? 0.62 : 0.42;
+    const smallTo = state.time < 240 ? 0.82 : 0.68;
+    if (r < chaserTo) return 'chaser';
+    if (r < smallTo) return 'small';
+    if (r < specialFrom) return 'skitter';
     return pickKind();
   }
   function spawnPack(n: number): void {
@@ -488,7 +499,11 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     const fodder = e.kind === 'chaser' || e.kind === 'skitter' || e.kind === 'small';
     // 密度轮：击杀量约翻倍，宝石折扣同步加深（240 秒后跳过 72%、360 秒后 85%），
     // 经验曲线不被密度喂爆；宝石仍满地（供给翻倍抵折扣），密度感不丢。
-    const gemSkip = state.time > 360 ? 0.85 : state.time > 240 ? 0.72 : 0;
+    // 前期密度轮：60–180 秒供给涨 1.5–4 倍，宝石折扣同步前移渐进
+    // （45 秒 18% → 180 秒 55%，240 秒后 55%/360 秒后 72% 同步放宽），经验速率略高于旧口径补密度压力、
+    // 又不喂爆构筑；前 3 局新手由 FIRST_RUN.xpMul 上调补回。
+    const gemSkip = state.time > 360 ? 0.72 : state.time > 240 ? 0.55
+      : state.time > 45 ? Math.min(0.55, 0.18 + (state.time - 45) / 135 * 0.37) : 0;
     if (!(fodder && !e.elite && rng() < gemSkip)) dropGem(e.pos, e.gemValue);
     if (e.kind === 'splitter' && !e.elite) {
       for (let i = 0; i < 3; i++) {
@@ -1385,11 +1400,12 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
         const n = Math.min(Math.floor(spawnBudget), deficit, enemyCap() - enemies.length);
         if (n > 0) {
           spawnBudget -= n;
-          if (t >= LATE_DENSITY.fromSec) {
-            // 成群进场：攒满一群（或攒批超时）整群同方向刷出
+          if (t >= EARLY_DENSITY.packFromSec) {
+            // 成群进场（60 秒起，210 秒后群更大）：攒满一群（或攒批超时）整群同方向刷出
+            const packSize = t >= LATE_DENSITY.fromSec ? LATE_DENSITY.packSize : EARLY_DENSITY.packSize;
             if (packQueue === 0) packQueueSince = t;
             packQueue += n;
-            if (packQueue >= LATE_DENSITY.packSize || t - packQueueSince > 0.35) {
+            if (packQueue >= packSize || t - packQueueSince > 0.35) {
               spawnPack(packQueue);
               packQueue = 0;
             }
@@ -1450,7 +1466,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
           const a = (i / param) * Math.PI * 2;
           const k: EnemyKind = t >= 300 && i % 12 === 6 ? (rng() < 0.5 ? 'brute' : 'aegis')
             : i % 6 === 3 ? 'charger'
-            : t >= 240 ? pickPackKind() : pickKind();
+            : t >= 90 ? pickPackKind() : pickKind();
           spawnEnemy(k, spawnPos(SPAWN_RING.ring[0], SPAWN_RING.ring[1], a));
         }
       } else if (kind === 'vacuumOrTide' && gems.length > 120) {
@@ -1476,7 +1492,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
           }
           for (let i = 0; i < perSide && enemies.length < enemyCap(); i++) {
             const spread = (i / perSide - 0.5) * 1.1;
-            spawnEnemy(t >= 240 ? pickPackKind() : pickKind(),
+            spawnEnemy(t >= 90 ? pickPackKind() : pickKind(),
               spawnPos(SPAWN_RING.tide[0], SPAWN_RING.tide[1], dir + spread));
           }
           for (let i = 0; i < flankers && enemies.length < enemyCap(); i++) {

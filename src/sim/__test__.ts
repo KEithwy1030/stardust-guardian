@@ -360,7 +360,8 @@ console.log('[计数对账]');
     `maxCombo=${s.runStats.maxCombo} shockKills=${s.runStats.shockwaveKills}`);
   if (killsAt120 !== null && s.time > 180) {
     const rate = (s.kills - killsAt120) / (s.time - 120);
-    assert('击杀速率<=供给上限(20/秒)', rate <= 20, `rate=${rate.toFixed(1)}`);
+    // 前期密度轮供给锚点前移（180 秒 32 只/秒、后期 68–72），击杀速率上限随供给上调
+    assert('击杀速率<=供给上限(40/秒)', rate <= 40, `rate=${rate.toFixed(1)}`);
   }
   assert('首局解锁<=2条(节奏闸,旧版17条)', s.newUnlocks.length <= 2,
     `unlocks=${s.newUnlocks.join(',')}`);

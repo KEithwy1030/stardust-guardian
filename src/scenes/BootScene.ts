@@ -267,32 +267,93 @@ export class BootScene extends Phaser.Scene {
       g.fillStyle = fade;
       g.fillRect(0, 0, 128, 512);
     });
-    // 星点层（两档星 + 十字光芒）
+    // 星点层（两档星 + 十字光芒）：青/金/粉/白四色星温，九宫格补绘消平铺接缝
     const starLayer = (key: string, count: number, maxR: number, alpha: number) =>
       canvasTex(key, 1024, 1024, (g) => {
+        const palette = ['230,242,255', '110,231,255', '255,215,93', '255,170,205'];
         for (let i = 0; i < count; i++) {
           const x = Math.random() * 1024;
           const y = Math.random() * 1024;
           const r = 0.6 + Math.random() * maxR;
-          g.fillStyle = `rgba(230,242,255,${alpha * (0.4 + Math.random() * 0.6)})`;
-          g.beginPath();
-          g.arc(x, y, r, 0, Math.PI * 2);
-          g.fill();
-          if (r > maxR * 0.75) {
-            g.strokeStyle = `rgba(190,225,255,${alpha * 0.5})`;
-            g.lineWidth = 1;
-            const L = r * 5;
+          const rgb = palette[Math.random() < 0.62 ? 0 : 1 + Math.floor(Math.random() * 3)];
+          const a = alpha * (0.4 + Math.random() * 0.6);
+          for (const ox of [-1024, 0, 1024]) for (const oy of [-1024, 0, 1024]) {
+            g.fillStyle = `rgba(${rgb},${a})`;
             g.beginPath();
-            g.moveTo(x - L, y);
-            g.lineTo(x + L, y);
-            g.moveTo(x, y - L);
-            g.lineTo(x, y + L);
-            g.stroke();
+            g.arc(x + ox, y + oy, r, 0, Math.PI * 2);
+            g.fill();
+            if (r > maxR * 0.75) {
+              g.strokeStyle = `rgba(${rgb},${alpha * 0.5})`;
+              g.lineWidth = 1;
+              const L = r * 5;
+              g.beginPath();
+              g.moveTo(x + ox - L, y + oy);
+              g.lineTo(x + ox + L, y + oy);
+              g.moveTo(x + ox, y + oy - L);
+              g.lineTo(x + ox, y + oy + L);
+              g.stroke();
+            }
           }
         }
       });
     starLayer('bg-stars-far', 620, 1.1, 0.55); // 密度轮：背景星点加密
     starLayer('bg-stars-near', 300, 1.9, 0.95);
+    // 星云辉光层：大团柔光色云（紫/青/品红），加色叠在暗星云上补层次；预渲染贴图零逐帧成本
+    canvasTex('bg-nebula-glow', 1024, 1024, (g) => {
+      const clouds: [string, number][] = [
+        ['138,92,255', 0.20], ['110,231,255', 0.13], ['255,93,143', 0.12],
+        ['80,120,255', 0.16], ['157,93,255', 0.18],
+      ];
+      for (let i = 0; i < 30; i++) {
+        const x = Math.random() * 1024;
+        const y = Math.random() * 1024;
+        const r = 130 + Math.random() * 260;
+        const [rgb, a] = clouds[i % clouds.length];
+        for (const ox of [-1024, 0, 1024]) for (const oy of [-1024, 0, 1024]) {
+          const grad = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+          grad.addColorStop(0, `rgba(${rgb},${a})`);
+          grad.addColorStop(0.55, `rgba(${rgb},${a * 0.45})`);
+          grad.addColorStop(1, `rgba(${rgb},0)`);
+          g.fillStyle = grad;
+          g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+        }
+      }
+    });
+    // 地面纹理层（世界锁定平铺）：128px 淡网格线 + 交点光点 + 星尘斑，给移动参照、去空地感
+    canvasTex('bg-ground', 512, 512, (g) => {
+      for (let i = 0; i < 260; i++) { // 星尘斑（九宫格补绘无缝）
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const r = 0.7 + Math.random() * 1.8;
+        g.fillStyle = `rgba(170,220,255,${0.05 + Math.random() * 0.1})`;
+        for (const ox of [-512, 0, 512]) for (const oy of [-512, 0, 512]) {
+          g.beginPath();
+          g.arc(x + ox, y + oy, r, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+      g.strokeStyle = 'rgba(110,231,255,0.045)';
+      g.lineWidth = 2;
+      for (let i = 0; i <= 512; i += 128) {
+        g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.stroke();
+        g.beginPath(); g.moveTo(0, i); g.lineTo(512, i); g.stroke();
+      }
+      g.strokeStyle = 'rgba(157,93,255,0.05)';
+      g.lineWidth = 1;
+      for (let i = 64; i <= 512; i += 128) {
+        g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.stroke();
+        g.beginPath(); g.moveTo(0, i); g.lineTo(512, i); g.stroke();
+      }
+      for (let x = 0; x <= 512; x += 128) for (let y = 0; y <= 512; y += 128) {
+        const grad = g.createRadialGradient(x, y, 0, x, y, 14);
+        grad.addColorStop(0, 'rgba(165,243,255,0.17)');
+        grad.addColorStop(1, 'rgba(165,243,255,0)');
+        g.fillStyle = grad;
+        g.fillRect(x - 14, y - 14, 28, 28);
+        g.fillStyle = 'rgba(216,247,255,0.34)';
+        g.beginPath(); g.arc(x, y, 2.2, 0, Math.PI * 2); g.fill();
+      }
+    });
     // 火焰舌（连杀火焰，加色混合，底部宽顶部尖）
     canvasTex('fx-flame', 128, 192, (g) => {
       const grad = g.createRadialGradient(64, 150, 4, 64, 110, 105);
