@@ -54,6 +54,7 @@ export interface Profile {
   comebackRerollPending: boolean; // 首局阵亡补偿：下一局开局 +1 重随（待消耗）
   comebackRerollGranted: boolean; // 已发放过（只发一次，不叠加）
   lang: 'zh' | 'en' | null; // null=未选过，按 navigator.language
+  endlessOn?: boolean; // 解锁#29 后守卫页开关；关=Boss 死正常结算通关
   fxQuality: 'auto' | 'high' | 'low';
 }
 
@@ -272,7 +273,7 @@ export function buildMeta(p: Profile): MetaOptions {
     presetPassiveIds: preset.filter((id) => PASSIVES.some((x) => x.id === id)),
     shockwaveUpgraded: hasUnlock(p, 19),
     guardianAwakened: hasUnlock(p, 27),
-    endless: false,
+    endless: hasUnlock(p, 29) && !!p.endlessOn, // #29 真接线（原硬编码 false，解锁了也开不了）
     firstRun: syncRunCount(p) === 0,
     runCount: p.runCount, // 开局前已打局数（main 在 buildMeta 后才自增）
   };

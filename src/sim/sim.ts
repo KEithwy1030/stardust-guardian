@@ -399,7 +399,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     // 前期密度轮：供给涨 3–4 倍时特殊怪绝对量不能跟着涨（坦克/冲锋混编
     // 是 180–300 秒死亡墙来源），240 秒前怪群 96% 低血小怪、特殊怪只占 4%；
     // 后期恢复 10%（密度轮口径）。
-    const specialFrom = state.time < 240 ? 0.96 : 0.90;
+    const specialFrom = state.time < 240 ? 0.96 : 0.94; // 密度量级轮：240 秒后怪群特殊怪 10%→6%，新增密度全是低血成群怪，坦克/冲锋绝对量不随供给翻倍
     // 240 秒前怪群以慢速 chaser 为主体：small/skitter 移速 208/232 占比太高
     // 会成片贴身包围（实测 260–390 秒死亡簇），密度靠数量不靠速度。
     const chaserTo = state.time < 240 ? 0.62 : 0.42;
@@ -588,7 +588,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     // （45 秒 18% → 180 秒 55%，240 秒后 55%/360 秒后 72% 同步放宽），经验速率略高于旧口径补密度压力、
     // 又不喂爆构筑；前 3 局新手由 FIRST_RUN.xpMul 上调补回。
     // 构筑平衡轮再加深：击杀量级下经验总量过剩，全员堆满被动使选卡失效
-    const gemSkip = state.time > 360 ? 0.85 : state.time > 240 ? 0.70
+    const gemSkip = state.time > 360 ? 0.95 : state.time > 240 ? 0.86 // 密度量级轮：供给近翻倍，折扣同步加深保经验速率不变
       : state.time > 45 ? Math.min(0.65, 0.22 + (state.time - 45) / 135 * 0.43) : 0;
     if (!(fodder && !e.elite && rng() < gemSkip)) dropGem(e.pos, e.gemValue);
     if (e.kind === 'splitter' && !e.elite) {
@@ -659,10 +659,12 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       events.push({ type: 'shieldBlock', pos: { ...p.pos } });
       return;
     }
-    // 构筑负荷（构筑平衡轮）：被动总层数超 14 后每层受伤 +5%——堆满全部被动
-    // 的打法（随机选卡靠等级碾压）付代价，专精构筑层数克制不受罚
+    // 构筑负荷（构筑平衡轮）：被动总层数超 16 后每层受伤 +8%（整合验收小回调：
+    // 密度轮经验洪流后随机选卡堆满 ~18 层胜率 77.5%；先试超14层+8% 得 novice
+    // 67.5% 但 serious 40%→35% 跌出带，改门槛 14→16 只罚堆满打法、专精少罚；
+    // 供给/密度不动）——堆满全部被动的打法付代价
     const totalLayers = state.passives.reduce((acc, x) => acc + x.level, 0);
-    const real = dmg * shopTaken * eventTakenMul * (1 + 0.05 * Math.max(0, totalLayers - 14));
+    const real = dmg * shopTaken * eventTakenMul * (1 + 0.08 * Math.max(0, totalLayers - 16));
     p.hp -= real;
     state.runStats.damageTaken += real;
     p.invulnUntil = state.time + PLAYER.invuln;

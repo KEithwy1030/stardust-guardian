@@ -23,7 +23,7 @@ import {
   passiveById,
   weaponById,
 } from './catalog';
-import { buildIdentity, chaseFor, chaseHtml, choiceRoute, nearestChase, nextConditionalText } from './chase';
+import { achievementChase, buildIdentity, chaseFor, chaseHtml, chaseList, choiceRoute, KIND_LABEL, nextConditionalText, shopChaseText, unlockHook } from './chase';
 import {
   passiveLabel,
   weaponLabel,
@@ -49,6 +49,7 @@ import {
   hasUnlock,
   nextPrice,
   nodeVisible,
+  saveProfile,
   shopLevel,
   type BestRecord,
   type Profile,
@@ -242,7 +243,12 @@ export class Panels {
         background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.22)}
       .chase-fill{display:block;height:100%;border-radius:999px;
         background:linear-gradient(90deg,var(--player),var(--gem),var(--gold));transition:width .5s ease}
-      .chase-change{font-size:12px;font-weight:700;color:var(--ink-dim)}
+      .chase-change{font-size:12px;font-weight:700;color:var(--ink-dim);line-height:1.5}
+      .chase-kind{font-size:11px;font-weight:900;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:1px 8px;color:var(--player)}
+      .chase-kind.kind-cosmetic,.chase-kind.kind-info{color:var(--ink-dim)}
+      .chase-second{display:block;margin-top:5px;font-size:12px;font-weight:700;color:var(--ink-dim)}
+      .kind-badge{font-size:11px;font-weight:900;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:0 7px;color:var(--player)}
+      .kind-badge.kind-cosmetic,.kind-badge.kind-info{color:var(--ink-dim)}
       .unlock-bar{display:block;margin-top:4px;width:180px;max-width:60vw;height:6px;border-radius:999px;
         overflow:hidden;background:rgba(255,255,255,.12)}
       .unlock-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--player),var(--gold))}
@@ -500,8 +506,10 @@ export class Panels {
     const character = characterById(profile.characterId);
     const difficulty = difficultyById(profile.difficultyId);
     el('start-balance').textContent = `✦ ${t('stardust')} ${profile.stardust}`;
+    // 外观/称号解锁在标题屏真可见（#16 绯红/#22 流光/#30 金色/#28 称号），不冒充改打法
+    const skinColor = hasUnlock(profile, 30) ? '#ffd75d' : hasUnlock(profile, 22) ? '#b45dff' : hasUnlock(profile, 16) ? '#ff5d8f' : character.color;
     el('title-character').innerHTML =
-      `<span style="color:${character.color}">${characterName(character.id, character.name)}</span> · ${weaponName(character.startWeapon)}`;
+      `<span style="color:${skinColor}">${characterName(character.id, character.name)}${hasUnlock(profile, 28) ? ` ${t('titleNoPassive')}` : ''}</span> · ${weaponName(character.startWeapon)}${hasUnlock(profile, 29) && profile.endlessOn ? ' · ∞' : ''}`;
     el('title-difficulty').innerHTML =
       `<span style="color:${difficulty.color}">${difficultyName(difficulty.id, difficulty.name)}${t('difficultyWord')}</span> · ${t('stardust')} ×${difficulty.stardustMul}`;
     const rec = profile.records[profile.difficultyId] ?? profile.best;
@@ -510,8 +518,11 @@ export class Panels {
         ? `★ ${t('cleared')} ${difficultyName(difficulty.id, difficulty.name)} · ${t('best')} ${formatTime(rec.time)} · ${t('kills')} ${rec.kills}`
         : `${t('bestRecord')} ${formatTime(rec.time)} · ${t('kills')} ${rec.kills} · Lv.${rec.level}`
       : t('surviveGoal');
-    const chase = nearestChase(profile);
-    el('next-unlock').innerHTML = chase ? chaseHtml(chase) : nextConditionalText(profile);
+    const chases = chaseList(profile, undefined, 2);
+    el('next-unlock').innerHTML = chases[0]
+      ? chaseHtml(chases[0]) + (chases[1]
+        ? `<span class="chase-second">${t('alsoChasing')} ${chases[1].kindLabel} <b>${chases[1].reward}</b> ${chases[1].scope} ${chases[1].haveText}/${chases[1].needText} · ${chases[1].gapText}</span>` : '')
+      : nextConditionalText(profile);
     if (profile.comebackRerollPending) {
       el('start-best').textContent += ` · ${t('comebackPending')}`;
     }
@@ -587,12 +598,46 @@ export class Panels {
         .join('')}</div>`;
     }
 
+    // 解锁#20 预设真接线：勾选写入 presets[0]，buildMeta 传 sim 权重+30%（原无任何 UI 写入，永远为空）
+    let presetHtml = '';
+    if (hasUnlock(profile, 20)) {
+      const preset = profile.presets[0] ?? {};
+      const chip = (id: string, name: string, color: string) =>
+        `<button class="start-weapon${preset[id] ? ' selected' : ''}" data-preset="${id}" style="--slot:${color}"><span>${preset[id] ? '✓ ' : ''}${name}</span></button>`;
+      presetHtml = `<div class="sheet-section">${t('presetPick')}</div><div class="start-weapon-row">${
+        WEAPONS.filter((w) => w.unlockId === null || hasUnlock(profile, w.unlockId)).map((w) => chip(w.id, weaponName(w.id, w.name), w.color)).join('')
+      }</div>`;
+    }
+    const endlessHtml = hasUnlock(profile, 29)
+      ? `<div class="sheet-section">${t('endlessToggle')}</div><div class="diff-row">
+           <button class="diff-btn${profile.endlessOn ? ' selected' : ''}" data-endless="1"><span class="diff-name">∞</span><span class="diff-desc">${t(profile.endlessOn ? 'endlessOn' : 'endlessOff')}</span></button>
+         </div>` : '';
     this.showSheet(
       t('chooseGuardian'),
       `<div class="char-grid">${cards}</div>
        <div class="sheet-section">${t('difficulty')}</div>
        <div class="diff-row">${diffs}</div>
-       ${startWeaponHtml}`,
+       ${startWeaponHtml}${presetHtml}${endlessHtml}`,
+    );
+    this.sheetBody.querySelectorAll('[data-preset]').forEach((b) =>
+      b.addEventListener('click', () => {
+        if (!this.profile) return;
+        const id = (b as HTMLElement).dataset.preset!;
+        const preset = { ...(this.profile.presets[0] ?? {}) };
+        if (preset[id]) delete preset[id]; else preset[id] = 1;
+        this.profile.presets[0] = preset;
+        saveProfile(this.profile);
+        this.showCharacters(this.profile);
+      }),
+    );
+    this.sheetBody.querySelectorAll('[data-endless]').forEach((b) =>
+      b.addEventListener('click', () => {
+        if (!this.profile) return;
+        this.profile.endlessOn = !this.profile.endlessOn;
+        saveProfile(this.profile);
+        this.showCharacters(this.profile);
+        this.showStart(this.profile);
+      }),
     );
     this.sheetBody.querySelectorAll('[data-char]').forEach((b) =>
       b.addEventListener('click', () => {
@@ -623,10 +668,11 @@ export class Panels {
       const maxed = price === null;
       const afford = !maxed && profile.stardust >= price;
       if (!visible) {
+        const ch = def.unlockId !== null ? chaseFor(profile, def.unlockId) : null;
         return `<div class="node locked">
           <div class="n-icon">?</div>
           <div class="n-title">${unknownName()}</div>
-          <div class="n-desc">🔒 ${shopUnlock(def.id, def.unlockText ?? '')}</div>
+          <div class="n-desc">🔒 ${shopUnlock(def.id, def.unlockText ?? '')}${ch ? `<br>${ch.scope} ${ch.haveText}/${ch.needText} · ${ch.gapText}` : ''}</div>
         </div>`;
       }
       const pips = Array.from({ length: def.max }, (_, i) =>
@@ -637,12 +683,13 @@ export class Panels {
         <div class="n-title">${shopName(def.id, def.name)}</div>
         <div class="n-desc">${shopDesc(def.id, def.desc)}</div>
         <div class="n-pips">${pips}</div>
-        <div class="n-price${!maxed && !afford ? ' cant' : ''}">${maxed ? t('maxed') : `✦ ${price}`}</div>
+        <div class="n-price${!maxed && !afford ? ' cant' : ''}">${maxed ? t('maxed') : afford ? `✦ ${price}` : `✦ ${price}（${t('cantAffordGap')} ${price - profile.stardust}）`}</div>
       </button>`;
     }).join('');
     this.showSheet(
       `${t('shopTitle')} · ${t('balance')} ✦ ${profile.stardust}`,
-      `<div class="shop-grid">${nodes}</div>
+      `<div class="sheet-note" style="margin:0 0 12px">🎯 ${t('shopChaseHead')}：${shopChaseText(profile)}</div>
+       <div class="shop-grid">${nodes}</div>
        <div class="sheet-note">${t('shopNote')}</div>`,
     );
     this.sheetBody.querySelectorAll('[data-node]').forEach((b) =>
@@ -717,8 +764,8 @@ export class Panels {
       return `<div class="unlock-row${done ? ' done' : ''}">
         <span class="unlock-id">#${u.id}</span>
         <span class="unlock-main">
-          <span class="unlock-reward">${done ? '★' : '🔒'} ${unlockReward(u.id, u.reward)}${ch ? ` <span class="chase-num">${ch.haveText}/${ch.needText}</span>` : ''}</span>
-          <span class="unlock-cond">${unlockCond(u.id, u.condition)} · ${unlockChange(u.id, u.change)}${ch ? ` · ${ch.gapText}` : ''}</span>
+          <span class="unlock-reward">${done ? '★' : '🔒'} <span class="kind-badge kind-${u.kind}">${KIND_LABEL[u.kind][getLang() === 'zh' ? 0 : 1]}</span> ${unlockReward(u.id, u.reward)}${ch ? ` <span class="chase-num">${ch.scope} ${ch.haveText}/${ch.needText}</span>` : ''}</span>
+          <span class="unlock-cond">${unlockCond(u.id, u.condition)} · ${unlockChange(u.id, u.change)}${ch ? ` · ${ch.gapText}` : ''}${!done && unlockHook(u.id) ? `<br>🎯 ${unlockHook(u.id)}` : ''}</span>
           ${ch ? `<span class="unlock-bar"><i style="width:${Math.round(ch.frac * 100)}%"></i></span>` : ''}
         </span>
       </div>`;
@@ -733,9 +780,11 @@ export class Panels {
         </span>
       </div>`;
     }).join('');
+    const ac = achievementChase(profile);
     this.showSheet(
       `${t('unlockChain')} ${profile.unlocks.length}/30 · ${t('achievements')} ${profile.achievements.length}/20`,
-      `<div class="sheet-section">${t('unlockSection')}</div>
+      `${ac ? `<div class="sheet-note" style="margin:0 0 10px">🏆 ${t('achChaseHead')}「${ac.name}」+${ac.reward} ${t('stardust')} · ${ac.scope} ${ac.have}/${ac.need} · ${ac.gapText}</div>` : ''}
+       <div class="sheet-section">${t('unlockSection')}</div>
        <div class="unlock-list">${unlockRows}</div>
        <div class="sheet-section">${t('achSection')}</div>
        <div class="unlock-list">${achRows}</div>`,
@@ -904,10 +953,13 @@ export class Panels {
     panel.classList.toggle('victory', data.victory);
     el('death-head').textContent = t(data.victory ? 'victoryHead' : 'defeatHead');
     el('death-cause').textContent = data.victory ? '' : `${t('deathCause')}${colon()}${deathCauseName(data.deathCause)}`;
-    const chase = this.profile
-      ? nearestChase(this.profile, { time: data.time, kills: data.kills, level: data.level, maxCombo: data.maxCombo ?? 0, gemsPicked: data.gemsPicked ?? 0 })
-      : null;
-    el('next-unlock-gap').innerHTML = chase ? chaseHtml(chase) : data.nextUnlockText;
+    const runChase = { time: data.time, kills: data.kills, level: data.level, maxCombo: data.maxCombo ?? 0, gemsPicked: data.gemsPicked ?? 0 };
+    const chases = this.profile ? chaseList(this.profile, runChase, 2) : [];
+    const ac = this.profile ? achievementChase(this.profile, runChase) : null;
+    el('next-unlock-gap').innerHTML = (chases[0] ? chaseHtml(chases[0]) : data.nextUnlockText)
+      + (chases[1] ? `<span class="chase-second">${t('alsoChasing')} ${chases[1].kindLabel} <b>${chases[1].reward}</b> ${chases[1].scope} ${chases[1].haveText}/${chases[1].needText} · ${chases[1].gapText}</span>` : '')
+      + (ac ? `<span class="chase-second">🏆 ${t('achChaseHead')}「${ac.name}」+${ac.reward} ${t('stardust')} · ${ac.scope} ${ac.have}/${ac.need} · ${ac.gapText}</span>` : '')
+      + (this.profile ? `<span class="chase-second">🎯 ${shopChaseText(this.profile)}</span>` : '');
     el('record-badge').classList.toggle('on', data.isRecord);
     el('d-time').textContent = formatTime(data.time);
     el('d-kills').textContent = String(data.kills);
@@ -972,7 +1024,7 @@ export class Panels {
     const unlockEl = el('new-unlocks');
     unlockEl.innerHTML = '';
     const pops = [
-      ...data.newUnlocks.map((u) => `🔓 ${t('newUnlock')} ${quote(u.reward)} — ${unlockChange(u.id, UNLOCKS.find((x) => x.id === u.id)?.change ?? '')}`),
+      ...data.newUnlocks.map((u) => `🔓 ${t('newUnlock')} ${quote(u.reward)} — ${unlockChange(u.id, UNLOCKS.find((x) => x.id === u.id)?.change ?? '')}${unlockHook(u.id) ? ` · ${t('newUnlockTry')}：${unlockHook(u.id)}` : ''}`),
       ...data.newAchievements.map((a) => `🏆 ${t('achievement')} ${quote(a.name)} +${a.reward} ${t('stardust')}`),
     ];
     pops.forEach((text, i) => {

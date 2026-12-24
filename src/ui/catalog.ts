@@ -204,44 +204,47 @@ export const SHOP_NODES: ShopNodeDef[] = [
   { id: 'doubleFirst', name: '双倍首胜', icon: '×2', desc: '每日首局星尘 ×2', max: 1, basePrice: 500, unlockId: 23, unlockText: '单局击杀 4000' },
 ];
 
+export type UnlockKind = 'play' | 'rule' | 'shop' | 'info' | 'cosmetic';
 export interface UnlockDef {
   id: number;
   condition: string;
   reward: string;
-  change: string; // 改变什么打法
+  change: string; // 改变什么打法（cosmetic/info 须明说不改变打法，不许冒充）
+  kind: UnlockKind; // play=新武器/被动/角色 rule=新规则/难度 shop=商店上架 info=信息 cosmetic=外观/称号
+  wired?: boolean; // false=奖励尚未真接线，追赶排序降权且文案明说
 }
 
 export const UNLOCKS: UnlockDef[] = [
-  { id: 1, condition: '累计击杀 150', reward: '武器：追踪彗星', change: '不用瞄方向的追踪流派出现' },
-  { id: 2, condition: '单局达到 Lv.8', reward: '被动：致命星辉', change: '暴击流派开启，数字开始跳' },
-  { id: 3, condition: '打开第 1 个宝箱', reward: '图鉴系统', change: '开始追进化配方，选武器有了长线目标' },
-  { id: 4, condition: '单局存活 2:00', reward: '武器：霰射星簇', change: '近身糊脸流派，站位完全不同' },
-  { id: 5, condition: '累计拾取宝石 600', reward: '商店：重随节点上架', change: '构筑容错出现' },
-  { id: 6, condition: '单局连杀达到 80', reward: '被动：分裂棱镜', change: '数量乘法开启，吃数量武器质变' },
-  { id: 7, condition: '累计击杀 3 只精英', reward: '武器：引力井', change: '聚怪流派，配合范围武器打组合' },
-  { id: 8, condition: '单局存活 3:00', reward: '难度：狂潮（预告）', change: '更高密度换更高收入' },
-  { id: 9, condition: '单局击杀 900', reward: '角色：彗星猎手', change: '移动即攻速，走位变成输出' },
-  { id: 10, condition: '完成第一次进化', reward: '武器：陨星雨', change: '大范围定点爆发，站桩清场流派' },
-  { id: 11, condition: '累计打开 5 个宝箱', reward: '商店：放逐节点上架', change: '池子净化，专精构筑成为可能' },
-  { id: 12, condition: '单局达到 Lv.18', reward: '起始武器自选', change: '开局构筑方向由玩家定' },
-  { id: 13, condition: '累计击杀 10 只精英', reward: '精英猎手标记', change: '集火决策有信息支撑' },
-  { id: 14, condition: '单局存活 5:00', reward: '难度：狂潮正式开启', change: '刷星尘的去处' },
-  { id: 15, condition: '用 3 把不同武器各完成一次进化', reward: '图鉴：进化全线索显示', change: '定向凑配方，不再靠猜' },
-  { id: 16, condition: '累计击杀 8000', reward: '皮肤：守卫·绯红描边', change: '纯外观，身份标记' },
-  { id: 17, condition: '单局拾取宝石 1500', reward: '角色：引力祭司', change: '捡宝石从后勤变成武器' },
-  { id: 18, condition: '狂潮难度存活 4:00', reward: '商店：开局宝箱节点上架', change: '开局稀有三选一，节奏前移' },
-  { id: 19, condition: '单局连杀达到 300', reward: '连杀冲击波强化', change: '连杀变成核心清场手段' },
-  { id: 20, condition: '累计进化 6 次', reward: '武器槽预设方案', change: '构筑从随机应变变成执行计划' },
-  { id: 21, condition: '标准难度击杀 Boss', reward: '难度：星蚀', change: '终极挑战开启' },
-  { id: 22, condition: '累计通关 3 次', reward: '皮肤：全角色·星尘流光', change: '通关者标记' },
-  { id: 23, condition: '单局击杀 4000', reward: '商店：双倍首胜节点上架', change: '每日回来的理由' },
-  { id: 24, condition: '血量 <20% 状态下累计击杀 200', reward: '角色：残星狂徒', change: '残血流派，主动压血换伤害' },
-  { id: 25, condition: '星蚀难度存活 5:00', reward: '图鉴：敌人弱点页', change: '针对性构筑' },
-  { id: 26, condition: '累计打开 25 个宝箱', reward: '宝箱双选', change: '进化时机可控' },
-  { id: 27, condition: '用 4 个角色各通关一次', reward: '角色：守卫·觉醒', change: '老角色新打法' },
-  { id: 28, condition: '单局不选任何被动存活 4:00', reward: '称号系统', change: '自设挑战的身份回报' },
-  { id: 29, condition: '累计击杀 50000', reward: '无尽模式', change: '通关后的新目标' },
-  { id: 30, condition: '星蚀难度击杀 Boss', reward: '守卫金色描边 + 专属结算演出', change: '毕业标记' },
+  { id: 1, condition: '累计击杀 150', reward: '武器：追踪彗星', change: '不用瞄方向的追踪流派出现', kind: 'play' },
+  { id: 2, condition: '单局达到 Lv.8', reward: '被动：致命星辉', change: '暴击流派开启，数字开始跳', kind: 'play' },
+  { id: 3, condition: '打开第 1 个宝箱', reward: '图鉴系统', change: '开始追进化配方，选武器有了长线目标', kind: 'info' },
+  { id: 4, condition: '单局存活 2:00', reward: '武器：霰射星簇', change: '近身糊脸流派，站位完全不同', kind: 'play' },
+  { id: 5, condition: '累计拾取宝石 600', reward: '商店：重随节点上架', change: '构筑容错出现', kind: 'shop' },
+  { id: 6, condition: '单局连杀达到 80', reward: '被动：分裂棱镜', change: '数量乘法开启，吃数量武器质变', kind: 'play' },
+  { id: 7, condition: '累计击杀 3 只精英', reward: '武器：引力井', change: '聚怪流派，配合范围武器打组合', kind: 'play' },
+  { id: 8, condition: '单局存活 3:00', reward: '难度：狂潮（预告）', change: '只是预告，不改变打法；存活 5:00 正式开启狂潮', kind: 'cosmetic' },
+  { id: 9, condition: '单局击杀 900', reward: '角色：彗星猎手', change: '移动即攻速，走位变成输出', kind: 'play' },
+  { id: 10, condition: '完成第一次进化', reward: '武器：陨星雨', change: '大范围定点爆发，站桩清场流派', kind: 'play' },
+  { id: 11, condition: '累计打开 5 个宝箱', reward: '商店：放逐节点上架', change: '池子净化，专精构筑成为可能', kind: 'shop' },
+  { id: 12, condition: '单局达到 Lv.18', reward: '起始武器自选', change: '开局构筑方向由玩家定', kind: 'rule' },
+  { id: 13, condition: '累计击杀 10 只精英', reward: '精英猎手标记', change: '信息类：精英本就金色辉光，此条是猎手记录，不改变打法', kind: 'info' },
+  { id: 14, condition: '单局存活 5:00', reward: '难度：狂潮正式开启', change: '刷星尘的去处', kind: 'rule' },
+  { id: 15, condition: '用 3 把不同武器各完成一次进化', reward: '图鉴：进化全线索显示', change: '定向凑配方，不再靠猜', kind: 'info' },
+  { id: 16, condition: '累计击杀 8000', reward: '皮肤：守卫·绯红描边', change: '外观类：标题屏守卫名变绯红，不改变打法', kind: 'cosmetic' },
+  { id: 17, condition: '单局拾取宝石 1500', reward: '角色：引力祭司', change: '捡宝石从后勤变成武器', kind: 'play' },
+  { id: 18, condition: '狂潮难度存活 4:00', reward: '商店：开局宝箱节点上架', change: '开局稀有三选一，节奏前移', kind: 'shop' },
+  { id: 19, condition: '单局连杀达到 300', reward: '连杀冲击波强化', change: '连杀变成核心清场手段', kind: 'rule' },
+  { id: 20, condition: '累计进化 6 次', reward: '武器槽预设方案', change: '在守卫页勾选预设武器/被动，升级选项出现权重 +30%，执行计划流', kind: 'rule' },
+  { id: 21, condition: '标准难度击杀 Boss', reward: '难度：星蚀', change: '终极挑战开启', kind: 'rule' },
+  { id: 22, condition: '累计通关 3 次', reward: '皮肤：全角色·星尘流光', change: '外观类：标题屏守卫名变星尘流光色，不改变打法', kind: 'cosmetic' },
+  { id: 23, condition: '单局击杀 4000', reward: '商店：双倍首胜节点上架', change: '每日回来的理由', kind: 'shop' },
+  { id: 24, condition: '血量 <20% 状态下累计击杀 200', reward: '角色：残星狂徒', change: '残血流派，主动压血换伤害', kind: 'play' },
+  { id: 25, condition: '星蚀难度存活 5:00', reward: '图鉴：敌人弱点页', change: '针对性构筑', kind: 'info' },
+  { id: 26, condition: '累计打开 25 个宝箱', reward: '宝箱双选', change: '规则类规划中，尚未生效——现在开箱仍是单选，不改变打法', kind: 'rule', wired: false },
+  { id: 27, condition: '用 4 个角色各通关一次', reward: '角色：守卫·觉醒', change: '守卫护盾间隔缩短，老角色新打法', kind: 'play' },
+  { id: 28, condition: '单局不选任何被动存活 4:00', reward: '称号系统', change: '称号类：标题屏显示「无被动者」，不改变打法', kind: 'cosmetic' },
+  { id: 29, condition: '累计击杀 50000', reward: '无尽模式', change: '守卫页可开关无尽：Boss 死后不结算，每 2 分钟再来一只更强的', kind: 'rule' },
+  { id: 30, condition: '星蚀难度击杀 Boss', reward: '守卫金色描边 + 专属结算演出', change: '外观类：标题屏守卫名变金色，毕业标记，不改变打法', kind: 'cosmetic' },
 ];
 
 export interface AchievementDef {

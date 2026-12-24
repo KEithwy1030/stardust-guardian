@@ -626,7 +626,7 @@ async function blindSession(browser, sessionIdx) {
     await waitFor(page, () => window.__sim?.state.phase === 'playing', 30000, 'blind-playing');
     const run = { startedAtGameT: 0, samples: [], cardPicks: 0, dashes: 0, outcome: null,
       durationGameSec: null, kills: null, level: null, deathAtGameSec: null, quitAtGameSec: null };
-    let lastSampleMin = 0; let lastKillT = 0; let lastKills = 0;
+    let lastSampleMin = 0; let lastKillT = 0; let lastKills = 0; let prevHeld = { x: 0, y: 0 };
     const wallT0 = Date.now();
     const wallCapMs = (BLIND_WALL_CAP_SEC > 0 ? BLIND_WALL_CAP_SEC : Math.max(180, BLIND_CAP * 4)) * 1000; // 流速极慢时封顶并标 censored，不冒充关掉
     while (true) {
@@ -638,7 +638,7 @@ async function blindSession(browser, sessionIdx) {
           const ex = p.x - e.pos.x; const ey = p.y - e.pos.y;
           const d = Math.hypot(ex, ey) || 1;
           if (d < nd) { nd = d; nearest = e.pos; }
-          if (d < 190) { const w = (190 - d) / 190; fleeX += (ex / d) * w; fleeY += (ey / d) * w; }
+          if (d < 260) { const w0 = (260 - d) / 260; const w = w0 * w0; fleeX += (ex / d) * w; fleeY += (ey / d) * w; }
         }
         let gem = null; let gd = 1e9;
         for (const g of s.gems || []) { const d = Math.hypot(g.pos.x - p.x, g.pos.y - p.y); if (d < gd) { gd = d; gem = g.pos; } }
@@ -717,20 +717,31 @@ async function blindSession(browser, sessionIdx) {
         break;
       }
       // 走位决策（400ms 节拍，12% 发呆/走错；与 blind-sim.mjs 同一逻辑）
-      // 躲 190 内怪群合力+墙边内偏，8 向量化按方向角：旧版只躲最近一只、
-      // 像素阈值 25 使贴身逃逸/idle 向量量化为原地站立，后段局 10–20 秒速死
-      // （探针 tools/probe-early-death.mjs；同种子 novice 走位活 153–200+ 秒）
-      let dx = 0; let dy = 0;
-      if (view.nd < 190) { dx = view.fleeX; dy = view.fleeY; }
-      else if (view.gem && view.gd < 300) { dx = (view.gem.x - view.px) / (view.gd || 1); dy = (view.gem.y - view.py) / (view.gd || 1); }
+      // 躲 260 内怪群合力（平方衰减）+墙边内偏/滑墙，8 向量化按方向角：
+      // 旧版只躲最近一只、像素阈值 25 量化为原地站立（probe-early-death.mjs）；
+      // 190 半径反应太晚且墙偏置上限 1.2 被逃逸合力（~5）淹没，贴墙/墙角
+      // 向墙内推被钉死（后段 13/26/33 秒短局，probe-short-run.mjs）。
+      let dx = 0; let dy = 0; let derp = false; let mode = 'idle';
+      if (view.nd < 260) { const fm = Math.hypot(view.fleeX, view.fleeY) || 1; dx = view.fleeX / fm; dy = view.fleeY / fm; mode = 'flee'; }
+      else if (view.gem && view.gd < 300) { dx = (view.gem.x - view.px) / (view.gd || 1); dy = (view.gem.y - view.py) / (view.gd || 1); mode = 'gem'; }
       else { dx = -view.px / 900 + (rnd() - 0.5) * 1.2; dy = -view.py / 900 + (rnd() - 0.5) * 1.2; }
-      if (Math.abs(view.px) > 880) dx += -Math.sign(view.px) * ((Math.abs(view.px) - 880) / 320) * 1.2;
-      if (Math.abs(view.py) > 880) dy += -Math.sign(view.py) * ((Math.abs(view.py) - 880) / 320) * 1.2;
-      if (rnd() < 0.12) { dx = (rnd() - 0.5) * 2; dy = (rnd() - 0.5) * 2; }
+      if (Math.abs(view.px) > 720) dx += -Math.sign(view.px) * ((Math.abs(view.px) - 720) / 480) * 1.6;
+      if (Math.abs(view.py) > 720) dy += -Math.sign(view.py) * ((Math.abs(view.py) - 720) / 480) * 1.6;
+      // 航向惯性（与 blind-sim 同）：不每 0.4 秒 180° 反向穿怪群震荡
+      if (mode !== 'idle') { dx = dx * 0.7 + prevHeld.x * 0.6; dy = dy * 0.7 + prevHeld.y * 0.6; }
+      if (rnd() < 0.12) { dx = (rnd() - 0.5) * 2; dy = (rnd() - 0.5) * 2; derp = true; }
+      if (!derp) {
+        if (Math.abs(view.px) > 1100 && Math.sign(dx) === Math.sign(view.px)) dx = 0;
+        if (Math.abs(view.py) > 1100 && Math.sign(dy) === Math.sign(view.py)) dy = 0;
+        if (dx === 0 && dy === 0) { dx = -Math.sign(view.px) || 1; dy = -Math.sign(view.py) || 1; }
+      }
       const dm = Math.hypot(dx, dy) || 1;
       const want = [];
       if (dx / dm > 0.38) want.push('KeyD'); else if (dx / dm < -0.38) want.push('KeyA');
       if (dy / dm > 0.38) want.push('KeyS'); else if (dy / dm < -0.38) want.push('KeyW');
+      prevHeld = { x: (want.includes('KeyD') ? 1 : want.includes('KeyA') ? -1 : 0),
+        y: (want.includes('KeyS') ? 1 : want.includes('KeyW') ? -1 : 0) };
+      { const pm = Math.hypot(prevHeld.x, prevHeld.y) || 1; prevHeld.x /= pm; prevHeld.y /= pm; }
       await setKeys(want);
       if (view.nd < 95 && rnd() < 0.5) { await page.keyboard.press('Space'); run.dashes++; }
       await page.waitForTimeout(400);

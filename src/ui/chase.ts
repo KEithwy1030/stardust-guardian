@@ -2,10 +2,10 @@
 // 只读 profile/当前构筑算展示模型，不改任何数值与判定；判定仍归 sim/progress。
 import { FAMILY, PASSIVE_FAMILY, familyLayers, familyTier, resonanceActive, type PassiveFamily } from '../sim/config';
 import type { PassiveId } from '../sim/types';
-import { UNLOCKS, WEAPONS, passiveById, weaponById } from './catalog';
+import { ACHIEVEMENTS, SHOP_NODES, UNLOCKS, WEAPONS, passiveById, weaponById, type UnlockKind } from './catalog';
 import type { ChoiceView, PassiveView, WeaponView } from './contract';
-import { getLang, passiveName, t, unlockChange, unlockCond, unlockReward, weaponEvoName, weaponName } from './i18n';
-import { formatTime, hasUnlock, type Profile } from './storage';
+import { achievementName, getLang, passiveName, shopDesc, shopName, t, unlockChange, unlockCond, unlockReward, weaponEvoName, weaponName } from './i18n';
+import { formatTime, hasUnlock, nextPrice, nodeVisible, shopLevel, type Profile } from './storage';
 
 const zh = (): boolean => getLang() === 'zh';
 
@@ -16,42 +16,76 @@ export const EATS_COUNT = new Set(['cannon', 'blades', 'comets', 'scatter']);
 export interface ChaseRun { time: number; kills: number; level: number; maxCombo: number; gemsPicked: number; }
 export interface Chase {
   id: number; reward: string; change: string;
+  kind: UnlockKind; kindLabel: string;
+  hook: string; // 下一局具体怎么打（不是奖励名复述）
+  scope: string; // 口径：累计 / 单局最佳 / 本局——have 不是本局数时必须说清
   have: number; need: number; frac: number; // 0..1
   haveText: string; needText: string; gapText: string; // 「还差 23 击杀」
   hot: boolean; // ≥80%：差一点
 }
+export const KIND_LABEL: Record<UnlockKind, [string, string]> = {
+  play: ['⚔ 改打法', '⚔ New playstyle'], rule: ['♟ 新规则', '♟ New rule'],
+  shop: ['✦ 商店', '✦ Shop'], info: ['◎ 信息', '◎ Info'], cosmetic: ['◇ 外观', '◇ Cosmetic'],
+};
+/** 下一局钩子：解锁后第一局具体试什么。cosmetic/info 不编打法。 */
+const HOOK: Record<number, [string, string]> = {
+  1: ['下一局选追踪彗星+增幅镜片，不用瞄方向、专心走位捡宝石', 'Next run: pick Homing Comets + Amplifier, stop aiming, just dodge and loot'],
+  2: ['下一局凑致命星辉+连锁闪电，力系暴击溅射清群', 'Next run: Lethal Starlight + Chain Lightning for crit-splash clears'],
+  4: ['下一局贴脸打：霰射星簇+环绕星刃，站怪群边缘糊脸', 'Next run: point-blank Scatter + Orbit Blades on the pack edge'],
+  5: ['先去商店买重随，下一局烂选项直接重随凑进化', 'Buy Reroll in the shop first; reroll bad picks toward an evolution'],
+  6: ['下一局分裂棱镜配星尘炮/彗星/霰射，弹道数量乘法', 'Next run: Split Prism with Cannon/Comets/Scatter — projectile multiplication'],
+  7: ['下一局引力井聚怪+新星脉冲/陨星雨打组合爆发', 'Next run: Gravity Well groups them, Nova/Meteors burst the pile'],
+  9: ['下一局换彗星猎手：不停移动就是攻速，冲刺穿群', 'Next run: Comet Hunter — constant movement is your attack speed'],
+  10: ['下一局陨星雨定点砸最密处，站桩清场保宝石线', 'Next run: Meteor Rain on the densest pack, hold ground and farm gems'],
+  11: ['先去商店买放逐，下一局把不要的选项踢出池子专精一系', 'Buy Banish first; kick off-build picks out of the pool'],
+  12: ['守卫页自选起始武器，下一局开局就定流派', 'Pick your starting weapon on the Guardian page; set the build from second 0'],
+  14: ['下一局开狂潮难度：怪更密、星尘更多，刷商店钱', 'Next run: Surge difficulty — denser horde, more stardust for the shop'],
+  17: ['下一局换引力祭司：宝石线就是武器线，绕宝石走位', 'Next run: Gravity Priest — route your movement along gem trails'],
+  18: ['先去商店买开局宝箱，下一局开局稀有三选一抢节奏', 'Buy Opening Chest first; start next run with a rare pick'],
+  19: ['下一局保连杀不断：冲击波半径变大，连杀即清场', 'Next run: protect the combo — the bigger shockwave is your clear'],
+  20: ['守卫页勾预设武器/被动，下一局选项权重+30%执行计划', 'Tick preset weapons/passives; they appear 30% more next run'],
+  21: ['下一局开星蚀难度：终极挑战，星尘倍率最高', 'Next run: Eclipse difficulty — the ultimate challenge, top stardust'],
+  23: ['先去商店买双倍首胜，每天第一局星尘翻倍', 'Buy Double First Win; your first run each day pays double'],
+  24: ['下一局换残星狂徒：主动压低血量换伤害，别急着回血', 'Next run: Ember Berserker — stay low on HP for damage, delay healing'],
+  27: ['下一局用守卫：护盾间隔缩短，可以更贪宝石线', 'Next run: Guardian with faster shield — greedier gem routes'],
+  29: ['守卫页打开无尽开关：Boss 死后继续，每2分钟更强一只', 'Flip Endless on the Guardian page: bosses keep coming, stronger'],
+};
+export const unlockHook = (id: number): string => {
+  const h = HOOK[id]; return h ? h[zh() ? 0 : 1] : '';
+};
 
-function progressOf(p: Profile, id: number, run?: ChaseRun): { have: number; need: number; unit: [string, string]; time?: boolean } | null {
+function progressOf(p: Profile, id: number, run?: ChaseRun): { have: number; need: number; unit: [string, string]; time?: boolean; scope: [string, string] } | null {
+  const cum: [string, string] = ['累计', 'lifetime']; const best: [string, string] = ['单局最佳', 'best run']; const cur: [string, string] = ['本局', 'this run'];
   const c = p.counters;
   const bestTime = Math.max(p.best?.time ?? 0, run?.time ?? 0);
   const bestLevel = Math.max(p.best?.level ?? 0, run?.level ?? 0);
   const bestKills = Math.max(p.best?.kills ?? 0, run?.kills ?? 0);
   switch (id) {
-    case 1: return { have: c.totalKills, need: 150, unit: ['累计击杀', 'total kills'] };
-    case 2: return { have: bestLevel, need: 8, unit: ['单局等级', 'level in one run'] };
-    case 3: return { have: c.totalChests, need: 1, unit: ['宝箱', 'chest'] };
-    case 4: return { have: bestTime, need: 120, unit: ['单局存活', 'survival in one run'], time: true };
-    case 5: return { have: c.totalGems, need: 600, unit: ['累计宝石', 'total gems'] };
-    case 6: return run ? { have: run.maxCombo, need: 80, unit: ['单局连杀', 'combo in one run'] } : null;
-    case 7: return { have: c.totalElites, need: 3, unit: ['累计精英', 'total elites'] };
-    case 8: return { have: bestTime, need: 180, unit: ['单局存活', 'survival in one run'], time: true };
-    case 9: return { have: bestKills, need: 900, unit: ['单局击杀', 'kills in one run'] };
-    case 10: return { have: c.totalEvolutions, need: 1, unit: ['次进化', 'evolution'] };
-    case 11: return { have: c.totalChests, need: 5, unit: ['累计宝箱', 'total chests'] };
-    case 12: return { have: bestLevel, need: 18, unit: ['单局等级', 'level in one run'] };
-    case 13: return { have: c.totalElites, need: 10, unit: ['累计精英', 'total elites'] };
-    case 14: return { have: bestTime, need: 300, unit: ['单局存活', 'survival in one run'], time: true };
-    case 15: return { have: c.evolvedWeapons.length, need: 3, unit: ['把武器进化过', 'weapons evolved'] };
-    case 16: return { have: c.totalKills, need: 8000, unit: ['累计击杀', 'total kills'] };
-    case 17: return run ? { have: run.gemsPicked, need: 1500, unit: ['单局宝石', 'gems in one run'] } : null;
-    case 19: return run ? { have: run.maxCombo, need: 300, unit: ['单局连杀', 'combo in one run'] } : null;
-    case 20: return { have: c.totalEvolutions, need: 6, unit: ['累计进化', 'total evolutions'] };
-    case 22: return { have: c.totalWins, need: 3, unit: ['累计通关', 'total clears'] };
-    case 23: return { have: bestKills, need: 4000, unit: ['单局击杀', 'kills in one run'] };
-    case 24: return { have: c.lowHpKills, need: 200, unit: ['残血击杀', 'low-HP kills'] };
-    case 26: return { have: c.totalChests, need: 25, unit: ['累计宝箱', 'total chests'] };
-    case 27: return { have: Object.values(c.winsByCharacter).filter((n) => n > 0).length, need: 4, unit: ['个角色通关', 'guardians cleared'] };
-    case 29: return { have: c.totalKills, need: 50000, unit: ['累计击杀', 'total kills'] };
+    case 1: return { have: c.totalKills, need: 150, unit: ['累计击杀', 'total kills'] , scope: cum};
+    case 2: return { have: bestLevel, need: 8, unit: ['单局等级', 'level in one run'] , scope: best};
+    case 3: return { have: c.totalChests, need: 1, unit: ['宝箱', 'chest'] , scope: cum};
+    case 4: return { have: bestTime, need: 120, unit: ['单局存活', 'survival in one run'], time: true , scope: best};
+    case 5: return { have: c.totalGems, need: 600, unit: ['累计宝石', 'total gems'] , scope: cum};
+    case 6: return run ? { have: run.maxCombo, need: 80, unit: ['单局连杀', 'combo in one run'], scope: cur } : null;
+    case 7: return { have: c.totalElites, need: 3, unit: ['累计精英', 'total elites'] , scope: cum};
+    case 8: return { have: bestTime, need: 180, unit: ['单局存活', 'survival in one run'], time: true , scope: best};
+    case 9: return { have: bestKills, need: 900, unit: ['单局击杀', 'kills in one run'] , scope: best};
+    case 10: return { have: c.totalEvolutions, need: 1, unit: ['次进化', 'evolution'] , scope: cum};
+    case 11: return { have: c.totalChests, need: 5, unit: ['累计宝箱', 'total chests'] , scope: cum};
+    case 12: return { have: bestLevel, need: 18, unit: ['单局等级', 'level in one run'] , scope: best};
+    case 13: return { have: c.totalElites, need: 10, unit: ['累计精英', 'total elites'] , scope: cum};
+    case 14: return { have: bestTime, need: 300, unit: ['单局存活', 'survival in one run'], time: true , scope: best};
+    case 15: return { have: c.evolvedWeapons.length, need: 3, unit: ['把武器进化过', 'weapons evolved'] , scope: cum};
+    case 16: return { have: c.totalKills, need: 8000, unit: ['累计击杀', 'total kills'] , scope: cum};
+    case 17: return run ? { have: run.gemsPicked, need: 1500, unit: ['单局宝石', 'gems in one run'], scope: cur } : null;
+    case 19: return run ? { have: run.maxCombo, need: 300, unit: ['单局连杀', 'combo in one run'], scope: cur } : null;
+    case 20: return { have: c.totalEvolutions, need: 6, unit: ['累计进化', 'total evolutions'] , scope: cum};
+    case 22: return { have: c.totalWins, need: 3, unit: ['累计通关', 'total clears'] , scope: cum};
+    case 23: return { have: bestKills, need: 4000, unit: ['单局击杀', 'kills in one run'] , scope: best};
+    case 24: return { have: c.lowHpKills, need: 200, unit: ['残血击杀', 'low-HP kills'] , scope: cum};
+    case 26: return { have: c.totalChests, need: 25, unit: ['累计宝箱', 'total chests'] , scope: cum};
+    case 27: return { have: Object.values(c.winsByCharacter).filter((n) => n > 0).length, need: 4, unit: ['个角色通关', 'guardians cleared'] , scope: cum};
+    case 29: return { have: c.totalKills, need: 50000, unit: ['累计击杀', 'total kills'] , scope: cum};
     default: return null; // 难度/条件型（18/21/25/28/30）不可量化，不进追赶条
   }
 }
@@ -66,6 +100,8 @@ export function chaseFor(p: Profile, id: number, run?: ChaseRun): Chase | null {
   const gap = Math.max(0, pr.need - pr.have);
   return {
     id, reward: unlockReward(id, def.reward), change: unlockChange(id, def.change),
+    kind: def.kind, kindLabel: KIND_LABEL[def.kind][zh() ? 0 : 1],
+    hook: unlockHook(id), scope: pr.scope[zh() ? 0 : 1],
     have, need: pr.need, frac,
     haveText: fmt(have), needText: fmt(pr.need),
     gapText: gap <= 0
@@ -77,15 +113,70 @@ export function chaseFor(p: Profile, id: number, run?: ChaseRun): Chase | null {
   };
 }
 
-/** 最近的一条解锁（进度最高；并列取编号小）。无可量化项时退回编号序第一条的条件文案。 */
+/** 追赶排序：进度为主、改打法类加权——皮肤差一点也不许抢走新武器/角色的追赶位；
+ *  未接线奖励（wired:false）降权，不拿假目标钩人。 */
+const KIND_BONUS: Record<UnlockKind, number> = { play: 0.25, rule: 0.18, shop: 0.1, info: 0, cosmetic: -0.5 };
+export function chaseList(p: Profile, run?: ChaseRun, n = 2): Chase[] {
+  return UNLOCKS
+    .filter((u) => !hasUnlock(p, u.id))
+    .map((u) => ({ u, ch: chaseFor(p, u.id, run) }))
+    .filter((x): x is { u: typeof x.u; ch: Chase } => !!x.ch && x.ch.frac < 1)
+    .sort((a, b) => (b.ch.frac + KIND_BONUS[b.ch.kind] + (b.u.wired === false ? -0.5 : 0))
+      - (a.ch.frac + KIND_BONUS[a.ch.kind] + (a.u.wired === false ? -0.5 : 0)) || a.u.id - b.u.id)
+    .slice(0, n).map((x) => x.ch);
+}
 export function nearestChase(p: Profile, run?: ChaseRun): Chase | null {
-  let best: Chase | null = null;
-  for (const u of UNLOCKS) {
-    if (hasUnlock(p, u.id)) continue;
-    const ch = chaseFor(p, u.id, run);
-    if (ch && (!best || ch.frac > best.frac)) best = ch;
+  return chaseList(p, run, 1)[0] ?? null;
+}
+
+/** 成就追赶（只算可量化且口径真实的）：差多少、值多少星尘。 */
+export interface AchChase { id: string; name: string; reward: number; have: number; need: number; frac: number; gapText: string; scope: string; }
+export function achievementChase(p: Profile, run?: ChaseRun): AchChase | null {
+  const c = p.counters;
+  const bestKills = Math.max(p.best?.kills ?? 0, run?.kills ?? 0);
+  const rows: [string, number, number, [string, string], [string, string]][] = [
+    ['kills100', bestKills, 100, ['单局击杀', 'kills in one run'], ['单局最佳', 'best run']],
+    ['kills1000', bestKills, 1000, ['单局击杀', 'kills in one run'], ['单局最佳', 'best run']],
+    ['kills5000', bestKills, 5000, ['单局击杀', 'kills in one run'], ['单局最佳', 'best run']],
+    ['chests10', c.totalChests, 10, ['累计宝箱', 'total chests'], ['累计', 'lifetime']],
+    ['evolve1', c.totalEvolutions, 1, ['次进化', 'evolution'], ['累计', 'lifetime']],
+    ['evolveAll', c.evolvedWeapons.length, 6, ['把武器进化过', 'weapons evolved'], ['累计', 'lifetime']],
+    ['allChars', Object.values(c.winsByCharacter).filter((n) => n > 0).length, 4, ['个角色通关', 'guardians cleared'], ['累计', 'lifetime']],
+    ['eternal', c.totalWins, 10, ['累计通关', 'total clears'], ['累计', 'lifetime']],
+    ...(run ? [['gemRich', run.gemsPicked, 2000, ['单局宝石', 'gems in one run'], ['本局', 'this run']] as [string, number, number, [string, string], [string, string]]] : []),
+  ];
+  let best: AchChase | null = null;
+  for (const [id, have, need, unit, scope] of rows) {
+    if (p.achievements.includes(id) || have >= need) continue;
+    const def = ACHIEVEMENTS.find((a) => a.id === id);
+    if (!def) continue;
+    const frac = have / need;
+    if (!best || frac > best.frac) {
+      best = { id, name: achievementName(id, def.name), reward: def.reward, have, need, frac,
+        scope: scope[zh() ? 0 : 1],
+        gapText: zh() ? `还差 ${need - have} ${unit[0]}` : `${need - have} ${unit[1]} to go` };
+    }
   }
   return best;
+}
+
+/** 商店追赶：能买的先报能买什么+改变什么；不能买报差多少星尘买最便宜的下一层。 */
+export function shopChaseText(p: Profile): string {
+  const opts = SHOP_NODES.filter((d) => nodeVisible(p, d))
+    .map((d) => ({ d, price: nextPrice(p, d) }))
+    .filter((x): x is { d: typeof x.d; price: number } => x.price !== null)
+    .sort((a, b) => a.price - b.price);
+  if (opts.length === 0) return zh() ? '商店已买满 ★' : 'Shop maxed ★';
+  const afford = opts.find((x) => p.stardust >= x.price);
+  if (afford) {
+    return zh()
+      ? `✦ ${p.stardust} 可买「${shopName(afford.d.id, afford.d.name)}」${shopLevel(p, afford.d.id) + 1}层（✦${afford.price}）：${shopDesc(afford.d.id, afford.d.desc)}`
+      : `✦ ${p.stardust} buys ${shopName(afford.d.id, afford.d.name)} Lv.${shopLevel(p, afford.d.id) + 1} (✦${afford.price}): ${shopDesc(afford.d.id, afford.d.desc)}`;
+  }
+  const next = opts[0];
+  return zh()
+    ? `还差 ✦${next.price - p.stardust} 买「${shopName(next.d.id, next.d.name)}」（${shopDesc(next.d.id, next.d.desc)}）——下一局多撑一会儿就够`
+    : `${next.price - p.stardust} ✦ short of ${shopName(next.d.id, next.d.name)} (${shopDesc(next.d.id, next.d.desc)}) — survive a bit longer next run`;
 }
 
 export function nextConditionalText(p: Profile): string {
@@ -97,11 +188,11 @@ export function nextConditionalText(p: Profile): string {
 export function chaseHtml(ch: Chase, compact = false): string {
   const pct = Math.round(ch.frac * 100);
   return `<span class="chase${ch.hot ? ' hot' : ''}">
-    <span class="chase-line">${ch.hot ? '🔥 ' : '🔒 '}${t('nextUnlock')} <b>${ch.reward}</b>
-      <span class="chase-num">${ch.haveText}/${ch.needText}</span>
+    <span class="chase-line">${ch.hot ? '🔥 ' : '🔒 '}${t('nextUnlock')} <span class="chase-kind kind-${ch.kind}">${ch.kindLabel}</span> <b>${ch.reward}</b>
+      <span class="chase-num">${ch.scope} ${ch.haveText}/${ch.needText}</span>
       <span class="chase-gap">${ch.gapText}</span></span>
     <span class="chase-bar"><span class="chase-fill" style="width:${pct}%"></span></span>
-    ${compact ? '' : `<span class="chase-change">↳ ${ch.change}</span>`}
+    ${compact ? '' : `<span class="chase-change">↳ ${ch.change}${ch.hook ? `<br>🎯 ${ch.hook}` : ''}</span>`}
   </span>`;
 }
 
