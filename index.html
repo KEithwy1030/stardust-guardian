@@ -489,6 +489,40 @@
   #death-panel .death-btns .ghost-btn{margin-top:0;padding:9px 18px}
   #death-panel .key-hint{margin-top:2px;padding-bottom:12px}
   #death-panel #death-share-status,#death-panel #death-manual{padding-bottom:12px}
+
+  /* 首局死亡重开钩子：目标行最显眼 / 追赶条放大 / 再来一局独占大金钮 / 回标题降权 */
+  #death-goal{display:none;margin:9px auto 0;max-width:580px;font-size:16px;font-weight:900;
+    color:var(--gold);line-height:1.45;background:rgba(80,58,10,.48);
+    border:2px solid rgba(255,215,93,.7);border-radius:14px;padding:7px 14px;
+    box-shadow:0 0 22px rgba(255,215,93,.28)}
+  #death-goal.on{display:block}
+  .vs-best{font-size:12px;font-weight:800;color:var(--ink-dim);margin-top:4px;white-space:nowrap}
+  #death-panel .stat-grid{gap:30px}
+  #death-panel #next-unlock-gap{margin-top:10px;font-size:14px}
+  #death-panel .chase{padding:8px 18px;border:2px solid rgba(255,215,93,.75);
+    background:rgba(46,34,6,.72);box-shadow:0 0 24px rgba(255,215,93,.3)}
+  #death-panel .chase-line{font-size:16.5px}
+  #death-panel .chase-bar{width:min(76vw,440px);height:12px}
+  #death-panel .chase-change{font-size:13px;color:var(--ink)}
+  #comeback-bonus{display:none;width:fit-content;margin:8px auto 0;font-size:15px;font-weight:900;
+    color:#0a2e16;background:linear-gradient(180deg,#b6ffd2,#7dffb2);
+    border:2px solid #eafff1;border-radius:999px;padding:6px 18px;
+    box-shadow:0 0 26px rgba(125,255,178,.65);animation:comebackPulse .8s ease-in-out infinite alternate}
+  #comeback-bonus.on{display:block}
+  @keyframes comebackPulse{from{transform:scale(1)}to{transform:scale(1.045)}}
+  #death-panel #restart-btn{flex:1 1 100%;font-size:26px;padding:14px 40px;letter-spacing:.18em;
+    color:#2a1c00;background:linear-gradient(180deg,#ffe89a,var(--gold));
+    border:2px solid #fff3c4;animation:restartPulse .9s ease-in-out infinite alternate}
+  @keyframes restartPulse{
+    from{box-shadow:0 5px 0 #9a7414,0 0 18px rgba(255,215,93,.45)}
+    to{box-shadow:0 5px 0 #9a7414,0 0 40px rgba(255,215,93,.95)}}
+  #death-panel #title-btn{opacity:.58;font-size:13px;padding:7px 16px;
+    border-color:rgba(255,255,255,.18);box-shadow:none}
+  @media (max-width:700px){
+    #death-goal{font-size:15px}
+    #death-panel #restart-btn{font-size:23px;padding:14px 24px}
+    #death-panel .chase-line{font-size:14.5px}
+  }
   @media (max-width:700px){
     #death-panel{padding:18px 16px 0}
     #death-panel .death-btns{margin:10px -16px 0;padding:12px 16px 14px}
@@ -783,13 +817,15 @@
   <div class="panel" id="death-panel">
     <div id="death-head">星尘熄灭</div>
     <div id="record-badge" class="record-badge">★ 新纪录！★</div>
+    <div id="death-goal"></div>
     <div class="stat-grid">
-      <div class="stat"><div class="v" id="d-time">00:00</div><div class="k" id="d-time-label">存活</div></div>
-      <div class="stat"><div class="v" id="d-kills">0</div><div class="k" id="d-kills-label">击杀</div></div>
-      <div class="stat"><div class="v" id="d-level">1</div><div class="k" id="d-level-label">等级</div></div>
+      <div class="stat"><div class="v" id="d-time">00:00</div><div class="k" id="d-time-label">存活</div><div class="vs-best" id="d-time-best"></div></div>
+      <div class="stat"><div class="v" id="d-kills">0</div><div class="k" id="d-kills-label">击杀</div><div class="vs-best" id="d-kills-best"></div></div>
+      <div class="stat"><div class="v" id="d-level">1</div><div class="k" id="d-level-label">等级</div><div class="vs-best" id="d-level-best"></div></div>
     </div>
     <div id="death-cause"></div>
     <div id="next-unlock-gap"></div>
+    <div id="comeback-bonus"></div>
     <div id="build-list"></div>
     <div id="stardust-detail"></div>
     <div id="new-unlocks"></div>

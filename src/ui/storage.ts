@@ -50,6 +50,8 @@ export interface Profile {
   firstDate: string;
   lastDoubleDate: string;
   muted: boolean;
+  comebackRerollPending: boolean; // 首局阵亡补偿：下一局开局 +1 重随（待消耗）
+  comebackRerollGranted: boolean; // 已发放过（只发一次，不叠加）
   lang: 'zh' | 'en' | null; // null=未选过，按 navigator.language
   fxQuality: 'auto' | 'high' | 'low';
 }
@@ -95,6 +97,8 @@ function freshProfile(): Profile {
     firstDate: today(),
     lastDoubleDate: '',
     muted: false,
+    comebackRerollPending: false,
+    comebackRerollGranted: false,
     lang: null,
     fxQuality: 'auto',
   };
@@ -181,7 +185,21 @@ export function difficultyUnlocked(p: Profile, id: string): boolean {
   return !!d && (d.unlockId === null || hasUnlock(p, d.unlockId));
 }
 
-/** 组装开局 meta（§9，与模拟层 MetaOptions 逐字对齐）。 */
+/**
+ * 首局阵亡补偿：只在第 1 局结算（死亡）时发放一次，下一局开局 +1 重随。
+ * 返回当前是否有待消耗的补偿（结算屏预告用；重复调用不叠加、不重复发放）。
+ * runs 在开局时已 +1（main.startRun），故首局结算时 runs===1。
+ */
+export function grantFirstRunComeback(p: Profile): boolean {
+  if (!p.comebackRerollGranted && p.runs === 1) {
+    p.comebackRerollGranted = true;
+    p.comebackRerollPending = true;
+    saveProfile(p);
+  }
+  return p.comebackRerollPending;
+}
+
+/** 组装开局 meta（§9，与模拟层 MetaOptions 逐字对齐）。开局即消耗待发放的补偿重随。 */
 export function buildMeta(p: Profile): MetaOptions {
   const lv = (id: string) => shopLevel(p, id);
   const character = characterById(p.characterId);
@@ -191,6 +209,11 @@ export function buildMeta(p: Profile): MetaOptions {
       : character.startWeapon;
   const preset = hasUnlock(p, 20) && p.presets[0] ? Object.keys(p.presets[0]) : [];
   const c = p.counters;
+  const comebackBonus = p.comebackRerollPending ? 1 : 0;
+  if (comebackBonus) {
+    p.comebackRerollPending = false; // 只发一次：开局消耗，main 随后 saveProfile 落盘
+    saveProfile(p);
+  }
   return {
     characterId: character.id,
     difficultyId: p.difficultyId,
@@ -207,7 +230,7 @@ export function buildMeta(p: Profile): MetaOptions {
       regen: 0.35 * lv('regen'),
     },
     reviveCount: lv('revive'),
-    rerolls: 1 + lv('reroll'),
+    rerolls: 1 + lv('reroll') + comebackBonus, // 基础 1 + 商店 + 首局补偿（一次性）
     banishes: lv('banish'),
     freeChoices: lv('pioneer'),
     startChest: lv('startChest') > 0,

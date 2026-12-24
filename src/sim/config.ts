@@ -228,6 +228,43 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
 // 390 精英→410 四面星潮→438 环形→450 精英→462 Boss 前压迫星潮→480 Boss。
 // 每场都是「压迫进场（坦克前排+怪群）→ 玩家构筑成片清掉」的翻盘节拍，
 // 不是把怪均匀摊平。
+// 首局（meta.firstRun）前期减压：新手死亡簇在 42–64 秒与 120–150 秒，
+// 中位只活 160 秒、约四成活不到 2:30 翻盘点。只压 150 秒前、150 秒后
+// 与非首局完全一致——首局是把人送到翻盘点，不是把整局难度稀释掉，
+// 中后期压力与认真打法胜率不许被首局优惠带偏。数值可按机器人分布微调。
+export const FIRST_RUN = {
+  untilSec: 150,       // 全部优惠在此秒归零（倍率回到 1）
+  spawnMul: 0.72,      // 刷怪供给与保底存活量前期倍率，平方渐进恢复到 150 秒 =1
+  contactMul: 0.6,     // 接触伤害前期倍率，平方渐进恢复到 150 秒 =1
+  xpMul: 1.6,         // 宝石经验倍率：120 秒前全额，之后渐进回落（须盖过供给折扣的宝石损失）
+  xpFullUntilSec: 120, // 更早拿到第 2/3 把武器，构筑成形赶在 120–150 秒死亡簇前
+  firstEliteAt: 75,    // 首只精英 60→75 秒，避开 45 秒星潮与开局武器未成形期叠压
+  firstEliteHpMul: 0.7, // 且血量打折：首只精英是教学战（掉宝箱），不是处刑
+  tide45Mul: 0.5,      // 45 秒星潮减量约半：死亡簇 42–64 秒的直接来源
+};
+// 恢复曲线用平方（慢-快）不用线性：实测线性恢复下新手死亡仍挤在
+// 122–148 秒——那时线性已恢复到九成、构筑却还没成形，等于在最脆的
+// 窗口先撤掉保护。平方曲线前期恢复慢、武器成形后加速追回，150 秒
+// 仍精确归 1 且数值连续（无陡崖），保护恰好覆盖两个死亡簇。
+function firstRunRecoverFrac(t: number): number {
+  const f = Math.min(1, Math.max(0, t / FIRST_RUN.untilSec));
+  return f * f;
+}
+export function firstRunSpawnMulAt(t: number): number {
+  if (t >= FIRST_RUN.untilSec) return 1;
+  return FIRST_RUN.spawnMul + (1 - FIRST_RUN.spawnMul) * firstRunRecoverFrac(t);
+}
+export function firstRunContactMulAt(t: number): number {
+  if (t >= FIRST_RUN.untilSec) return 1;
+  return FIRST_RUN.contactMul + (1 - FIRST_RUN.contactMul) * firstRunRecoverFrac(t);
+}
+export function firstRunXpMulAt(t: number): number {
+  if (t <= FIRST_RUN.xpFullUntilSec) return FIRST_RUN.xpMul;
+  if (t >= FIRST_RUN.untilSec) return 1;
+  const f = (t - FIRST_RUN.xpFullUntilSec) / (FIRST_RUN.untilSec - FIRST_RUN.xpFullUntilSec);
+  return FIRST_RUN.xpMul + (1 - FIRST_RUN.xpMul) * f;
+}
+
 export type BigEventKind = 'tide' | 'vacuumOrTide' | 'ring';
 export const BIG_EVENTS: [number, BigEventKind, number][] = [
   [45, 'tide', 1], [90, 'vacuumOrTide', 1], [135, 'ring', 16],

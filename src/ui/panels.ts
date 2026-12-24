@@ -36,15 +36,16 @@ import {
   achievementCond, achievementName, breakdownLabel, characterName, characterRule,
   characterStats, characterUnlock, deathCauseName, difficultyDesc, difficultyName,
   difficultyUnlock, enemyDesc, enemyName, enemyWeakness, getLang, npcOption, npcText,
-  colon, paren, passiveDesc, passiveName, quote, rarityName, shopDesc, shopName,
+  colon, deathGoalText, paren, passiveDesc, passiveName, quote, rarityName, shopDesc, shopName,
   shopUnlock, skipLabel, t, unknownName,
-  unlockChange, unlockCond, unlockReward, weaponClue, weaponDesc, weaponEvoDesc,
+  unlockChange, unlockCond, unlockReward, vsBestText, weaponClue, weaponDesc, weaponEvoDesc,
   weaponEvoName, weaponName,
 } from './i18n';
 import {
   characterUnlocked,
   difficultyUnlocked,
   formatTime,
+  grantFirstRunComeback,
   hasUnlock,
   nextPrice,
   nodeVisible,
@@ -200,7 +201,7 @@ export class Panels {
     if (mute) mute.setAttribute('aria-label', t('mute'));
     set('skip-btn', skipLabel());
     set('revive-skip-btn', t('giveUp'));
-    set('restart-btn', t('again'));
+    set('restart-btn', t('again') + (this.profile?.comebackRerollPending && this.deathVisible ? ' ⚄+1' : ''));
     set('share-btn', t('shareResult'));
     set('title-btn', t('toTitle'));
     set('restart-hint', t('restartHint'));
@@ -511,6 +512,9 @@ export class Panels {
       : t('surviveGoal');
     const chase = nearestChase(profile);
     el('next-unlock').innerHTML = chase ? chaseHtml(chase) : nextConditionalText(profile);
+    if (profile.comebackRerollPending) {
+      el('start-best').textContent += ` · ${t('comebackPending')}`;
+    }
     const uc = document.getElementById('unlock-count');
     if (uc) uc.textContent = `${t('unlocksCount')} ${profile.unlocks.length}/30`;
   }
@@ -908,6 +912,32 @@ export class Panels {
     el('d-time').textContent = formatTime(data.time);
     el('d-kills').textContent = String(data.kills);
     el('d-level').textContent = String(data.level);
+    // 首局阵亡补偿：发放一次（重复结算展示不叠加），结算屏预告 + 再来一局按钮带 ⚄+1
+    const comebackPending = !data.victory && this.profile
+      ? grantFirstRunComeback(this.profile)
+      : false;
+    const comebackEl = document.getElementById('comeback-bonus');
+    if (comebackEl) {
+      comebackEl.textContent = comebackPending ? t('comebackBonus') : '';
+      comebackEl.classList.toggle('on', comebackPending);
+    }
+    el('restart-btn').textContent = t('again') + (comebackPending ? ' ⚄+1' : '');
+    // 具体目标行：150s 前指向翻盘点，之后指向破纪录/下一里程碑
+    const goalEl = document.getElementById('death-goal');
+    if (goalEl) {
+      goalEl.textContent = data.victory
+        ? ''
+        : deathGoalText(data.time, data.kills, data.prevBest?.time ?? null, data.prevBest?.kills ?? null);
+      goalEl.classList.toggle('on', !data.victory);
+    }
+    // 本局 vs 最佳（存活/击杀/等级逐项差多少）
+    const setVs = (id: string, text: string) => {
+      const n = document.getElementById(id);
+      if (n) n.textContent = text;
+    };
+    setVs('d-time-best', vsBestText('time', data.time, data.prevBest?.time ?? null));
+    setVs('d-kills-best', vsBestText('kills', data.kills, data.prevBest?.kills ?? null));
+    setVs('d-level-best', vsBestText('level', data.level, data.prevBest?.level ?? null));
 
     const buildHtml = [
       ...data.weapons.map(
@@ -936,15 +966,7 @@ export class Panels {
       `<div class="sd-row total"><span>${t('runStardust')}</span><span>✦ ${b.total}</span></div>
        <div class="sd-row"><span>${t('balance')}</span><span>✦ ${data.balance}</span></div>`;
 
-    const diffText =
-      !data.victory && data.prevBest && !data.isRecord
-        ? (getLang() === 'zh'
-          ? `差 ${Math.ceil(data.prevBest.time - data.time)} 秒破纪录（最佳 ${formatTime(data.prevBest.time)}）`
-          : `${Math.ceil(data.prevBest.time - data.time)}s short of the record (best ${formatTime(data.prevBest.time)})`)
-        : data.isRecord
-          ? t('newRecord')
-          : '';
-    el('death-best').textContent = diffText;
+    el('death-best').textContent = ''; // 目标行+逐项对比已覆盖，旧一行差额退役防重复
 
     // 新解锁逐条弹出
     const unlockEl = el('new-unlocks');

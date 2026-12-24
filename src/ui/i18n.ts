@@ -178,6 +178,9 @@ const UI: Record<string, [string, string]> = {
   deathCause: ['死因', 'Cause of death'],
   nextUnlockGap: ['差多少解锁下一件', 'Next unlock progress'],
   chaseDone: ['已达成，结算解锁！', 'Done — unlocks at settlement!'],
+  comebackBonus: ['🎁 下一局开局 +1 重随（首局阵亡补偿，只此一次）', '🎁 Next run starts with +1 reroll (first-run comeback, once only)'],
+  comebackPending: ['🎁 下一局 +1 重随待领取', '🎁 +1 reroll waiting for your next run'],
+  firstRecord: ['首局纪录 ★', 'First record ★'],
   routeReady: ['选它，开箱即进化！', 'Pick it, then open a chest to evolve!'],
   buildForming: ['构筑成型中…', 'Build forming…'],
   langBtn: ['EN', '中文'],
@@ -510,6 +513,61 @@ export const randomEventText = (
   const line = warning ? r.warning : r.text;
   return { title: pick(r.title[0], r.title[1]), text: pick(line[0], line[1]) };
 };
+
+// ---------- 结算钩子：具体目标 + 本局 vs 最佳（死亡重开） ----------
+const fmtClock = (sec: number): string => {
+  const v = Math.max(0, Math.floor(sec));
+  return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
+};
+/** 单项对比行：最佳值 + 差多少/超多少；无最佳（首局）显示首局纪录。 */
+export function vsBestText(kind: 'time' | 'kills' | 'level', cur: number, best: number | null): string {
+  if (best === null) return t('firstRecord');
+  const bestText = kind === 'time' ? fmtClock(best) : kind === 'level' ? `Lv.${best}` : String(best);
+  const diff = kind === 'time' ? Math.round(cur - best) : cur - best;
+  const unit = kind === 'time' ? pick('秒', 's') : kind === 'kills' ? pick('杀', ' kills') : pick('级', ' lv');
+  if (diff > 0) return pick(`最佳 ${bestText} · ★ 超越 +${diff}${unit}`, `Best ${bestText} · ★ +${diff}${unit} past it`);
+  if (diff < 0) return pick(`最佳 ${bestText} · 差 ${-diff}${unit}`, `Best ${bestText} · ${-diff}${unit} short`);
+  return pick(`最佳 ${bestText} · 追平！`, `Best ${bestText} · tied!`);
+}
+/**
+ * 结算目标行（非胜利）：150s 前指向 2:30 翻盘点；之后指向下一个里程碑/破纪录。
+ * 附带差多少杀破击杀纪录（有最佳且未破时）。
+ */
+export function deathGoalText(
+  time: number, kills: number, bestTime: number | null, bestKills: number | null,
+): string {
+  const killGap = bestKills !== null && kills < bestKills
+    ? pick(` · 差 ${bestKills - kills} 杀破击杀纪录`, ` · ${bestKills - kills} kills short of your kill record`)
+    : '';
+  if (time < 150) {
+    const left = Math.ceil(150 - time);
+    return pick(
+      `🎯 再坚持 ${left} 秒 → 2:30 翻盘点（第三把武器成型，清场翻盘）${killGap}`,
+      `🎯 Survive ${left}s more → 2:30 turning point (3rd weapon online, tide flips)${killGap}`,
+    );
+  }
+  if (bestTime !== null && time < bestTime) {
+    const left = Math.ceil(bestTime - time);
+    return pick(
+      `🎯 已过翻盘点！再坚持 ${left} 秒破存活纪录（最佳 ${fmtClock(bestTime)}）${killGap}`,
+      `🎯 Past the turning point! Survive ${left}s more to break your record (best ${fmtClock(bestTime)})${killGap}`,
+    );
+  }
+  const milestones: [number, string, string][] = [
+    [180, '3:00（解锁狂潮预告）', '3:00 (Surge preview unlock)'],
+    [300, '5:00（解锁狂潮难度）', '5:00 (Surge difficulty unlock)'],
+    [480, '8:00 星蚀巨像', '8:00 Eclipse Colossus'],
+  ];
+  const next = milestones.find(([sec]) => time < sec);
+  if (next) {
+    const left = Math.ceil(next[0] - time);
+    return pick(
+      `🎯 已过翻盘点！再坚持 ${left} 秒 → ${next[1]}${killGap}`,
+      `🎯 Past the turning point! Survive ${left}s more → ${next[2]}${killGap}`,
+    );
+  }
+  return pick(`🎯 撑到巨像面前了——下一局击杀它！${killGap}`, `🎯 You reached the Colossus — kill it next run!${killGap}`);
+}
 
 // ---------- 结算明细 / 分享 ----------
 export const breakdownLabel = (key: string): string =>
