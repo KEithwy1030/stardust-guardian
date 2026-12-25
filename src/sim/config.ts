@@ -208,13 +208,15 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   meteor:  { title: '陨星雨', desc: '陨星砸向怪群，大范围高伤', damage: [80, 440], cooldown: [3.6, 2.4], count: [1, 2], range: [120, 165], eatsCount: false },
 };
 // 进化形态数值（§2.4）
+// 机制差分轮（2026-12-25 路A）：进化是「选对路线」的兑现点——武器满级+配对
+// 被动是随机选卡最难凑齐的一步，进化数值整体上调，让凑齐配方与乱堆拉开差距。
 export const EVOLVED = {
-  cannon:  { damage: 150, cooldown: 1 / 2.9, count: 3, pierce: 2, explodeRadius: 85 },
-  blades:  { damage: 150, rings: [110, 175], perRing: 3 },
-  nova:    { damage: 230, cooldown: 1.15, radius: 255, healPerKills: 80, heal: 3 },
-  chain:   { damage: 250, cooldown: 1.15, jumps: 9 },
-  comets:  { damage: 210, count: 3, explodeRadius: 115, splitDamage: 70 },
-  gravity: { dps: 160, radius: 235 },
+  cannon:  { damage: 168, cooldown: 1 / 2.9, count: 3, pierce: 2, explodeRadius: 85 },
+  blades:  { damage: 172, rings: [110, 175], perRing: 3 },
+  nova:    { damage: 258, cooldown: 1.08, radius: 255, healPerKills: 80, heal: 3 },
+  chain:   { damage: 278, cooldown: 1.15, jumps: 9 },
+  comets:  { damage: 232, count: 3, explodeRadius: 115, splitDamage: 70 },
+  gravity: { dps: 182, radius: 235 },
 };
 
 // 被动/填充/跳过/护盾数值单数据源：sim 消费、catalog 与 i18n 文案同引此处，禁止各写一份。
@@ -224,8 +226,8 @@ export const PASSIVE_EFFECTS = {
   // 构筑平衡轮：域系磁吸 ×1.30^5=3.71+经验+20% 是经验雪球垄断源，磁吸降到
   // ×1.18/层且取消经验加成（宝石超时回流见 sim updateGems，磁吸只赢时序不赢总量）；
   // 扩散 ×1.10→1.07；速系急速 ×0.955→0.94 并附带移速（sim refreshMulCache）。
-  ampMul: 1.14, hasteMul: 0.95, spreadMul: 1.09,
-  critChance: 0.07, critDamage: 0.35, fieldMagnetMul: 1.24, fieldXp: 0,
+  ampMul: 1.14, hasteMul: 0.95, spreadMul: 1.10, // 机制差分轮扩散 1.09→1.10、磁吸 1.24→1.28：贴身走位不吃范围/磁吸，风筝与域专精靠这两项（试削弱 serious/域/混全崩、novice 不受影响）
+  critChance: 0.07, critDamage: 0.35, fieldMagnetMul: 1.28, fieldXp: 0,
   hasteMovePerLayer: 0.02, // 速系首局补强轮 1.5%→2%/层：速系生存靠风筝，移速是它的防御属性
 };
 
@@ -249,27 +251,44 @@ export const FAMILY = {
   // 构筑平衡轮：力/速各只有一件初始被动（暴击/分裂未解锁时上限 5 层），
   // 二段门槛降到单件可达（力 5/速 4）；域系两件初始全开、上限 10 层，
   // 二段门槛抬到 7 层——域系不再是唯一能满质变的系。
-  tier2Layers: { power: 5, tempo: 4, domain: 6 } as Record<PassiveFamily, number>,
+  tier2Layers: { power: 5, tempo: 4, domain: 6 } as Record<PassiveFamily, number>, // 试速二段门槛 3 随机堆叠同样够得着（novice 67.5%），维持 4
   resonanceLayers: 2, // 三系各达此层数 → 共鸣
   power: { // 暴击溅射 + 溢伤传导：击杀溢出的伤害按 overkillFrac 传给近身敌人，
     // 力系单点爆发不再浪费在小怪血量上，清群靠溢伤链（不连锁暴击/传导）
-    splashFrac1: 0.50, splashRadius1: 110,
-    splashFrac2: 0.75, splashRadius2: 160, critDmgBonus2: 0.9,
-    overkillFrac1: 0.3, overkillFrac2: 0.5, overkillRadius: 130,
+    // 机制差分轮：首局力系只有增幅一件、基础暴击率 5% 时溅射几乎不触发，
+    // 力系专精首局胜率仅 12.5%（死因多为清不掉喷吐者被酸液包圆）。
+    // 质变自带暴击率，溅射/溢伤同步上调——专精力系的清群身份真正成立。
+    splashFrac1: 0.65, splashRadius1: 130,
+    splashFrac2: 0.60, splashRadius2: 185, critDmgBonus2: 0.9,
+    critBonus1: 0.07, critBonus2: 0.05, // v1 实测 +8%/+16% 力系冲到 57.5% 过强，减半
+    overkillFrac1: 0.45, overkillFrac2: 0.5, overkillRadius: 150,
   },
   tempo: { // 击杀加速：每 kills 杀（冲击波击杀不计）全部武器冷却 -refund 秒；
     // 速系首局补强轮：机动生存前置到一段（移速 +3%、冲刺冷却 ×0.9），
     // 不再等二段才有逃生手段；击杀加速频率不动（实测 20 杀触发与混搭共鸣+
     // 首局经验减压叠出雪球、混搭首局 70%），补强只给机动生存。二段再加回血。
-    kills1: 24, refund1: 0.35, dashCdMul1: 0.9, moveBonus1: 0.03,
-    kills2: 16, refund2: 0.5, dashCdMul2: 0.65, moveBonus2: 0.05,
+    kills1: 20, refund1: 0.4, dashCdMul1: 0.9, moveBonus1: 0.03, // 机制差分轮：回血限流后速系续航被砍，击杀加速频率补回身份
+    kills2: 13, refund2: 0.55, dashCdMul2: 0.55, moveBonus2: 0.10, // 速二段机动拉满：速专精生存靠走位不靠站桩
+    dmgMul1: 1.04, dmgMul2: 1.38, // 机制差分轮：速系无增幅层，质变自带伤害（节奏即火力），否则专精速系清群/Boss 输出双缺
   },
   domain: { // 领域：radius 内敌人移速 ×slow；二段再加受伤 ×vuln2（精英/Boss 易伤减半、减速减半）
     // 构筑平衡轮削弱：旧 340px 减速30%+易伤20% 叠磁吸雪球近乎必选（胜率 82.5%）
-    radius1: 250, slow1: 0.84, vuln1: 1.08,
-    radius2: 320, slow2: 0.72, vuln2: 1.16,
+    radius1: 250, slow1: 0.80, vuln1: 1.12, // 机制差分轮一段补强：负荷上限后域系难堆到二段，一段须站得住
+    radius2: 315, slow2: 0.80, vuln2: 1.10,
+    dmgMul1: 1.04, dmgMul2: 1.0, // 机制差分轮：域二段本身不带伤害（随机堆叠最容易蹭到域二段），输出走专精共鸣
   },
-  resonance: { damageMul: 1.10, moveMul: 1.08, dashCdMul: 0.75 },
+  resonance: { damageMul: 1.12, moveMul: 1.08, dashCdMul: 0.75 }, // 机制差分轮 1.10→1.12（试 1.15/1.18 随机堆叠同样吃满、novice 反弹，回调）
+  // 专精共鸣（机制差分轮）：主系达二段质变、主系 ≥mainMin 层且副系合计 ≤otherMax 层时触发——
+  // 与三系共鸣互斥的两条路线：混搭吃共鸣、专精吃专精，随机堆叠两头不靠
+  // （副系堆过线即失去专精，选卡时必须克制）。专精构筑无副系补强，
+  // 靠此项补清群与生存，否则速/域专精胜率 0–20%（实测）。
+  focus: { mainMin: 0, otherMax: 5, damageMul: 1.90, takenMul: 0.72 }, // 副系上限 5：试主系≥5+副系≤7 全员蹭到专精（novice/力 75%），回退克制版
+  // 构筑负荷（机制差分轮重构）：被动总层数上限 cap——经验总量足够堆满全部
+  // 20 层时选卡对错不决定生死（随机选卡 75% > 认真选卡 40% 实测），稀缺
+  // 才是决策的前提：12 层预算内选哪几层、冲哪系质变/进化配方决定生死，
+  // 乱堆把预算耗在低价值层上。超 freeLayers 后每层再付干扰价（伤害打折+
+  // 受伤上涨），专精构筑（≤11 层）少付、堆满构筑付满。
+  load: { cap: 12, freeLayers: 10, dmgMulPerLayer: 0.965, takenPerLayer: 0.05 }, // 试 free9/0.96/0.06 serious 崩到 27.5%，回退
   overload: { // 单件 ≥fromLayer 层起，每多一层付一份代价；分裂从第 1 层起按层付（数量换单发）
     fromLayer: 4,
     ampCdMul: 1.07,       // 增幅过载：全部冷却 ×1.07/层
@@ -297,6 +316,16 @@ export function resonanceActive(
 ): boolean {
   return (['power', 'tempo', 'domain'] as PassiveFamily[])
     .every((f) => familyLayers(passives, f) >= FAMILY.resonanceLayers);
+}
+/** 专精共鸣：某系达二段质变、该系 ≥mainMin 层且其余两系合计 ≤otherMax 层。 */
+export function focusActive(
+  passives: readonly { id: PassiveId; level: number }[],
+): boolean {
+  const layers = (['power', 'tempo', 'domain'] as PassiveFamily[])
+    .map((f) => ({ f, n: familyLayers(passives, f) }));
+  const total = layers.reduce((acc, x) => acc + x.n, 0);
+  return layers.some((x) => familyTier(x.f, x.n) >= 2 && x.n >= FAMILY.focus.mainMin
+    && total - x.n <= FAMILY.focus.otherMax);
 }
 export const FILLER_EFFECTS = { heal: 32, stardust: 12, xpFrac: 0.3 };
 export const SKIP_STARDUST = 10;

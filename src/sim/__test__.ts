@@ -457,26 +457,33 @@ console.log('[三系构筑]');
     return sim.state.player.stats;
   };
   const close = (a, b) => Math.abs(a - b) < 0.01;
-  // 力系二段（增幅2+暴击4=6层）：暴伤 2.4+0.35*4+0.9=4.7，暴击率 5%+7%*4=33%
+  // 力系二段（增幅2+暴击4=6层）：暴伤 2.4+0.35*4+0.9=4.7，暴击率 5%+7%*4+5%(质变)=38%
   const power = statsOf([{ id: 'amp', level: 2 }, { id: 'crit', level: 4 }]);
-  assert('力系二段暴伤/暴击率', close(power.critDamageMul, 4.7) && close(power.critChance, 0.33),
+  assert('力系二段暴伤/暴击率', close(power.critDamageMul, 4.7) && close(power.critChance, 0.38),
     `critDmg=${power.critDamageMul.toFixed(2)} crit=${power.critChance.toFixed(2)}`);
-  // 单件堆满过载：增幅5 伤害 1.14^5、冷却 ×1.07^2（4/5层各一份）
+  // 单件堆满过载：增幅5 伤害 1.14^5×1.90(力二段专精共鸣)、冷却 ×1.07^2（4/5层各一份）
   const amp5 = statsOf([{ id: 'amp', level: 5 }]);
-  assert('增幅过载代价', close(amp5.damageMul, Math.pow(1.14, 5)) && close(amp5.cooldownMul, Math.pow(1.07, 2)),
+  assert('增幅过载代价', close(amp5.damageMul, Math.pow(1.14, 5) * 1.90) && close(amp5.cooldownMul, Math.pow(1.07, 2)),
     `dmg=${amp5.damageMul.toFixed(3)} cd=${amp5.cooldownMul.toFixed(3)}`);
-  // 分裂代价：2层伤害 ×0.87^2（数量换单发）
+  // 分裂代价：2层伤害 ×0.87^2×1.04(速一段)（数量换单发）
   const split2 = statsOf([{ id: 'split', level: 2 }]);
-  assert('分裂单发代价', close(split2.damageMul, Math.pow(0.87, 2)), `dmg=${split2.damageMul.toFixed(3)}`);
-  // 三系共鸣（各2层）：伤害 ×1.10、移速 ×1.08
+  assert('分裂单发代价', close(split2.damageMul, Math.pow(0.87, 2) * 1.04), `dmg=${split2.damageMul.toFixed(3)}`);
+  // 三系共鸣（各2层）：伤害 ×1.12 共鸣 ×1.04 速系一段、移速 ×1.08
   const res = statsOf([{ id: 'amp', level: 2 }, { id: 'haste', level: 2 }, { id: 'spread', level: 2 }]);
-  assert('三系共鸣', close(res.damageMul, Math.pow(1.14, 2) * 1.10) && close(res.moveSpeed, 220 * 1.08 * 1.04 * 1.03), // 含急速2层移速+4%+速系一段(2层)移速+3%
+  assert('三系共鸣', close(res.damageMul, Math.pow(1.14, 2) * 1.12 * 1.04) && close(res.moveSpeed, 220 * 1.08 * 1.04 * 1.03), // 含急速2层移速+4%+速系一段(2层)移速+3%
     `dmg=${res.damageMul.toFixed(3)} speed=${res.moveSpeed.toFixed(1)}`);
-  // 急速过载：急速5 冷却 0.95^5、伤害 ×0.95^2；移速 +2%/层 + 速系二段 +5%
+  // 急速过载：急速5 冷却 0.95^5、伤害 ×0.95^2×1.38(速二段)×1.90(专精)；移速 +2%/层 + 速系二段 +10%
   const haste5 = statsOf([{ id: 'haste', level: 5 }]);
-  assert('急速过载代价', close(haste5.cooldownMul, Math.pow(0.95, 5)) && close(haste5.damageMul, Math.pow(0.95, 2))
-    && close(haste5.moveSpeed, 220 * 1.10 * 1.05),
+  assert('急速过载代价', close(haste5.cooldownMul, Math.pow(0.95, 5)) && close(haste5.damageMul, Math.pow(0.95, 2) * 1.38 * 1.90) // 含专精共鸣（速二段+副系0层）
+    && close(haste5.moveSpeed, 220 * 1.10 * 1.10),
     `cd=${haste5.cooldownMul.toFixed(3)} dmg=${haste5.damageMul.toFixed(3)}`);
+  // 专精共鸣（域二段 spread3+field3、副系0层）：伤害 ×1.90(专精)
+  const foc = statsOf([{ id: 'spread', level: 3 }, { id: 'field', level: 3 }]);
+  assert('专精共鸣', close(foc.damageMul, 1.90), `dmg=${foc.damageMul.toFixed(3)}`);
+  // 副系超7层失去专精（域二段+力5+速3）：只剩速一段 ×1.04 与共鸣 ×1.12、负荷14层伤害 ×0.965^4
+  const noFoc = statsOf([{ id: 'spread', level: 3 }, { id: 'field', level: 3 }, { id: 'amp', level: 5 }, { id: 'haste', level: 3 }]);
+  assert('堆叠失专精+负荷干扰', close(noFoc.damageMul, Math.pow(1.14, 5) * 1.04 * 1.12 * Math.pow(0.965, 4)),
+    `dmg=${noFoc.damageMul.toFixed(3)}`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed${failures.length ? ' — ' + failures.join('; ') : ''}`);

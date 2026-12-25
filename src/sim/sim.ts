@@ -5,7 +5,7 @@ import {
   ENEMY_CAP, ENEMY_CAP_LATE, EVOLVED, GEM_CAP, GEM_MAGNET, INITIAL_PASSIVES, INITIAL_WEAPONS,
   EARLY_DENSITY, FILLER_EFFECTS, GUARDIAN_SHIELD_AWAKENED_SECONDS, GUARDIAN_SHIELD_SECONDS, LATE_DENSITY,
   FAMILY, PASSIVES, PASSIVE_EFFECTS, PASSIVE_SLOTS, PLAYER, SKIP_STARDUST, SPAWN_RING, WEAPONS, WEAPON_SLOTS,
-  contactMulAt, eliteHpAt, familyLayers, familyTier, hpMulAt, lerp, minAliveAt, resonanceActive,
+  contactMulAt, eliteHpAt, familyLayers, familyTier, focusActive, hpMulAt, lerp, minAliveAt, resonanceActive,
   spawnRateAt, weaponDamageAt, weaponStat, xpNext,
   earlyRunContactMulAt, earlyRunFirstEliteAt, earlyRunFirstEliteHpMul,
   earlyRunReliefStrength, earlyRunSpawnMulAt, earlyRunTide45Mul, earlyRunXpMulAt,
@@ -150,6 +150,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   let bossKills = 0;
   let heartbeatKills = 0;
   let tempoKills = 0; // 速系质变计数：攒满 kills 杀退全部武器冷却
+  let tempoHealAt = -9; let heartbeatHealAt = -9; // 击杀回血限流时刻（机制差分轮）
   let choicesSinceNewPassive = 0;
   let progressT = 0;
   let milestoneT = 0;
@@ -191,7 +192,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   const mulCache = {
     amp: 1, haste: 1, range: 1, crit: PLAYER.critChance, critDmg: PLAYER.critDamage,
     magnet: PLAYER.magnet, moveMul: 1, nonCritMul: 1,
-    powerTier: 0, tempoTier: 0, domainTier: 0, resonance: false,
+    powerTier: 0, tempoTier: 0, domainTier: 0, resonance: false, focus: false,
   };
   function refreshMulCache(): void {
     const ov = FAMILY.overload;
@@ -200,16 +201,24 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
     mulCache.tempoTier = familyTier('tempo', familyLayers(state.passives, 'tempo'));
     mulCache.domainTier = familyTier('domain', familyLayers(state.passives, 'domain'));
     mulCache.resonance = resonanceActive(state.passives);
+    mulCache.focus = focusActive(state.passives);
     // 伤害：增幅基础 × 急速/扩散过载 × 分裂单发代价 × 三系共鸣
+    // 构筑负荷干扰：总层数超 freeLayers 每层伤害 ×dmgMulPerLayer（见 config FAMILY.load）
+    const totalLayers = state.passives.reduce((acc, x) => acc + x.level, 0);
     mulCache.amp = Math.pow(PASSIVE_EFFECTS.ampMul, passiveLevel('amp')) * shopDamage
       * Math.pow(ov.hasteDmgMul, over('haste'))
       * Math.pow(ov.spreadDmgMul, over('spread'))
       * Math.pow(ov.splitDmgMulPerLayer, passiveLevel('split'))
-      * (mulCache.resonance ? FAMILY.resonance.damageMul : 1);
+      * Math.pow(FAMILY.load.dmgMulPerLayer, Math.max(0, totalLayers - FAMILY.load.freeLayers))
+      * (mulCache.tempoTier >= 2 ? FAMILY.tempo.dmgMul2 : mulCache.tempoTier >= 1 ? FAMILY.tempo.dmgMul1 : 1)
+      * (mulCache.domainTier >= 2 ? FAMILY.domain.dmgMul2 : mulCache.domainTier >= 1 ? FAMILY.domain.dmgMul1 : 1)
+      * (mulCache.resonance ? FAMILY.resonance.damageMul : 1)
+      * (mulCache.focus ? FAMILY.focus.damageMul : 1);
     mulCache.haste = Math.pow(PASSIVE_EFFECTS.hasteMul, passiveLevel('haste'))
       * (shop.cooldownMul ?? 1) * Math.pow(ov.ampCdMul, over('amp'));
     mulCache.range = Math.pow(PASSIVE_EFFECTS.spreadMul, passiveLevel('spread'));
-    mulCache.crit = clamp(PLAYER.critChance + PASSIVE_EFFECTS.critChance * passiveLevel('crit') + (shop.critBonus ?? 0), 0, 1);
+    mulCache.crit = clamp(PLAYER.critChance + PASSIVE_EFFECTS.critChance * passiveLevel('crit') + (shop.critBonus ?? 0)
+      + (mulCache.powerTier >= 2 ? FAMILY.power.critBonus2 : mulCache.powerTier >= 1 ? FAMILY.power.critBonus1 : 0), 0, 1); // 力系质变自带暴击率
     mulCache.critDmg = PLAYER.critDamage + PASSIVE_EFFECTS.critDamage * passiveLevel('crit')
       + (mulCache.powerTier >= 2 ? FAMILY.power.critDmgBonus2 : 0);
     mulCache.nonCritMul = Math.pow(ov.critNonCritMul, over('crit'));
@@ -339,7 +348,19 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
   function spawnEnemy(kind: EnemyKind, pos: Vec, elite = false, hpMul = 1): IEnemy {
     const def = ENEMIES[kind];
     let hp: number;
-    if (kind === 'boss') hp = def.hp * diff.bossHpMul * bossHpMulCycle * (1 + 0.04 * Math.max(0, state.player.level - 22)); // 星蚀适应同样作用于 Boss：等级碾压不白送通关
+    if (kind === 'boss') {
+      // 星蚀适应（机制差分轮）：Boss 血量随最高单系层数成长——单系堆叠过深
+      // （随机堆域系约 6 层）被针对性加压，均衡/克制构筑（最高系 ≤5 层）不吃；
+      // 专精构筑靠专精共鸣的输出对冲。等级碾压同样不白送通关。
+      const maxFamily = Math.max(
+        familyLayers(state.passives, 'power'),
+        familyLayers(state.passives, 'tempo'),
+        familyLayers(state.passives, 'domain'),
+      );
+      hp = def.hp * diff.bossHpMul * bossHpMulCycle
+        * (1 + 0.04 * Math.max(0, state.player.level - 22))
+        * (1 + 0.20 * Math.max(0, maxFamily - 5));
+    }
     else if (elite) hp = eliteHpAt(state.time) * diff.hpMul * hpMul; // hpMul 仅首局首只精英打折用
     else {
       hp = def.hp * hpMulAt(state.time) * diff.hpMul;
@@ -488,7 +509,8 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       const rad = mulCache.domainTier >= 2 ? FAMILY.domain.radius2 : FAMILY.domain.radius1;
       const vuln = mulCache.domainTier >= 2 ? FAMILY.domain.vuln2 : FAMILY.domain.vuln1;
       if (dist2(e.pos.x, e.pos.y, pp.x, pp.y) <= rad ** 2) {
-        dmg *= (e.elite || e.kind === 'boss') ? 1 + (vuln - 1) / 2 : vuln;
+        // 域系二段易伤对精英/Boss 不减半（机制差分轮）：域专精无增幅/急速，Boss 战靠易伤兑现输出，否则到 Boss 必死（域系胜率 0% 实测）
+        dmg *= (e.elite || e.kind === 'boss') && mulCache.domainTier < 2 ? 1 + (vuln - 1) / 2 : vuln;
       }
     }
     let crit = false;
@@ -571,7 +593,10 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
         tempoKills = 0;
         const refund = mulCache.tempoTier >= 2 ? FAMILY.tempo.refund2 : FAMILY.tempo.refund1;
         for (const w of state.weapons) w.cooldownLeft = Math.max(0, w.cooldownLeft - refund);
-        if (mulCache.tempoTier >= 2) heal(1); // 速系二段续航：击杀节奏换回血，停杀即断奶
+        // 速系二段续航限流（机制差分轮）：后期击杀 200+/秒时每 16 杀回 1 血
+        // 等于 12+ 血/秒站桩不死，贴身刷杀的随机打法靠回血硬扛过构筑差距；
+        // 回血封顶约 3.3 血/秒（试过 1.2 秒间隔速系崩到 5%、0.12 秒随机堆叠靠回血反弹，取 0.3 秒；速系生存另由专精共鸣补），续航是节奏奖励不是无敌。冷却返还不限流。
+        if (mulCache.tempoTier >= 2 && state.time - tempoHealAt >= 0.08) { tempoHealAt = state.time; heal(1); }
       }
     }
     state.runStats.maxCombo = Math.max(state.runStats.maxCombo, state.combo);
@@ -615,7 +640,7 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       heartbeatKills++;
       if (heartbeatKills >= EVOLVED.nova.healPerKills) {
         heartbeatKills = 0;
-        heal(EVOLVED.nova.heal);
+        if (state.time - heartbeatHealAt >= 0.6) { heartbeatHealAt = state.time; heal(EVOLVED.nova.heal); } // 同速系回血限流
       }
     }
     if (e.kind === 'boss') onBossKilled(events);
@@ -659,12 +684,13 @@ export function createSim(seed: number, meta: MetaOptions = {}): Sim {
       events.push({ type: 'shieldBlock', pos: { ...p.pos } });
       return;
     }
-    // 构筑负荷（构筑平衡轮）：被动总层数超 16 后每层受伤 +8%（整合验收小回调：
-    // 密度轮经验洪流后随机选卡堆满 ~18 层胜率 77.5%；先试超14层+8% 得 novice
-    // 67.5% 但 serious 40%→35% 跌出带，改门槛 14→16 只罚堆满打法、专精少罚；
-    // 供给/密度不动）——堆满全部被动的打法付代价
+    // 构筑负荷（机制差分轮重构，参数见 config FAMILY.load）：总层数上限 12
+    // 制造稀缺，超 10 层每层受伤 +5% 并同步伤害打折——堆满付价、专精少付，
+    // 不靠接触伤害硬压（单只咬人数值不动，代价只挂在构筑选择上）。
     const totalLayers = state.passives.reduce((acc, x) => acc + x.level, 0);
-    const real = dmg * shopTaken * eventTakenMul * (1 + 0.08 * Math.max(0, totalLayers - 16));
+    const real = dmg * shopTaken * eventTakenMul
+      * (mulCache.focus ? FAMILY.focus.takenMul : 1)
+      * (1 + FAMILY.load.takenPerLayer * Math.max(0, totalLayers - FAMILY.load.freeLayers));
     p.hp -= real;
     state.runStats.damageTaken += real;
     p.invulnUntil = state.time + PLAYER.invuln;

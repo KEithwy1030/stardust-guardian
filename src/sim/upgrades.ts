@@ -1,7 +1,7 @@
 // 三选一生成（DESIGN-V2 §2.1）：保底、权重、稀有度、进化角标、填充项。
 import {
   FAMILY, FILLER_EFFECTS, PASSIVES, PASSIVE_FAMILY, PASSIVE_SLOTS, WEAPONS, WEAPON_SLOTS,
-  familyLayers, familyTier, resonanceActive, weaponDamageAt, weaponStat,
+  familyLayers, familyTier, focusActive, resonanceActive, weaponDamageAt, weaponStat,
 } from './config';
 import type { ChoiceOption, PassiveId, PassiveState, WeaponId, WeaponState } from './types';
 
@@ -74,9 +74,9 @@ function weaponOption(ctx: ChoiceContext, id: WeaponId, owned: WeaponState | und
 
 const FAMILY_NAME = { power: '力系', tempo: '速系', domain: '域系' } as const;
 const FAMILY_TIER_TEXT = {
-  power: ['暴击溅射50%/110px+溢伤传导30%', '溅射75%/160px+溢伤50%+暴伤+90%'],
-  tempo: ['每24杀全武器冷却-0.35s+移速+3%+冲刺冷却-10%', '每16杀冷却-0.5s+冲刺冷却-35%+回血'],
-  domain: ['250px领域减速16%+易伤8%', '320px减速28%+易伤16%'],
+  power: ['暴击率+7%·暴击溅射65%/130px+溢伤传导45%', '暴击率+5%·溅射60%/185px+溢伤50%+暴伤+90%'],
+  tempo: ['伤害+4%·每20杀全武器冷却-0.4s+移速+3%+冲刺冷却-10%', '伤害+38%·每13杀冷却-0.55s+冲刺冷却-45%+移速+10%+回血'],
+  domain: ['伤害+4%·250px领域减速20%+易伤12%', '315px减速20%+易伤10%(精英/Boss不减半)'],
 } as const;
 
 function passiveOption(ctx: ChoiceContext, id: PassiveId, owned: PassiveState | undefined): Candidate {
@@ -98,16 +98,20 @@ function passiveOption(ctx: ChoiceContext, id: PassiveId, owned: PassiveState | 
     : [...ctx.passives, { id, level: 1 }];
   const resonanceGain = !resonanceActive(ctx.passives) && resonanceActive(afterPassives);
   const overload = level + 1 >= FAMILY.overload.fromLayer;
-  let route = `${FAMILY_NAME[fam]} ${famBefore}→${famAfter} 层`;
+  const loadTotal = ctx.passives.reduce((acc, x) => acc + x.level, 0);
+  let route = `${FAMILY_NAME[fam]} ${famBefore}→${famAfter} 层｜负荷 ${loadTotal}→${loadTotal + 1}/${FAMILY.load.cap}`;
   if (tierAfter > tierBefore) route += `：★触发${tierAfter === 2 ? '二段' : ''}质变 ${FAMILY_TIER_TEXT[fam][tierAfter - 1]}`;
   else if (tierAfter < 2) {
     const need = tierAfter === 0 ? FAMILY.tier1Layers[fam] : FAMILY.tier2Layers[fam];
     route += `，距${tierAfter === 0 ? '' : '二段'}质变还差 ${need - famAfter} 层`;
   }
-  if (resonanceGain) route += '；★三系共鸣达成（伤害+10%/移速+8%/冲刺冷却-25%）';
+  if (resonanceGain) route += '；★三系共鸣达成（伤害+12%/移速+8%/冲刺冷却-25%）';
+  const focusBefore = focusActive(ctx.passives); const focusAfter = focusActive(afterPassives);
+  if (!focusBefore && focusAfter) route += '；★专精共鸣达成（伤害+90%/受伤-28%，副系合计须≤5层）';
+  else if (focusBefore && !focusAfter) route += '；⚠拿这张将失去专精共鸣（副系超5层）';
   if (overload) route += '；⚠过载层，代价见上';
   // 能触发质变/共鸣的卡出现率上调（路线可执行），过载卡略降（强卡不喂到嘴边）
-  const routeMul = (tierAfter > tierBefore || resonanceGain ? 1.6 : 1) * (overload ? 0.75 : 1);
+  const routeMul = (tierAfter > tierBefore || resonanceGain || (!focusActive(ctx.passives) && focusActive(afterPassives)) ? 1.6 : 1) * (overload ? 0.75 : 1);
   return {
     weight: 80 * def.weightMul * (ctx.presetPassiveIds.includes(id) ? 1.3 : 1) * routeMul,
     option: {
@@ -141,7 +145,11 @@ export function buildChoices(ctx: ChoiceContext): ChoiceOption[] {
       candidates.push(weaponOption(ctx, id, undefined));
     }
   }
+  // 构筑负荷上限：总层数达 cap 后不再出被动卡（预算耗尽转武器/填充），
+  // 选哪 12 层成为真决策；宝箱稀有池同受上限约束。
+  const loadFull = ctx.passives.reduce((acc, x) => acc + x.level, 0) >= FAMILY.load.cap;
   for (const id of ctx.unlockedPassives) {
+    if (loadFull) break;
     if (ctx.banished.has(id)) continue;
     const owned = ownedP.get(id);
     if (owned) {
